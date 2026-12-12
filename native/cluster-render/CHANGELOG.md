@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+On iDrive 7, **Hide BMW's turn box** keeps working after repeated seat-belt
+warnings. BMW's warning display still takes priority.
+
 ## 0.9.5
 
 `/run/cluster-render/counters.txt` holds what the layers have uploaded since
