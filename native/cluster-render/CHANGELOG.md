@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The renderer reports an invalid upload cap, floor or step at startup so a
+typo cannot silently disable the upload limit. An explicit cap of 0 still
+means no limit.
+
 ## 0.9.5
 
 `/run/cluster-render/counters.txt` holds what the layers have uploaded since
