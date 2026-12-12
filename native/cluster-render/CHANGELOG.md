@@ -4,6 +4,9 @@
 
 On iDrive 7, **Hide BMW's turn box** keeps working after repeated seat-belt
 warnings. BMW's warning display still takes priority.
+The renderer reports an invalid upload cap, floor or step at startup so a
+typo cannot silently disable the upload limit. An explicit cap of 0 still
+means no limit.
 
 ## 0.9.5
 
