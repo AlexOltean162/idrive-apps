@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Maps on cluster can send just the changed parts of a moving map, share
+repeated colours and details within a frame, and restore the sharp picture
+in stages when bandwidth is tight.
+
 ## 0.9.6
 
 On iDrive 7, **Hide BMW's turn box** keeps working after repeated seat-belt

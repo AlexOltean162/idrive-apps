@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+CarPlay and Android Auto maps skip extra picture conversions above 30 fps
+by default and ask the renderer to reduce map traffic on the cluster link.
+
 ## 0.16.5
 
 Save logs shows whether CarPlay's or Android Auto's audio glitches come with
