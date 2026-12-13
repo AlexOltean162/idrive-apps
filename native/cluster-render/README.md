@@ -250,6 +250,17 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   write the budget cannot cover (on the HUD: while the cluster's writes
   wait, below) goes as packed 4x4 blocks (with `pan_blocks`), the exact
   picture follows when the budget allows, and only the newest frame waits.
+- **Map updates.** A map can ask for smaller uploads with `map_updates` 1.
+  The service keeps at most one waiting shared slot and releases superseded
+  pictures without copying them. It trims exact writes to changed bytes,
+  subdividing small regions along 32-pixel luma and 16-sample chroma
+  boundaries when the savings cover the extra writes. A direct 1088×480
+  map compares each packed update with its destination buffer. When cheaper
+  it sends a table of distinct 4×4 blocks and their indices in that same
+  buffer. This preserves the packed colours and detail. A refused map shader
+  falls back to direct blocks. A whole exact refresh can span several
+  flushes while the packed picture stays visible. At 30 fps the map leaves
+  at least 16 ms between ordinary writes even when a deadline was missed.
 - **Always packed.** A video layer sent with `always_packed` 1 (optional,
   PROTOCOL.md; only to a service whose hello has `always_packed` 1) writes
   every update as packed 4x4 blocks, never the exact atlas, for about a

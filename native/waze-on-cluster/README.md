@@ -310,8 +310,8 @@ names it at each start.
 
 ### Map size and upload
 
-cluster-render writes only the 64x64 tiles of a frame that changed. The
-upload budget is cluster-render's: set it with `upload_kb_per_s` in
+The map requests cluster-render's optional map updates on both the cluster
+and the HUD. Older renderers ignore the hint. Set the upload budget with `upload_kb_per_s` in
 `/var/opt/cluster-render/cluster-render.local.conf` (cluster-render README,
 "Upload budget").
 
@@ -320,9 +320,10 @@ panel. The patch advertises exactly that, so `tex_size` must equal it.
 `src_crop` takes part of a picture of one size and scales it to `tex_size`
 (Android Auto's 1280x720 stream has its map in the top 1280x564).
 `map_rect` draws the map stretched into a rect of the map slot.
-`target_fps` (30) caps the frame rate; `picture_fps` (0: every frame) makes
-at most that many pictures a second, which saves CPU when the phone sends
-more than the cluster takes (set it to `target_fps` then). While another
+`target_fps` (30) caps the frame rate. `picture_fps` defaults to
+30 conversions a second. Every frame is decoded, and a skipped last frame
+still gets its picture when the phone goes quiet. Set it to 0 to convert
+every frame. While another
 app's layer on the cluster asks for upload bandwidth (cluster-render's
 `others_fps`), the renderer writes the map at most at the rate it asks, 15
 a second at the least, and the pictures follow; when that app hides its

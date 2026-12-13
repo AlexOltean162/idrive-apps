@@ -1380,7 +1380,9 @@ static void repeats()
         ea.wire(a);
         r.clients = {&a};
         r.pump(50);
-        const uint32_t map = a.video(lo, vo);
+        cr::VideoOptions opts = vo;
+        opts.map_updates = true;
+        const uint32_t map = a.video(lo, opts);
         r.pump(100);
         std::vector<uint8_t> last;
         for (int i = 0; i < 6; i++) {
@@ -1393,6 +1395,7 @@ static void repeats()
         const std::vector<const Layer *> v = r.svc->compositor().layers();
         ok("shared frames: each frame through the layer's buffer, shown and written",
            has(st, "6 frames through its shared buffer of 2 slots") && ea.layer[map] == "shown" && v.size() == 1 &&
+               static_cast<const VideoLayer *>(v[0])->video().map_updates &&
                v[0]->write_stats().frames >= 1 && a.latest(map, &got) && got == last);
         /* Legacy JSON "slot" notification stays accepted for older clients. */
         {
