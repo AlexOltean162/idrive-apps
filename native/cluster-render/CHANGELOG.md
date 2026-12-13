@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.6
+
 On iDrive 7, **Hide BMW's turn box** keeps working after repeated seat-belt
 warnings. BMW's warning display still takes priority.
 
