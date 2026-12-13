@@ -320,6 +320,8 @@ panel. The patch advertises exactly that, so `tex_size` must equal it.
 `src_crop` takes part of a picture of one size and scales it to `tex_size`
 (Android Auto's 1280x720 stream has its map in the top 1280x564).
 `map_rect` draws the map stretched into a rect of the map slot.
+Set `map_updates = 0` to use the ordinary video uploads and shaders on
+both displays. This leaves `pan_blocks` and `picture_fps` independent.
 `target_fps` (30) caps the frame rate. `picture_fps` defaults to
 30 conversions a second. Every frame is decoded, and a skipped last frame
 still gets its picture when the phone goes quiet. Set it to 0 to convert

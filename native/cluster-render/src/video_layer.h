@@ -100,7 +100,7 @@ struct VideoEdge {
 };
 /* The edge quads' effects: the atlas's colour and the packed blocks'. */
 extern const char *const kEdgeAtlasFragmentShader;
-std::string edge_block_shader();
+std::string edge_block_shader(bool indexed);
 
 class VideoLayer : public Layer {
 public:
@@ -151,6 +151,7 @@ public:
     bool fades() const override { return true; }
 
     const VideoParams &video() const { return p_; }
+    bool dictionary() const { return dictionary_; }
 
     /* Another client's layer asks for this one's bandwidth (PROTOCOL.md
      * "Bandwidth for a layer"): updates at most cap a second while cap is

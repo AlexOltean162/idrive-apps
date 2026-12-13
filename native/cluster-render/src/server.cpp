@@ -1177,7 +1177,8 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"dirty_threshold", 0, 64, (double)vp.dirty_threshold},
             {"settle_ms", 0, 3600000, (double)vp.dirty_settle_ms},
             {"pan_blocks", 0, 1, vp.pan_blocks ? 1.0 : 0.0}, {"stall_ms", 1000, 600000, (double)vp.stall_ms},
-            {"always_packed", 0, 1, vp.always_packed ? 1.0 : 0.0}, {"fresh_ms", 0, 1000, (double)vp.fresh_ms}};
+            {"always_packed", 0, 1, vp.always_packed ? 1.0 : 0.0}, {"fresh_ms", 0, 1000, (double)vp.fresh_ms},
+            {"map_updates", 0, 1, 0}};
         for (auto &e : k)
             if (!num(j, e.key, e.lo, e.hi, &e.cur, &err)) {
                 error(c, "layer", ref, err);
@@ -1193,7 +1194,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         vp.stall_ms = (int)k[7].cur;
         vp.always_packed = k[8].cur != 0;
         vp.fresh_ms = (int)k[9].cur;
-        vp.map_updates = str(j, "map_updates") == "1";
+        vp.map_updates = k[10].cur != 0;
         id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);
     } else if (kind == "image") {
         double iw = lp.rect.w, ih = lp.rect.h, fps = 30;

@@ -224,7 +224,6 @@ void MapFeed::make_layer()
         vo.always_packed = !why;
         vo.pan_blocks = vo.pan_blocks || vo.always_packed;
     }
-    vo.map_updates = true;
     vo.fresh_ms = client_.takes_fresh_ms() ? kFreshMs : 0;
     layer_fresh_ = vo.fresh_ms != 0;
     lo_ = cr::LayerOptions();

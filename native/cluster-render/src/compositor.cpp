@@ -181,7 +181,7 @@ bool Compositor::edge_effects()
         std::string why;
         if (!(edge_fx_[0] = gpu_->effect(kQuadVertexShader, kEdgeAtlasFragmentShader, &why)))
             log_warn("compositor: no edges for hosts: %s", why.c_str());
-        else if (!(edge_fx_[1] = gpu_->effect(kQuadVertexShader, edge_block_shader().c_str(), &why)))
+        else if (!(edge_fx_[1] = gpu_->effect(kQuadVertexShader, edge_block_shader(false).c_str(), &why)))
             log_warn("compositor: no edges for hosts' packed videos: %s", why.c_str());
     }
     return edge_fx_[0] != 0;
@@ -565,10 +565,12 @@ uint32_t Compositor::add_video(uint64_t owner, int target, const LayerParams &lp
         map_tried_ = true;
         std::string why;
         map_fx_ = gpu_->effect(kQuadVertexShader, crk::map_block_shader().c_str(), &why);
-        if (!map_fx_)
+        if (map_fx_)
+            edge_fx_[2] = gpu_->effect(kQuadVertexShader, edge_block_shader(true).c_str(), &why);
+        if (!edge_fx_[2])
             log_warn("map dictionary unavailable: %s", why.c_str());
     }
-    const bool indexed = map && map_fx_;
+    const bool indexed = map && map_fx_ && edge_fx_[2];
     e.layer.reset(new VideoLayer(id, target, ++seq_, pacer_for(target), atlas_fx_, indexed ? map_fx_ : block_fx_,
                                  vp, now_ms, indexed));
     e.layer->params = lp;
@@ -2405,7 +2407,8 @@ void Compositor::arrange(int64_t now_ms)
                 VideoEdge ed = edge_for((int)ti, e);
                 if (ed.on() && !edge_effects())
                     ed = VideoEdge();
-                if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1])) {
+                auto *video = static_cast<VideoLayer *>(e.layer.get());
+                if (video->set_edge(ed, edge_fx_[0], edge_fx_[video->dictionary() ? 2 : 1])) {
                     t.dirty = true;
                     mark(e, t.arr.order[pos], t);
                 }

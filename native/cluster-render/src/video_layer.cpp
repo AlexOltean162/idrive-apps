@@ -64,7 +64,7 @@ void main() {
 })";
 
 /* block_pack.cpp's colour at a point of the row */
-std::string edge_block_shader()
+std::string edge_block_shader(bool indexed)
 {
     return std::string(R"(#version 100
 precision highp float;
@@ -83,7 +83,7 @@ vec3 rgb565(float lo, float hi) {
     float g = g_hi * 8.0 + g_lo;
     return vec3(r * (1.0 / 31.0), g * (1.0 / 63.0), b * (1.0 / 31.0));
 }
-)") + crk::kMapLookup + R"(
+)") + (indexed ? crk::kMapLookup : "vec2 map_block(vec2 b) { return b; }") + R"(
 vec3 rgb_at(float px, float inv_tx, float by, float qy, float xmax) {
     float x = clamp(floor(px), 0.0, xmax);
     float blkx = floor(x * 0.25);
@@ -511,7 +511,7 @@ void VideoLayer::make_edge_quads()
             int &q = edge_quad_[k][side];
             q = g_->quad(edge_fx_[k], er);
             if (q && !(g_->texture(q, "u_image", k ? block_buf_[block_bank_] : atlas_buf_) &&
-                       (!k || g_->uniform(q, "u_indexed", &indexed, 1)) &&
+                       (!k || !dictionary_ || g_->uniform(q, "u_indexed", &indexed, 1)) &&
                        g_->uniform(q, "u_size", size, 2) && g_->uniform(q, "u_edge", e, 4) &&
                        g_->uniform(q, "u_look", look, 2) && g_->uniform(q, "u_opacity", &zero, 1) &&
                        g_->order(q, order_ + 2))) {
@@ -596,7 +596,7 @@ bool VideoLayer::bank_quads(int buf)
     for (int side = 0; side < 2; side++)
         if (edge_quad_[1][side])
             ok = g_->texture(edge_quad_[1][side], "u_image", buf) &&
-                 g_->uniform(edge_quad_[1][side], "u_indexed", &indexed, 1) && ok;
+                 (!dictionary_ || g_->uniform(edge_quad_[1][side], "u_indexed", &indexed, 1)) && ok;
     return ok;
 }
 
@@ -875,8 +875,9 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
     }
     if (hidden)
         held_plan_.assign(planner_.tiles(), 0);
-    UploadPlan p =
-        planner_.plan(shown_.data(), front_.data(), now_ms, hidden, hidden ? held_plan_.data() : nullptr, false);
+    UploadPlan p;
+    if (!refined_rows_)
+        p = planner_.plan(shown_.data(), front_.data(), now_ms, hidden, hidden ? held_plan_.data() : nullptr, false);
     if (p_.map_updates && !p_.always_packed && !buffer_stale_ && !p.rects.empty())
         trim_map(&p, shown_.data(), front_.data(), p_.w, p_.h);
     hidden_tiles_ += p.hidden_tiles;
@@ -906,7 +907,6 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
             }
         return stage_blocks(now_ms, fresh);
     }
-    settled_ += p.settled_tiles;
     const std::vector<PixelRect> all{PixelRect{0, 0, p_.w, atlas_h_}};
     staged_.kind = Kind::Exact;
     staged_.fresh = fresh;
@@ -931,6 +931,8 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
         if (rows < left)
             staged_.kind = Kind::Refining;
     }
+    if (staged_.kind == Kind::Exact)
+        settled_ += p.settled_tiles;
     bool written = true;
     if (p_.always_packed) {
         /* the blocks that changed, the buffer whole when stale */

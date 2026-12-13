@@ -963,7 +963,7 @@ private:
     bool sdf_tried_ = false;
     bool sdf_effect();
     std::map<uint32_t, FontEntry> fonts_;
-    int edge_fx_[2] = {0, 0};   /* kEdgeAtlasFragmentShader, edge_block_shader; 0: no edges */
+    int edge_fx_[3] = {};   /* atlas, direct blocks, indexed blocks */
     bool edge_tried_ = false;
     bool edge_effects();
     /* The edge of the host whose rect holds e's video on target ti, or none. */

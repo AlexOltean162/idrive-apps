@@ -24,6 +24,7 @@ void define_keys(cld::Config *cfg)
     cfg->define("target_fps", "30");
     cfg->define("picture_fps", "30");
     cfg->define("pan_blocks", "1");
+    cfg->define("map_updates", "1");
     cfg->define("tex_level_bits", "2");
     cfg->define("gpu_copy", "1");
     cfg->define("hosted_vpp_scale", "0");

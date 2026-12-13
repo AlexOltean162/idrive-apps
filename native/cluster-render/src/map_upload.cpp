@@ -32,7 +32,12 @@ PixelRect bounds(const uint8_t *a, const uint8_t *b, uint32_t w, PixelRect r)
             --end;
         right = end;
     }
-    return top >= bottom ? PixelRect{} : PixelRect{left, top, right - left, bottom - top};
+    if (top >= bottom)
+        return {};
+    // R8 rows must also work with the default four-byte GL unpack alignment.
+    left &= ~3u;
+    right = (right + 3u) & ~3u;
+    return {left, top, right - left, bottom - top};
 }
 
 constexpr size_t kRectCost = 64;   // estimated per-write overhead, only for comparing plans
@@ -83,7 +88,7 @@ void trim_map(UploadPlan *plan, const uint8_t *shown, const uint8_t *frame, uint
         plan->bytes += area(r);
         if (small.rects.size() > kMaxWrites)
             continue;
-        if (area(r) <= 128 * 128)
+        if (area(r) <= 128 * 128 && w % 8 == 0)
             split(shown, frame, w, h, r, &small);
         else {
             small.rects.push_back(r);
@@ -125,7 +130,9 @@ size_t MapUpload::encode(const Bytes &blocks, size_t limit)
         dictionary_[i / 4] = (uint8_t)id;
         dictionary_[i / 4 + 1] = (uint8_t)(id >> 8);
     }
-    return (end + kRow - 1) / kRow * kRow;
+    const size_t padded = (end + kRow - 1) / kRow * kRow;
+    std::fill(dictionary_.begin() + end, dictionary_.begin() + padded, 0);
+    return padded;
 }
 
 // A partial write addresses 8-byte blocks in the destination bank. An

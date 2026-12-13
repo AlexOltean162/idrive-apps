@@ -427,10 +427,15 @@ static void map_uploads()
     Bytes a(W * AH, 100), b = a;
     for (size_t i : {0u, 63u, W * H - 1, W * H + W / 2 - 1, W * H + W / 2, W * AH - 1})
         b[i] = 200;
+    b[9 * W + 73] = b[10 * W + 73] = 201;
     auto exact = crk::plan_upload(a.data(), b.data(), W, AH, 1, 64, 64);
     trim_map(&exact, a.data(), b.data(), W, H);
     crk::copy_rects(a.data(), b.data(), W, 1, exact.rects);
-    ok("trimmed map writes reconstruct both sides of each plane boundary", a == b && exact.bytes < 512);
+    bool aligned = true;
+    for (const auto &r : exact.rects)
+        aligned = aligned && r.x % 4 == 0 && r.w % 4 == 0;
+    ok("aligned map writes reconstruct narrow changes and both sides of each plane boundary",
+       aligned && a == b && exact.bytes < 512);
 
     MapUpload m;
     Bytes blocks(MapUpload::kBytes), banks[2];
@@ -474,10 +479,10 @@ static void map_uploads()
 
 static void map_stream()
 {
-    for (bool reject : {false, true}) {
+    for (const char *failure : {"", "u_indexed", "vec2 block = map_block"}) {
         Rig r(2000 * 1024);
-        if (reject)
-            r.gpu.reject = "u_indexed";
+        const bool reject = *failure != 0;
+        r.gpu.reject = failure;
         VideoParams vp;
         vp.level_bits = 0;
         vp.map_updates = true;
