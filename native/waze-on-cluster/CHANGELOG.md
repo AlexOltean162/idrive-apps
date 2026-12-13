@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.6
+
 CarPlay and Android Auto maps skip extra picture conversions above 30 fps
 by default and ask the renderer to reduce map traffic on the cluster link.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.7
+
 Maps on cluster can send just the changed parts of a moving map, share
 repeated colours and details within a frame, and restore the sharp picture
 in stages when bandwidth is tight.
