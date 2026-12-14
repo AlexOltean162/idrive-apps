@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.2
+
 While BMW's navigation guides a route of its own, the cluster and HUD maps
 are hidden and the status says **Hidden while BMW navigation guides**; they
 come back once the route ends. Needs the waze-on-cluster released with it.

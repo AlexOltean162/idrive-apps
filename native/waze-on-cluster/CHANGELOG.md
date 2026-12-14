@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.7
+
 While BMW's navigation guides a route of its own, the map is off on the
 cluster and the HUD, so they show BMW's map and route; it comes back once
 the route ends. A CarPlay or Android Auto route never hides it.
