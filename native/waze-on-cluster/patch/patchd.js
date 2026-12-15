@@ -1733,9 +1733,62 @@ function followSeen(st) {
     if (line !== followLogged) log(line);
     followLogged = line;
 }
+/* The stream rescue (stream_rescue.js): CarPlay restarted once, early in a
+ * boot, when the render says "Stream lost" through a whole wireless
+ * session's start, the map having missed the phone's only keyframe. The
+ * restart is the one an activation runs (restartUnit), only where it is
+ * safe (restartBlocked) and while CarPlay runs the patch; done at most once
+ * a boot (RESCUE_MARK, in /dev/shm, which each boot starts without). The
+ * shipped configuration's stream_rescue = 0 turns it off. The render's
+ * status.json sits in its runtime directory, gone while it does not run. */
+var StreamRescue = require('./stream_rescue.js').Rescue;
+var RESCUE_MARK = path.join(path.dirname(SOCK), 'stream-rescued');
+var RENDER_STATUS = process.env.WOC_RENDER_STATUS || path.join(path.dirname(FIFO), 'status.json');
+var RENDER_CONF = process.env.WOC_RENDER_CONF || path.join(HERE, 'waze-on-cluster.conf');
+var UPTIME = process.env.WOC_UPTIME || '/proc/uptime';
+var rescue = null;
+var rescuing = false;
+function uptimeMs() {
+    var s = parseFloat(readText(UPTIME) || '');
+    return isFinite(s) ? s * 1000 : Infinity;
+}
+function renderReason() {
+    try { return JSON.parse(fs.readFileSync(RENDER_STATUS, 'utf8')).reason || ''; } catch (e) { return ''; }
+}
+function rescueTick(now, session) {
+    if (!rescue) {
+        var off = readConf(RENDER_CONF).stream_rescue === '0';
+        rescue = new StreamRescue({ done: off || fs.existsSync(RESCUE_MARK) });
+        if (off) log('stream rescue: off (stream_rescue = 0)');
+    }
+    if (rescuing || busy || rebooting || quitting) return;
+    var why = rescue.poll(now, uptimeMs(), session, renderReason());
+    if (!why) return;
+    rescuing = true;
+    try { fs.writeFileSync(RESCUE_MARK, why + '\n'); } catch (e) { log('stream rescue: marking it done failed: ' + e.message); }
+    function end(line) { log('stream rescue: ' + line); rescuing = false; }
+    restartBlocked(CP, function (blocked) {
+        if (blocked) { end(why + '; CarPlay not restarted (' + blocked + '): reconnect the phone'); return; }
+        memOf(CP, function (pid, mem) {
+            if (!runsPatch(CP, pid, mem)) { end(why + '; CarPlay not restarted: it does not run the map patch'); return; }
+            if (busy || rebooting || quitting) { end(why + '; CarPlay not restarted: another operation started'); return; }
+            busy = 'carplay';
+            log('stream rescue: ' + why + '; restarting CarPlay once, so the phone starts its stream again');
+            restartUnit(CP, function (err) {
+                busy = null;
+                invalidateStatusCache();
+                end(err ? err.message : 'CarPlay restarted; the phone reconnects and the map comes up with its stream');
+                status();
+                quitWhenIdle();
+            });
+        });
+    });
+}
+
 function followSync() {
     if (quitting) return;
     var now = monoMs(), session = projection.poll(now);
+    rescueTick(now, session);
     if (session) {
         /* a session begins when none ran, or another app's or process's does */
         if (!followApp || followApp.name !== session.name || followApp.pid !== session.pid) followApp = { name: session.name, pid: session.pid, since: now };

@@ -132,7 +132,10 @@ cluster stream is live. When the stream ends, stays blank for `blank_ms`
 cluster's own content until the next picture. The render runs from boot and
 decodes whether or not the map is shown, since the phone sends a keyframe
 only when its stream starts: a render that missed the start shows nothing
-until the phone reconnects. While cluster-render reports the map's target
+until the phone reconnects. When that happens with wireless CarPlay in the
+first 10 minutes after the head unit starts, patchd restarts CarPlay once
+so the phone starts its stream again (PATCH.md, "Stream rescue";
+`stream_rescue = 0` turns it off). While cluster-render reports the map's target
 parked, waiting or unavailable (the cluster shows other content in the slot,
 the slot is locked, the HUD gives way to BMW's lists and pop-ups), or its host hides it,
 one picture a second is made and none is sent; the newest goes the moment

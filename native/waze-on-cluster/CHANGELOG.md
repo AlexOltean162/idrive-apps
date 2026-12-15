@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+When wireless CarPlay connects while the head unit is still starting, the
+map could miss the start of the phone's stream and stay off ("Stream lost")
+until the phone reconnected. patchd now restarts CarPlay once for it, in the
+first 10 minutes after the head unit starts, after 20 s of "Stream lost" in a
+session that has run 30 s; the phone reconnects by itself and the map comes
+up. Only where the patch's own activation may restart CarPlay, at most once
+a boot; `stream_rescue = 0` turns it off.
+
 The HUD map can show near junctions only (`hud_junctions`): it comes up as a
 roundabout is close (400 m) and steps aside again a few seconds after it, so
 the rest of the time the HUD shows BMW's own turn arrow, lane bar and exit

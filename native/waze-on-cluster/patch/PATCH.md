@@ -340,6 +340,17 @@ stream, and nothing on the head unit asks the phone for a keyframe. Its
 status says `Stream lost`; the map returns with the next
 CarPlay session, when the phone reconnects.
 
+**Stream rescue.** Wireless CarPlay can connect while the head unit still
+starts, before the render listens. `patchd` (`stream_rescue.js`) then starts
+that next session itself: while a wireless CarPlay session has run 30 s and
+the render's `status.json` has said `Stream lost` for 20 s without a break,
+in the first 10 minutes after the head unit started, it restarts CarPlay
+once, as an activation does ("Activation": only where `restartBlocked`
+finds nothing, and only while CarPlay runs the patch). The phone reconnects
+by itself. At most once a boot (`/dev/shm/waze-on-cluster/stream-rescued`);
+never for Android Auto, whose aapd is never restarted; `stream_rescue = 0`
+in the configuration turns it off.
+
 ## Edit 4 — resolution
 
 Stock IC_HIGH advertises a 1920x900 display (234x110 mm), so the phone renders
