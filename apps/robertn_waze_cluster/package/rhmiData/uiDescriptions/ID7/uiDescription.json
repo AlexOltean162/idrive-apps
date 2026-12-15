@@ -1611,6 +1611,12 @@
                 "value": "Blind-spot glows",
                 "type": "Text"
               }
+            },
+            {
+              "ItemText": {
+                "value": "Route guidance",
+                "type": "Text"
+              }
             }
           ]
         },

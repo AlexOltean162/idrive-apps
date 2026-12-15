@@ -349,12 +349,11 @@ void draw_line(Canvas *c, const std::vector<CardRun> &runs, int x, int y, uint8_
 
 }  // namespace
 
-bool maneuver_kind(const std::string &name, Maneuver::Kind *out)
-{
-    static const struct {
-        const char *name;
-        Maneuver::Kind kind;
-    } kinds[] = {{"none", Maneuver::None},
+namespace {
+const struct {
+    const char *name;
+    Maneuver::Kind kind;
+} kKinds[] = {{"none", Maneuver::None},
                  {"straight", Maneuver::Straight},
                  {"slight_left", Maneuver::SlightLeft},
                  {"left", Maneuver::Left},
@@ -373,7 +372,19 @@ bool maneuver_kind(const std::string &name, Maneuver::Kind *out)
                  {"arrive_left", Maneuver::ArriveLeft},
                  {"arrive_right", Maneuver::ArriveRight},
                  {"other", Maneuver::Other}};
-    for (const auto &k : kinds)
+}  // namespace
+
+const char *maneuver_name(Maneuver::Kind kind)
+{
+    for (const auto &k : kKinds)
+        if (kind == k.kind)
+            return k.name;
+    return "other";
+}
+
+bool maneuver_kind(const std::string &name, Maneuver::Kind *out)
+{
+    for (const auto &k : kKinds)
         if (name == k.name) {
             *out = k.kind;
             return true;

@@ -41,6 +41,7 @@
 #include "guide_setting.h"
 #include "cluster_nav_view.h"
 #include "guidance_link.h"
+#include "turn_card.h"
 #include "turn_card_setting.h"
 #include "head_unit.h"
 #include "keys.h"
@@ -72,9 +73,34 @@ namespace {
  * This version does not read it. */
 const char kUnreadLocalConf[] = "/var/opt/waze-on-cluster/waze-on-cluster.local.conf";
 
+/* The manoeuvre for the app's HUD guidance: {"kind","dist","road",
+ * "exit" and "cw" (a roundabout's), "angle" (the way out, where the phone
+ * says it), "roads" (the junction's other roads), "then" and "then_exit",
+ * "then_cw", "then_dist" (the next one), "arrival", "left"}; "" with none. */
+std::string nav_json(const Maneuver &m)
+{
+    if (m.kind == Maneuver::None)
+        return std::string();
+    std::string roads;
+    for (int a : m.roads)
+        roads += (roads.empty() ? "" : ",") + std::to_string(a);
+    std::string j = std::string("{\"kind\":\"") + maneuver_name(m.kind) + "\",\"dist\":" + json_escape(m.distance) +
+                    ",\"road\":" + json_escape(m.road) + ",\"exit\":" + std::to_string(m.exit_deg) +
+                    ",\"cw\":" + (m.clockwise ? "1" : "0") + ",\"roads\":[" + roads + "]";
+    if (m.angle_known)
+        j += ",\"angle\":" + std::to_string(m.angle);
+    if (m.then != Maneuver::None)
+        j += std::string(",\"then\":\"") + maneuver_name(m.then) + "\",\"then_exit\":" + std::to_string(m.then_exit_deg) +
+             ",\"then_cw\":" + (m.then_clockwise ? "1" : "0") + ",\"then_dist\":" + json_escape(m.then_distance);
+    if (!m.arrival.empty())
+        j += ",\"arrival\":" + json_escape(m.arrival) + ",\"left\":" + json_escape(m.remaining);
+    return j + "}";
+}
+
 /* turn_card_blocked: why the turn card gets no manoeuvres
- * (cluster_nav_view.h), "" when nothing keeps them away. */
-std::string status_line(const FeedStatus &s, const char *turn_card, const char *turn_card_blocked)
+ * (cluster_nav_view.h), "" when nothing keeps them away; nav: nav_json's. */
+std::string status_line(const FeedStatus &s, const char *turn_card, const char *turn_card_blocked,
+                        const std::string &nav = std::string())
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
@@ -93,6 +119,8 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            (s.hud_standby ? ",\"hud_standby\":1" : "") +
            /* only while the navigation guides: the app's HUD readouts give BMW's guidance the HUD */
            (s.guiding ? ",\"guiding\":1" : "") +
+           /* and while it guides, what to draw on the HUD */
+           (nav.empty() ? std::string() : ",\"nav\":" + nav) +
            ",\"turn_card\":" + json_escape(turn_card) +
            ",\"turn_card_x\":" + std::to_string(s.card_x) + ",\"turn_card_y\":" + std::to_string(s.card_y) +
            ",\"turn_card_scale_pct\":" + std::to_string(s.card_scale_pct) +
@@ -582,7 +610,8 @@ int serve(Config cfg)
             status = status_line(fs, card.name(),
                                  turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&
                                                        feed.card_has_map(),
-                                                   guidance.guiding(), guidance.nav_view()));
+                                                   guidance.guiding(), guidance.nav_view()),
+                                 nav_json(feed.maneuver()));
             /* The frame rate changes the status every second; the log keeps
              * to its state, reason and target, so the app's last lines are not
              * all status. */

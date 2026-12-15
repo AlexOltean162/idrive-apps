@@ -721,18 +721,24 @@ async function main() {
         await until('the glows reset', () => pos() === 'Position: Default');
         assert.deepStrictEqual(kept().rev, { x: 10, y: -2 }, 'the rev band kept');
         await sleep(450);
+        element.pick(8);
+        await until('the route guidance: comfort\'s test, made-up turns', () => element.shown() === 'Element: Route guidance' &&
+            app._readouts.testView() === 'comfort');
+        byName.wocLayoutDown.press();
+        await until('the guidance moved', () => pos() === 'Position: 2 px down' && kept().nav.y === 2);
+        await sleep(450);
         byName.wocLayoutResetAll.press();
         await until('all reset', () => Object.values(kept()).every((o) => o.x === 0 && o.y === 0));
         await sleep(450);
         byName.wocLayoutRight.press();
-        await until('moved again', () => kept().blind.x === 2);
+        await until('moved again', () => kept().nav.x === 2);
         layoutState.emit('visible', { visible: false });
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
         await until('leaving the page ends the test', () => app._readouts.testView() === null && byName.wocLayoutTest.selected === false);
         assert.strictEqual(app._readouts.state() !== 'off', true, 'the readouts run on, switched on');
-        assert.strictEqual(app._hudSetting.layout.blind.x, 2, 'the layout kept');
+        assert.strictEqual(app._hudSetting.layout.nav.x, 2, 'the layout kept');
         console.log('ok   HUD layout: the page opens from Home; the test follows the element\'s view and ends with the page; ' +
-            'moves in 10 or 2 px, the glows wider and narrower, resets; each kept and drawn at once');
+            'moves in 10 or 2 px, the glows wider and narrower, the route guidance, resets; each kept and drawn at once');
         await sleep(450);
         showOn.pick(2);
         await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&

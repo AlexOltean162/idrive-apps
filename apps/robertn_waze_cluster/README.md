@@ -137,8 +137,9 @@ want first, then restart once.
 ![The HUD readouts, rendered from the app's own layout, shaders and font](docs/hud-readouts-preview.png)
 
 They sit around what BMW draws on the HUD itself: its speed, speed limit,
-cruise control and lane assistant (in grey above, where BMW draws them),
-and its navigation arrows.
+cruise control and lane assistant (in grey above, where BMW draws them).
+While a route guides they draw their own guidance (below) in place of
+BMW's arrows.
 
 - **Every drive mode but Sport:** the gear beside BMW's speed (`D4`, `P`,
   `R`, `N`), and the car ahead whenever the radar sees one, with or without
@@ -151,11 +152,27 @@ and its navigation arrows.
   70 °C, red when hot).
 - **Blind spot:** a car in the blind spot glows red at that side of the
   HUD, in every mode.
-- **While a route guides** (from your phone, or BMW's own navigation),
-  the HUD is BMW's turn arrow, lanes and exit symbols, and the map at
-  roundabouts: the readouts step aside and only the blind spot's glow
-  stays. BMW shows its guidance in the same part of the HUD the readouts
-  use, so they can't show together. They come back when the route ends.
+- **While a route guides**, the readouts stay and the next manoeuvre
+  shows above them (a preview, BMW's speed in grey:
+  [docs/hud-route-guidance-preview.png](docs/hud-route-guidance-preview.png)): a white arrow with a soft glow, the distance to it in
+  large type with a bar that fills over the last 800 m, the road it leads
+  to (accents included, `Sráid Mhór`), and the manoeuvre after it, small,
+  with its distance. Each manoeuvre has its own shape: straight on;
+  slight, normal and sharp turns either way, drawn at the junction's real
+  angle with its other roads in grey (where the phone says them: Apple
+  Maps through CarPlay); U-turns over the left or the right; a fork's two
+  branches, the one to take white; a motorway exit leaving the motorway's
+  side; a roundabout with its exits, driven clockwise as in Ireland (or
+  anticlockwise where traffic keeps right) up to the exit taken, all the
+  way round for a U-turn; and arrival ahead, on the left or on the right.
+  In Sport the guidance takes the rev band's place, smaller: the arrow,
+  the distance and its bar (rpm stays as a number). BMW's own HUD arrows
+  and lane bar don't show meanwhile: the HUD has one place for both. At a
+  roundabout with **HUD map** on, the map has the HUD and the readouts
+  step aside until it goes. Lanes aren't drawn: the phone's guidance
+  doesn't say them. With a waze-on-cluster before 0.16.10, which doesn't
+  say the manoeuvre, the readouts step aside for BMW's guidance as
+  before.
 
 **HUD layout** (on the app's page, under the readouts' checkbox) moves
 each readout to where it suits your seat and your HUD:
@@ -165,10 +182,11 @@ each readout to where it suits your seat and your HUD:
   pulling away, the rpm sweeping into the red, the g dot going round, the
   oil cold, warm and hot, and the blind spot on one side, then the other.
   It shows in a parked car, the readouts switched off or a route guiding,
-  and ends when you leave the page (or after 10 minutes).
+  with made-up route guidance going through every kind of manoeuvre, 3 s
+  each, and ends when you leave the page (or after 10 minutes).
 - **Element** picks what to move: Gear, Car ahead, Rev band, Gear and rpm
-  (Sport), G-forces, Car ahead (Sport), Oil and coolant, or Blind-spot
-  glows. The test shows the drive mode it belongs to.
+  (Sport), G-forces, Car ahead (Sport), Oil and coolant, Blind-spot
+  glows, or Route guidance. The test shows the drive mode it belongs to.
 - **Move left, right, up, down** move it 10 px, or 2 px with **Fine
   steps** ticked, up to 300 px sideways and 200 px up or down (on the
   800x480 HUD; scaled on a smaller one). For the blind-spot glows, right

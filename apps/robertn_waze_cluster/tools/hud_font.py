@@ -24,9 +24,11 @@ FONTS = {
     # the gear in Sport, big in the middle
     'big': (100, 104, '0123456789PRNDM-'),
     # the gap to the car ahead and the gear beside BMW's speed
-    'mid': (42, 46, ' 0123456789mPRNDM-'),
+    'mid': (42, 46, ' 0123456789mPRNDM-.,kiftyd'),
     # the closing speed, rpm, temperatures and g
-    'small': (24, 28, ' 0123456789.,-+=°gkmhrp/OILH₂▲▼CPRNDM'),
+    'small': (24, 28, ' 0123456789.,-+=°gkmhrp/OILH₂▲▼CPRNDMftiyd'),
+    # the road the navigation's next manoeuvre leads to: Latin, accents and all
+    'road': (22, 32, ''.join(chr(c) for c in list(range(0x20, 0x7F)) + list(range(0xA1, 0x180)) if c != 0xAD) + '…’‘“”–'),
 }
 
 

@@ -187,6 +187,17 @@ Maneuver carplay_maneuver(const CarPlayManeuver &c)
     }
     if (!(c.fields & kHasType))
         m.kind = Maneuver::Other;
+    /* the junction as the phone draws it, for the HUD's guidance */
+    auto norm = [](int a) {
+        a %= 360;
+        return a > 180 ? a - 360 : a <= -180 ? a + 360 : a;
+    };
+    if (c.fields & kHasExitAngle) {
+        m.angle_known = true;
+        m.angle = norm(c.exit_angle);
+    }
+    for (int16_t a : c.angles)
+        m.roads.push_back(norm(a));
     const std::string road = (c.fields & kHasRoad) && !blank(c.road) ? c.road : (c.fields & kHasDescription) ? c.description : "";
     m.road = road_text(road);
     if (c.fields & kHasDistanceText)
@@ -269,6 +280,13 @@ void PhoneGuidance::rebuild_carplay()
                              ? carplay_distance(update_.distance_text, (update_.fields & kUpdateUnits) ? update_.units : 0xFF)
                              : std::string();
         s.list.push_back(m);
+    }
+    /* each one knows the one after it */
+    for (size_t i = 0; i + 1 < s.list.size(); i++) {
+        s.list[i].then = s.list[i + 1].kind;
+        s.list[i].then_exit_deg = s.list[i + 1].exit_deg;
+        s.list[i].then_clockwise = s.list[i + 1].clockwise;
+        s.list[i].then_distance = s.list[i + 1].distance;
     }
 }
 

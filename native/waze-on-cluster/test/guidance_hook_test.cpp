@@ -58,14 +58,17 @@ Dgram update(uint8_t state, const std::string &dist, uint8_t units, const std::v
 
 /* RouteGuidanceManeuverInformation */
 Dgram maneuver(uint16_t index, uint8_t type, const std::string &road, const std::string &dist = "", uint8_t units = 2,
-               uint8_t side = 0, int exit_angle = 0x7FFF, const std::string &description = "")
+               uint8_t side = 0, int exit_angle = 0x7FFF, const std::string &description = "",
+               const std::vector<int> &roads = std::vector<int>())
 {
     uint16_t fields = 1 | 2 | 4 | 16 | 32 | 64;
     if (exit_angle != 0x7FFF)
         fields |= 256;
     Dgram d(kHookCarPlayManeuver);
     d.u16(fields).u16(index).u8(type).u8(side).u8(exit_angle != 0x7FFF).u16((uint16_t)(int16_t)(exit_angle == 0x7FFF ? 0 : exit_angle));
-    d.u32(0).u8(units).str(dist).str(road).str(description).u8(0);
+    d.u32(0).u8(units).str(dist).str(road).str(description).u8((uint8_t)roads.size());
+    for (int a : roads)
+        d.u16((uint16_t)(int16_t)a);
     return d;
 }
 
@@ -200,6 +203,17 @@ int main()
                                          carplay_distance("7", 9) == "7");
 
     {
+        /* the junction's roads, for the HUD: each angle as the phone says it, held to -179..180 */
+        int k = 0;
+        CarPlayUpdate uu;
+        CarPlayManeuver mm;
+        SomeipCall cc;
+        const Dgram d = maneuver(0, 2, "R", "", 2, 0, 90, "", {-90, 0, 270, 180});
+        const Maneuver x = decode_hook(d.b.data(), d.b.size(), &k, &uu, &mm, &cc) ? carplay_maneuver(mm) : Maneuver();
+        ok("a junction's roads and the way out of it", x.kind == Maneuver::Right && x.angle_known && x.angle == 90 &&
+                                                          x.roads == std::vector<int>({-90, 0, -90, 180}));
+    }
+    {
         PhoneGuidance g;
         /* six manoeuvres, each with its own distance from the one before */
         ok("CarPlay's manoeuvres come before the update that lists them",
@@ -216,6 +230,10 @@ int main()
            l.size() == 6 && l[0].distance == "300 m" && l[1].distance == "450 m" && l[2].distance == "1.2 km" &&
                l[4].distance == "800 m");
         ok("the road after it, else the description", l.size() == 6 && l[0].road == "Rua Um" && l[5].road == "Destino");
+        ok("each knows the one after it (the HUD's guidance), the last none",
+           l.size() == 6 && l[0].then == Maneuver::Left && l[0].then_distance == "450 m" && l[3].then == Maneuver::Roundabout &&
+               l[3].then_exit_deg == 90 && l[5].then == Maneuver::None);
+        ok("the way out where the phone says it", l.size() == 6 && l[4].angle_known && l[4].angle == 90 && !l[0].angle_known);
         ok("active, followed for CarPlay only", g.active(PhoneGuidance::CarPlay) && g.pick(1) == PhoneGuidance::CarPlay);
         ok("not while Android Auto, the car's navigation or no one guides, nor while not known",
            g.pick(2) == -1 && g.pick(0) == -1 && g.pick(-1) == -1 && g.pick(3) == -1);

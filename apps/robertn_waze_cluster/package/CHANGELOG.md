@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+**Route guidance on the HUD, with the readouts**: while a route guides,
+the gear, the car ahead and the other readouts now stay on the HUD, and
+the next manoeuvre is drawn above them in a design of the app's own: an
+arrow with a soft glow and a sheen, the distance with a countdown bar over
+the last 800 m, the road it leads to, and the manoeuvre after it. Every
+manoeuvre has its own shape: slight, normal and sharp turns at the
+junction's real angle with its other roads in grey, U-turns either way,
+forks, motorway exits, roundabouts with their exits and the way round
+(clockwise where traffic keeps left), and arrival ahead or on either
+side. In Sport it takes the rev band's place. It replaces BMW's own HUD
+arrows meanwhile; the HUD map still has the HUD at roundabouts. It can be
+moved on the HUD layout page (Route guidance), and its test goes through
+every manoeuvre. Needs waze-on-cluster 0.16.10; with an older one the
+readouts step aside for a route as before.
+
 ## 0.7.4
 
 **HUD map zoom**: Zoom in and Zoom out under the HUD map's position

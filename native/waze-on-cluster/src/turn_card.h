@@ -72,11 +72,24 @@ struct Maneuver {
     std::string road;       /* the road after the manoeuvre, or its description */
     std::string arrival;    /* the arrival time at the destination, "HH:MM"; "" none */
     std::string remaining;  /* the time left to it, "12 min", "1 h 05"; only with arrival */
+    /* For the HUD's own guidance (the app's HUD readouts), from the phone
+     * where it says them (CarPlay): the way out of the junction in degrees
+     * clockwise from straight ahead (angle_known), every other road at it
+     * the same way, and the manoeuvre after this one with its distance
+     * from this one (then None: none known). */
+    bool angle_known = false;
+    int angle = 0;
+    std::vector<int> roads;
+    Kind then = None;
+    int then_exit_deg = 0;
+    bool then_clockwise = false;
+    std::string then_distance;
 
     bool operator==(const Maneuver &o) const
     {
         return kind == o.kind && exit_deg == o.exit_deg && clockwise == o.clockwise && distance == o.distance && road == o.road &&
-               arrival == o.arrival && remaining == o.remaining;
+               arrival == o.arrival && remaining == o.remaining && angle_known == o.angle_known && angle == o.angle &&
+               roads == o.roads && then == o.then && then_exit_deg == o.then_exit_deg && then_clockwise == o.then_clockwise && then_distance == o.then_distance;
     }
     bool operator!=(const Maneuver &o) const { return !(*this == o); }
 };
@@ -87,6 +100,8 @@ struct Maneuver {
  * "roundabout", "arrive", "arrive_left", "arrive_right", "other", "none");
  * false for another name. */
 bool maneuver_kind(const std::string &name, Maneuver::Kind *out);
+/* And the name of a kind, as maneuver_kind takes it. */
+const char *maneuver_name(Maneuver::Kind kind);
 
 /* The card for m as kTurnCardW * kTurnCardH * 4 bytes of RGBA; compact,
  * kTurnCardW * kTurnCardCompactH, all on one line. */

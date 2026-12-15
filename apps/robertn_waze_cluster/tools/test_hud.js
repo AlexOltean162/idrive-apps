@@ -3,7 +3,8 @@
 /**
  * The HUD readouts: the car's signals decoded (src/hud_signals.js), what
  * the HUD shows from them (src/hud_model.js) and how it is drawn through
- * cluster-render (src/hud_readouts.js, against a fake service).
+ * cluster-render (src/hud_readouts.js, against a fake service), and the
+ * route's next manoeuvre drawn beside them (src/hud_nav.js).
  *
  *   node tools/test_hud.js
  */
@@ -14,7 +15,8 @@ const os = require('os');
 const path = require('path');
 const sig = require('../src/hud_signals.js');
 const { HudModel, TONE, RATE_MIN_MS } = require('../src/hud_model.js');
-const { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS } = require('../src/hud_readouts.js');
+const { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT } = require('../src/hud_readouts.js');
+const nav = require('../src/hud_nav.js');
 const lay = require('../src/hud_layout.js');
 const { HudSetting } = require('../src/hud_setting.js');
 const text = require('../src/cluster_render_text.js');
@@ -275,14 +277,14 @@ function rig(targets, status, layout) {
     return { r, signals, cr: () => cr, st, shown, send, layer: (n) => cr.layers.get(r._layers[n].ref), advance: (dt) => { t += dt; } };
 }
 
-test('drawing: every layer made once, hidden, on the hud target; three fonts; nothing shown without signals', async () => {
+test('drawing: every layer made once, hidden, on the hud target; four fonts; nothing shown without signals', async () => {
     const x = rig('map:1088x480,panel:1920x720,hud:800x480');
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
     const cr = x.cr();
     const kinds = {};
     cr.calls.filter((c) => ['font', 'text', 'effect'].indexOf(c[0]) >= 0).forEach((c) => { kinds[c[0]] = (kinds[c[0]] || 0) + 1; });
-    assert.deepStrictEqual(kinds, { font: 3, text: 8, effect: 5 });
+    assert.deepStrictEqual(kinds, { font: 4, text: 11, effect: 8 });
     [...cr.layers.values()].filter((l) => l.kind !== 'font').forEach((l) => {
         assert.strictEqual(l.target, 'hud');
         assert.strictEqual(l.klass, 'overlay');
@@ -293,6 +295,18 @@ test('drawing: every layer made once, hidden, on the hud target; three fonts; no
         const l = x.layer(n);
         assert(l.x >= 352 || l.y + l.h <= 150, `${n} keeps out of BMW's column`);
         assert(l.x >= 112 && l.x + l.w <= 688 && l.y >= 100 && l.y + l.h <= 380, `${n} inside the visible HUD`);
+    });
+    /* the route's layers clear of the comfort view's, and in Sport of Sport's */
+    const box = (n, sport) => {
+        const r = Object.assign({}, LAYOUT[n], sport && LAYOUT[n].sport ? LAYOUT[n].sport : {});
+        return { x: r.x, y: r.y, w: r.w, h: r.font ? x.r._fonts[r.font].lineHeight : r.h };
+    };
+    const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    NAV_PARTS.forEach((p) => {
+        SHOWS.comfort.forEach((o) => assert(!meets(box(p, false), box(o, false)), `${p} clear of ${o}`));
+        if (NAV_NOT_SPORT.indexOf(p) < 0) {
+            SHOWS.sport.filter((o) => o !== 'rev').forEach((o) => assert(!meets(box(p, true), box(o, true)), `${p} clear of ${o} in Sport`));
+        }
     });
     x.r.setEnabled(false);
     assert.strictEqual(x.r.state(), 'off');
@@ -366,6 +380,101 @@ test('drawing: the HUD map on screen or a route guiding: everything but the blin
     await until('BMW\'s own route', () => x.shown().indexOf('gear') < 0, 2500);
     assert.deepStrictEqual([stepAside({ guiding: 1 }), stepAside({ bmw_route: 1 }), stepAside({ hud: 0 }), stepAside(null)],
         [true, true, false, false]);
+    const n = { kind: 'right', dist: '300 m', road: 'Main St' };
+    assert.deepStrictEqual([stepAside({ guiding: 1, nav: n }), stepAside({ bmw_route: 1, nav: n }),
+        stepAside({ guiding: 1, nav: n, hud: 1, hud_state: 'showing' }), stepAside({ guiding: 1, nav: { kind: 'warp' } })],
+    [false, false, true, true], 'with a manoeuvre to draw the readouts stay, but not over the junction map');
+    x.r.setEnabled(false);
+});
+
+test('route guidance: a manoeuvre read from the status, checked', () => {
+    assert.strictEqual(nav.navOf(null), null);
+    assert.strictEqual(nav.navOf({ guiding: 1 }), null);
+    assert.strictEqual(nav.navOf({ nav: { kind: 'teleport' } }), null, 'a kind not known');
+    const n = nav.navOf({ nav: { kind: 'roundabout', dist: '250 m', road: 'N7', exit: 450, cw: 1, roads: [-90, 'x', 270, 0],
+        angle: -200, then: 'left', then_exit: 0, then_dist: '1.2 km', arrival: '14:05' } });
+    assert.deepStrictEqual([n.kind, n.dist, n.road, n.exit, n.cw, n.angle, n.roads, n.then, n.thenDist],
+        ['roundabout', '250 m', 'N7', 90, true, 160, [-90, -90, 0], 'left', '1.2 km']);
+    assert.strictEqual(nav.navOf({ nav: { kind: 'left', then: 'nowhere' } }).then, null);
+});
+
+test('route guidance: every kind its own arrow; turns at the junction\'s angle; roundabouts their exit and way round', () => {
+    const u = (o) => nav.arrowUniforms(Object.assign({ dist: '', road: '', exit: 0, cw: false, angle: null, roads: [] }, o));
+    const deg = (r) => Math.round(r * 180 / Math.PI);
+    nav.KINDS.forEach((k, i) => assert.deepStrictEqual(u({ kind: k }).u_kind, [i], k));
+    assert.deepStrictEqual([u({ kind: 'left' }), u({ kind: 'slight_right' }), u({ kind: 'sharp_left' }), u({ kind: 'straight' })]
+        .map((x) => deg(x.u_a[0])), [-90, 40, -140, 0], 'each turn its own angle where the phone gives none');
+    assert.strictEqual(deg(u({ kind: 'right', angle: 70 }).u_a[0]), 70, 'the phone\'s angle');
+    assert.strictEqual(deg(u({ kind: 'right', angle: -60 }).u_a[0]), 90, 'an angle on the wrong side: not used');
+    const right = u({ kind: 'right', roads: [-90, 0, 90, 180] });
+    assert.deepStrictEqual(right.u_r0.concat(right.u_r1).filter((r) => r !== nav.NONE).map(deg), [-90, 0],
+        'the other roads grey, not the one taken or the one come from');
+    assert.deepStrictEqual(u({ kind: 'left' }).u_r0.filter((r) => r !== nav.NONE).map(deg), [0], 'no roads said: the road ahead');
+    const ra = u({ kind: 'roundabout', exit: -90, cw: true, roads: [-90, 0, 90] });
+    assert.deepStrictEqual([deg(ra.u_a[0]), ra.u_cw[0], ra.u_r0.filter((r) => r !== nav.NONE).map(deg)], [-90, 1, [0, 90]],
+        'Irish roundabout: clockwise, the first exit left, the others grey');
+    assert.deepStrictEqual(u({ kind: 'roundabout', exit: 180 }).u_a.map(deg), [180], 'all the way round');
+    assert.strictEqual(u({ kind: 'roundabout', exit: 45, roads: Array.from({ length: 12 }, (_, i) => i * 30 - 150) }).u_r1.length, 4,
+        'at most eight roads');
+    assert.deepStrictEqual(nav.FAKE.map((f) => f.kind).filter((k, i, a) => a.indexOf(k) === i).sort(),
+        nav.KINDS.filter((k) => k !== 'other').sort(), 'the test shows every kind');
+});
+
+test('route guidance: distances, the countdown bar, road names the font can draw', () => {
+    assert.deepStrictEqual(['250 m', '1.2 km', '1,5 km', '0.3 mi', '500 ft', 'soon', ''].map(nav.metres),
+        [250, 1200, 1500, 0.3 * 1609.344, 152.4, null, null]);
+    assert.deepStrictEqual(['900 m', '800 m', '200 m', '0 m', 'x'].map(nav.barFill), [null, 0, 0.75, 1, null]);
+    const fonts = {};
+    const data = require('../src/hud_font_data.js');
+    Object.keys(data).forEach((k) => {
+        fonts[k] = text.Font.fromGlyphs(data[k].line, data[k].glyphs.map((g) => ({ code: g[0], w: g[1], h: g[2], left: g[3],
+            top: g[4], advance: g[5], pixels: Buffer.alloc(g[1] * g[2]) })));
+    });
+    assert.strictEqual(nav.drawable(fonts.road, 'Sráid an Chéipéil'), 'Sráid an Chéipéil', 'Irish accents drawn');
+    assert.strictEqual(nav.drawable(fonts.road, 'Łódź Straße'), 'Łódź Straße');
+    assert.strictEqual(nav.drawable(fonts.mid, '1.2 km'), '1.2 km');
+    assert.strictEqual(nav.drawable(fonts.small, '450 ft'), '450 ft');
+    assert.strictEqual(nav.drawable(fonts.road, 'Ǻ北'), 'A', 'a letter it lacks: without its accent, else left out');
+    const long = nav.fit(fonts.road, 'Bóthar na Trá agus an Chuain Mhóir Thiar', 228);
+    assert(long.endsWith('\u2026') && fonts.road.measure(long, fonts.road.lineHeight, 0).width <= 228, long);
+    assert.strictEqual(nav.fit(fonts.road, '  Main   St ', 228), 'Main St');
+});
+
+test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, distance, road and next turn above', async () => {
+    const st = { guiding: 1, nav: { kind: 'roundabout', dist: '200 m', road: 'Galway Road', exit: 90, cw: 1, roads: [-90, 0],
+        then: 'left', then_exit: 0, then_dist: '450 m' } };
+    const x = rig('hud:800x480', st);
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.send({ stage: 'D', gear: 4, mode: 'comfort', gapM: 30, aheadId: 1 });
+    await until('drawn', () => x.shown().indexOf('navArrow') >= 0, 2500);
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'navArrow', 'navBar', 'navDist', 'navRoad', 'navThen', 'navThenDist']);
+    assert.deepStrictEqual([x.layer('navDist').text, x.layer('navRoad').text, x.layer('navThenDist').text], ['200 m', 'Galway Road', '450 m']);
+    assert.deepStrictEqual([x.layer('navArrow').u.u_kind, x.layer('navArrow').u.u_cw, x.layer('navArrow').u.u_small], [[13], [1], [0]]);
+    assert.deepStrictEqual([x.layer('navThen').u.u_kind, x.layer('navThen').u.u_small], [[2], [1]]);
+    assert.strictEqual(x.layer('navBar').u.u_fill[0], 0.75);
+    assert.deepStrictEqual([x.layer('navArrow').x, x.layer('navArrow').w], [LAYOUT.navArrow.x, LAYOUT.navArrow.w]);
+    /* Sport: smaller, where the rev band was; the road and the next turn left out */
+    x.send({ mode: 'sport', gear: 3, rpm: 5000 });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['big', 'navArrow', 'navBar', 'navDist', 'rpm', 'sportGap']);
+    assert.deepStrictEqual([x.layer('navArrow').x, x.layer('navArrow').w, x.layer('navBar').x], [360, 48, 580]);
+    x.send({ mode: 'comfort' });
+    x.r._draw();
+    assert.deepStrictEqual([x.layer('navArrow').w, x.layer('navBar').x], [80, 452], 'back in comfort, back in place');
+    /* far off: no bar; no next turn known: none drawn */
+    x.st.value = { guiding: 1, nav: { kind: 'keep_left', dist: '2.5 km', road: 'M50' } };
+    await until('the next', () => x.layer('navDist').text === '2.5 km', 2500);
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'navArrow', 'navDist', 'navRoad']);
+    /* the junction map on the HUD: it has the HUD */
+    x.st.value = { guiding: 1, hud: 1, hud_state: 'showing', nav: st.nav };
+    await until('aside', () => x.shown().length === 0, 2500);
+    /* the route over */
+    x.st.value = {};
+    await until('the route over', () => x.shown().indexOf('gear') >= 0, 2500);
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear']);
     x.r.setEnabled(false);
 });
 
@@ -514,12 +623,13 @@ test('drawing: the test shows a view with made-up values, the switch off and a r
     await until('the test shown', () => x.shown().indexOf('gear') >= 0, 2000);
     assert.strictEqual(x.signals.started, true, 'the car still read while it runs');
     for (let i = 0; i < 10; i++) { x.advance(300); await sleep(110); }
-    assert(['car', 'gap', 'gear', 'rel'].every((n) => x.shown().indexOf(n) >= 0), x.shown().join());
+    assert(['car', 'gap', 'gear', 'rel', 'navArrow', 'navDist', 'navRoad'].every((n) => x.shown().indexOf(n) >= 0), x.shown().join());
     assert(/^\d+ m$/.test(x.layer('gap').text), x.layer('gap').text);
     assert(/^D[3-6]$/.test(x.layer('gear').text), 'comfort\'s gear');
     x.r.setTest('sport');
     for (let i = 0; i < 4; i++) { x.advance(300); await sleep(110); }
-    assert(['big', 'g', 'gText', 'rev', 'rpm', 'sportGap', 'temps'].every((n) => x.shown().indexOf(n) >= 0), x.shown().join());
+    assert(['big', 'g', 'gText', 'navArrow', 'navDist', 'rpm', 'sportGap', 'temps'].every((n) => x.shown().indexOf(n) >= 0), x.shown().join());
+    assert.strictEqual(x.shown().indexOf('rev'), -1, 'the guidance in the rev band\'s place');
     assert.strictEqual(x.shown().indexOf('gear'), -1, 'comfort\'s gone');
     x.r.setTest(null);
     assert.strictEqual(x.r.state(), 'off', 'the switch off: the HUD let go');

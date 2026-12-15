@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+While the navigation guides, the status (and `status.json`) has `"nav"`:
+the manoeuvre the turn card shows, for the app's HUD readouts to draw
+their own guidance beside them: its `kind` (as `{"cmd":"maneuver"}` takes
+it), `dist`, `road`, a roundabout's `exit` and `cw`, and, where the phone
+says them (CarPlay), `angle` (the way out of the junction) and `roads`
+(the junction's other roads); the manoeuvre after it as `then`,
+`then_exit`, `then_cw` and `then_dist`; and `arrival` and `left`.
+
 ## 0.16.9
 
 The HUD map's night background no longer breaks Apple Maps' parks into green

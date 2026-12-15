@@ -12,9 +12,15 @@
  * uniform, at most UPDATE_MS apart (a blind-spot warning at once). With
  * nothing to show every layer is hidden and the HUD goes back to BMW alone.
  *
- * The HUD map's state and whether a route guides come from waze-on-cluster's
- * status file (world readable): while either, only the glow stays, so BMW's
- * own guidance and the junction map have the HUD (stepAside).
+ * The HUD map's state and the route come from waze-on-cluster's status file
+ * (world readable). While a route guides, the readouts stay and the next
+ * manoeuvre is drawn above them (src/hud_nav.js): its arrow, the distance
+ * to it with a bar that fills over the last 800 m, the road it leads to,
+ * and the manoeuvre after it, small. The HUD's slot is ours then, so BMW's
+ * own arrows and lane bar give way to ours. In Sport the guidance takes the
+ * rev band's place, smaller: the arrow, the distance and its bar. While the
+ * junction map is on the HUD, or a route guides that waze-on-cluster says
+ * nothing of (an older one), only the glow stays (stepAside).
  *
  *   const r = new HudReadouts({ log, signals, render: () => new ClusterRender(...) });
  * Each element can be moved (src/hud_layout.js, the HUD layout page): the
@@ -32,6 +38,7 @@ const fs = require('fs');
 const EventEmitter = require('events');
 const { HudModel, TONE, REV_RED } = require('./hud_model.js');
 const { normalize, place, fakeCar } = require('./hud_layout.js');
+const nav = require('./hud_nav.js');
 
 const STATUS_FILE = '/run/waze-on-cluster/status.json';
 const STATUS_POLL_MS = 1000;
@@ -118,7 +125,17 @@ const LAYOUT = {
     /* the blind spot, at the visible HUD's left and right edges */
     glowL: { x: 112, y: 100, w: 56, h: 280 },
     glowR: { x: 632, y: 100, w: 56, h: 280 },
+    /* a route's next manoeuvre, above the comfort view; in Sport (sport:) small, where the rev band was */
+    navArrow: { x: 360, y: 100, w: 80, h: 80, sport: { x: 360, y: 100, w: 48, h: 48 } },
+    navDist: { font: 'mid', x: 452, y: 100, w: 228, align: 'left', sport: { x: 416, y: 101, w: 160 } },
+    navRoad: { font: 'road', x: 452, y: 146, w: 228, align: 'left' },
+    navBar: { x: 452, y: 182, w: 228, h: 8, sport: { x: 580, y: 120, w: 100, h: 8 } },
+    navThen: { x: 452, y: 193, w: 28, h: 28 },
+    navThenDist: { font: 'small', x: 486, y: 193, w: 130, align: 'left' },
 };
+/* the route's layers, and those of them Sport leaves out */
+const NAV_PARTS = ['navArrow', 'navDist', 'navRoad', 'navBar', 'navThen', 'navThenDist'];
+const NAV_NOT_SPORT = ['navRoad', 'navThen', 'navThenDist'];
 /* the pieces each view shows */
 const SHOWS = {
     comfort: ['gear', 'car', 'gap', 'rel'],
@@ -151,11 +168,11 @@ function hudMapShown(st) {
     return !!(st && st.hud === 1 && st.hud_state === 'showing' && !st.hud_standby && !st.bmw_route);
 }
 
-/* Do the readouts step aside? While the HUD map shows, and while a route guides (the phone's or BMW's own): the
- * HUD's slot is then BMW's guidance's (its arrow, lanes and exit symbols), which the stock HMI shows in the same
- * slot the readouts take, and the junction map's. */
+/* Do the readouts step aside? While the HUD map shows: the slot is the junction map's. And while a route guides
+ * that the status says nothing of (a waze-on-cluster before "nav"): BMW's guidance (its arrow, lanes and exit
+ * symbols) shows in the same slot the readouts take, and there is nothing to draw in its place. */
 function stepAside(st) {
-    return hudMapShown(st) || !!(st && (st.guiding === 1 || st.bmw_route === 1));
+    return hudMapShown(st) || !!(st && (st.guiding === 1 || st.bmw_route === 1) && !nav.navOf(st));
 }
 
 /* "panel:1920x720,hud:800x480" -> { w, h } of hud, or null */
@@ -194,6 +211,9 @@ class HudReadouts extends EventEmitter {
         this._sent = {};        /* name -> last string, colour or uniform sent */
         this._at = {};          /* name -> 'x,y' each layer was made or last moved at */
         this._aside = false;
+        this._nav = null;       /* the route's next manoeuvre (hud_nav.js navOf), null while none */
+        this._navKey = '';
+        this._mode = 'comfort'; /* the view the nav layers are placed for */
         this._blindSeen = 0;
         this._dirty = false;
         this._timer = null;
@@ -272,13 +292,29 @@ class HudReadouts extends EventEmitter {
         this._offsets = normalize(offsets);
         if (!this._cr || !this._built) return;
         Object.keys(this._layers).forEach((name) => {
-            const r = this._rect(name, LAYOUT[name]);
-            const l = this._layers[name];
-            const at = r.x + ',' + r.y;
-            if (!l.ref || this._at[name] === at) return;
-            this._at[name] = at;
-            this._cr.set(l.ref, { x: r.x, y: r.y });
+            this._place(name);
         });
+    }
+
+    /* the layout of a layer in the view shown (a nav layer's own in Sport) */
+    _layoutOf(name) {
+        const r = LAYOUT[name];
+        return this._mode === 'sport' && r.sport ? Object.assign({}, r, r.sport) : r;
+    }
+
+    /* a layer moved and sized where it goes now, if it is not there yet */
+    _place(name) {
+        const l = this._layers[name];
+        if (!l || !l.ref) return;
+        const r = this._layoutOf(name);
+        const rc = this._rect(name, r, r.font ? this._fonts[r.font].lineHeight : 0);
+        const at = [rc.x, rc.y, rc.w, rc.h].join(',');
+        if (this._at[name] === at) return;
+        const was = (this._at[name] || '').split(',');
+        this._at[name] = at;
+        const o = { x: rc.x, y: rc.y };
+        if (String(rc.w) !== was[2] || String(rc.h) !== was[3]) Object.assign(o, { w: rc.w, h: rc.h });
+        this._cr.set(l.ref, o);
     }
 
     /* a layer's rect on the HUD built for: its layout, moved, scaled (a text's h its font's line) */
@@ -304,8 +340,12 @@ class HudReadouts extends EventEmitter {
         this._setState('connecting');
         const poll = () => this._readStatus((st) => {
             const aside = stepAside(st);
-            if (aside !== this._aside) {
+            const n = nav.navOf(st);
+            const key = n ? JSON.stringify(n) : '';
+            if (aside !== this._aside || key !== this._navKey) {
                 this._aside = aside;
+                this._nav = n;
+                this._navKey = key;
                 this._mark(true);
             }
         });
@@ -379,24 +419,27 @@ class HudReadouts extends EventEmitter {
         this._shown = {};
         this._sent = {};
         this._built = size;
-        const fonts = bakedFonts(this._text.Font);
+        const fonts = this._fonts = bakedFonts(this._text.Font);
         const base = { target: 'hud', klass: 'overlay', visible: 0 };
         Object.keys(LAYOUT).forEach((name) => {
             const r = LAYOUT[name];
-            const rc = this._rect(name, r, r.font ? fonts[r.font].lineHeight : 0);
-            this._at[name] = rc.x + ',' + rc.y;
+            const lr = this._layoutOf(name);
+            const rc = this._rect(name, lr, r.font ? fonts[r.font].lineHeight : 0);
+            this._at[name] = [rc.x, rc.y, rc.w, rc.h].join(',');
             if (r.font) {
                 const font = fonts[r.font];
                 if (!this._fontRefs[r.font]) this._fontRefs[r.font] = font.asset(cr, 'hud');
                 const text = new this._text.Text(cr, font, this._fontRefs[r.font], Object.assign({}, base,
-                    rc, { align: r.align, maxGlyphs: 24, color: COLORS[TONE.white] }));
+                    rc, { align: r.align, maxGlyphs: name === 'navRoad' ? 40 : 24, color: COLORS[TONE.white] }));
                 this._layers[name] = { ref: text.ref, text: text };
             } else {
-                const src = { car: CAR_FS, rev: REV_FS, g: G_FS, glowL: GLOW_FS, glowR: GLOW_FS }[name];
+                const src = { car: CAR_FS, rev: REV_FS, g: G_FS, glowL: GLOW_FS, glowR: GLOW_FS,
+                    navArrow: nav.NAV_FS, navThen: nav.NAV_FS, navBar: nav.BAR_FS }[name];
                 const opts = Object.assign({}, base, rc, { fs: src });
-                if (name === 'glowL' || name === 'glowR') opts.time = true;
+                if (name === 'glowL' || name === 'glowR' || name === 'navArrow') opts.time = true;
                 const ref = cr.effect(opts);
                 this._layers[name] = { ref: ref };
+                if (name === 'navArrow' || name === 'navThen') cr.uniform(ref, 'u_small', [name === 'navThen' ? 1 : 0]);
                 if (name === 'glowL' || name === 'glowR') cr.uniform(ref, 'u_side', [name === 'glowL' ? 0 : 1]);
                 if (name === 'rev') cr.uniform(ref, 'u_red', [REV_RED]);
             }
@@ -476,12 +519,44 @@ class HudReadouts extends EventEmitter {
             if (!a) want.sportGap = false;
             if (!temps) want.temps = false;
         }
+        this._drawNav(v, want);
         want.glowL = v.blind.left;
         want.glowR = v.blind.right;
         Object.keys(LAYOUT).forEach((n) => this._visible(n, !!want[n]));
         const any = Object.keys(want).some((n) => want[n]);
         if (!any) this._setState('waiting');
     }
+
+    /* the route's next manoeuvre, in the view v shows (the test's made up) */
+    _drawNav(v, want) {
+        const n = this._test ? nav.fakeNav(this._now() - this._test.t0) : v.mode === 'aside' ? null : this._nav;
+        if (!n || (v.mode !== 'comfort' && v.mode !== 'sport')) return;
+        if (v.mode !== this._mode) {
+            this._mode = v.mode;
+            NAV_PARTS.forEach((p) => this._place(p));
+        }
+        const sport = v.mode === 'sport';
+        const u = nav.arrowUniforms(n);
+        Object.keys(u).forEach((k) => this._uniform('navArrow', k, u[k]));
+        this._string('navDist', nav.drawable(this._fonts.mid, n.dist));
+        this._string('navRoad', nav.fit(this._fonts.road, n.road, LAYOUT.navRoad.w));
+        const fill = nav.barFill(n.dist);
+        if (fill !== null) this._uniform('navBar', 'u_fill', [fill]);
+        const then = nav.thenNav(n);
+        if (then) {
+            const tu = nav.arrowUniforms(then);
+            Object.keys(tu).forEach((k) => this._uniform('navThen', k, tu[k]));
+            this._string('navThenDist', nav.drawable(this._fonts.small, n.thenDist));
+        }
+        NAV_PARTS.forEach((p) => { want[p] = !(sport && NAV_NOT_SPORT.indexOf(p) >= 0); });
+        want.navDist = want.navDist && !!n.dist;
+        want.navRoad = want.navRoad && !!n.road;
+        want.navBar = fill !== null;
+        want.navThen = want.navThen && !!then;
+        want.navThenDist = want.navThenDist && !!then && !!n.thenDist;
+        /* in Sport the guidance has the rev band's place */
+        if (sport) want.rev = false;
+    }
 }
 
-module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, TEST_MAX_MS, CAR_FS, REV_FS, G_FS, GLOW_FS, STATUS_FILE };
+module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, TEST_MAX_MS, CAR_FS, REV_FS, G_FS, GLOW_FS, STATUS_FILE };
