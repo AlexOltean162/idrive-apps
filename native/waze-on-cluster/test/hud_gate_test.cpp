@@ -63,10 +63,17 @@ int main()
         ok("the route ends: open for the linger, then shut", g.open(2000) && !g.open(6000));
     }
     {
-        HudGate g;
+        HudGate d;
+        d.update(m(Maneuver::ExitLeft, "100 m"), 0);
+        ok("a motorway exit: never, by default (BMW's exit sign and lanes)", !d.open(0));
+        d.update(m(Maneuver::KeepRight, "50 m"), 0);
+        ok("a fork: never, by default", !d.open(0));
+        HudGateConfig ec;
+        ec.exit_m = 800;
+        HudGate g(ec);
         g.update(m(Maneuver::ExitLeft, "800 m"), 0);
-        ok("a motorway exit at 800 m: open", g.open(0));
-        HudGate k;
+        ok("exits asked for: a motorway exit at 800 m: open", g.open(0));
+        HudGate k(ec);
         k.update(m(Maneuver::KeepRight, "1,0 km"), 0);
         ok("a fork at 1 km: shut", !k.open(0));
         k.update(m(Maneuver::KeepRight, "0.4 mi"), 0);

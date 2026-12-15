@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* The HUD map near junctions only (hud_junctions): the map shows on the HUD
- * while a roundabout, a motorway exit or a fork (and, if asked, a turn) is
+ * while a roundabout (and, if asked, a motorway exit, a fork or a turn) is
  * close, and steps aside the rest of the time, so the HUD shows BMW's own
  * guidance: its turn arrow, lane bar and exit symbols, drawn by the head
- * unit itself from the same route guidance the phone sends.
+ * unit itself from the same route guidance the phone sends. As BMW's own
+ * navigation does: its HUD keeps the exit sign and lanes at motorway exits
+ * and shows a junction view at roundabouts.
  *
  * The manoeuvre is the turn card's (MapFeeds::set_maneuver: the
  * navigation's, the phone's own guidance or the app's example), and its
@@ -13,7 +15,8 @@
  *
  *   roundabout_m  a roundabout, a U-turn, a manoeuvre the card has no arrow
  *                 for (Maneuver::Other: motorway entries, ferries, ...)
- *   exit_m        a motorway exit, a fork (keep left or right)
+ *   exit_m        a motorway exit, a fork (keep left or right); 0, the
+ *                 default: never, BMW's exit sign and lanes stay
  *   turn_m        any other turn; 0: turns never open it
  *
  * Straight on and the destination never do. The same manoeuvre (kind,
@@ -40,7 +43,7 @@ namespace woc {
 
 struct HudGateConfig {
     unsigned roundabout_m = 400;
-    unsigned exit_m = 800;
+    unsigned exit_m = 0;
     unsigned turn_m = 0;
     unsigned linger_ms = 4000;
 };

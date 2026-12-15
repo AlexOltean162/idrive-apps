@@ -89,10 +89,11 @@ The app is in the head unit's display language.
   Camera Information, the media source list). Ticked, it
   stays.
 - **HUD map near junctions only:** unticked (the default), the map shows
-  on the HUD whenever it shows. Ticked, it shows only as a roundabout (from
-  400 m), a motorway exit or a fork (from 800 m) comes close, and a few
-  seconds after you pass it; the rest of the time the HUD shows BMW's own
-  guidance: its turn arrow, lane bar and exit symbols. **HUD map** then
+  on the HUD whenever it shows. Ticked, it shows only as a roundabout comes
+  close (from 400 m), and a few seconds after you pass it, as BMW's own
+  navigation brings up its junction view; the rest of the time, motorway
+  exits and forks included, the HUD shows BMW's own guidance: its turn
+  arrow, lane bar and exit symbols. **HUD map** then
   says `Waiting for a junction`. It needs a phone app that sends the car
   turn-by-turn guidance (Apple Maps, Google Maps, the Waze beta): with one
   that doesn't, the HUD keeps BMW's content.

@@ -3,8 +3,8 @@
 ## Unreleased
 
 **HUD map near junctions only:** ticked, the HUD map shows only as a
-roundabout, a motorway exit or a fork comes close, and BMW's own HUD guidance
-(the turn arrow, lanes and exit symbols) the rest of the time; between them
+roundabout comes close, and BMW's own HUD guidance (the turn arrow, lanes and
+exit symbols, at motorway exits too) the rest of the time; between them
 the status says **Waiting for a junction**. Kept per driver profile. Needs
 the waze-on-cluster released with it.
 

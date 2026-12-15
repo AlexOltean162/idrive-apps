@@ -3,9 +3,10 @@
 ## Unreleased
 
 The HUD map can show near junctions only (`hud_junctions`): it comes up as a
-roundabout (400 m), a motorway exit or fork (800 m) is close and steps aside
-again a few seconds after it, so between junctions the HUD shows BMW's own
-turn arrow, lane bar and exit symbols. Needs a phone app that sends the car
+roundabout is close (400 m) and steps aside again a few seconds after it, so
+the rest of the time the HUD shows BMW's own turn arrow, lane bar and exit
+symbols, as BMW's own navigation does. Motorway exits and forks keep BMW's
+exit sign and lanes; `hud_junction_exit_m` (0) shows the map there too. Needs a phone app that sends the car
 route guidance (Apple Maps, Google Maps, the Waze beta).
 
 Where traffic keeps left (the UK, Ireland, ...), the turn card draws
