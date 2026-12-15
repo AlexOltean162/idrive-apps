@@ -28,13 +28,13 @@ UNITS = 'kmfti yd/h'
 # name: (pixel size of the face, characters)
 FONTS = {
     # the gear in Sport, big in the middle
-    'big': (112, '0123456789PRNDM-'),
+    'big': (112, '0123456789PRNDMS-'),
     # the distance to the next manoeuvre: the guidance's headline
     'dist': (50, ' 0123456789.,' + UNITS),
     # the gap to the car ahead and the gear beside BMW's speed
-    'mid': (42, ' 0123456789PRNDM-.,' + UNITS),
+    'mid': (42, ' 0123456789PRNDMS-.,s' + UNITS),
     # the closing speed, rpm, temperatures, g and the next-but-one distance
-    'small': (24, ' 0123456789.,-+=°gkmhrp/OILHCPRNDMftiyd±−' + UNITS),
+    'small': (24, ' 0123456789.,-+=°gkmhrp/OILHCPRNDMftiyd±−s' + UNITS),
     # the road the navigation's next manoeuvre leads to: Latin, accents and all
     'road': (27, ''.join(chr(c) for c in list(range(0x20, 0x7F)) + list(range(0xA1, 0x180)) if c != 0xAD) + '…’‘“”–'),
 }

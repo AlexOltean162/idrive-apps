@@ -18,7 +18,7 @@
 
 /* the elements, in the page's order: its layers, and the view the test shows it in */
 const ELEMENTS = [
-    { id: 'gear', name: 'Gear', parts: ['gear'], view: 'comfort' },
+    { id: 'gear', name: 'Gear', parts: ['gear', 'gearLine'], view: 'comfort' },
     { id: 'ahead', name: 'Car ahead', parts: ['car', 'gap', 'relIcon', 'rel'], view: 'comfort' },
     { id: 'rev', name: 'Rev band', parts: ['rev'], view: 'sport' },
     { id: 'sportGear', name: 'Gear and rpm (Sport)', parts: ['big', 'rpm'], view: 'sport' },
@@ -26,7 +26,7 @@ const ELEMENTS = [
     { id: 'sportAhead', name: 'Car ahead (Sport)', parts: ['sportGap'], view: 'sport' },
     { id: 'temps', name: 'Oil and coolant', parts: ['temps'], view: 'sport' },
     { id: 'blind', name: 'Blind-spot glows', parts: ['glowL', 'glowR'], view: null },
-    { id: 'nav', name: 'Route guidance', parts: ['navArrow', 'navDist', 'navRoad', 'navBar', 'navThen', 'navThenDist', 'navLanes', 'navClaim'], view: 'comfort' },
+    { id: 'nav', name: 'Route guidance', parts: ['navArrow', 'navDist', 'navRoad', 'navLanes', 'navClaim'], view: 'comfort' },
 ];
 /* how far an element may go from where it starts */
 const MAX_X = 300, MAX_Y = 200;
@@ -78,7 +78,7 @@ function place(part, rect, offsets) {
  * away that closes and pulls away (amber and red, then ▼); in Sport the rpm
  * sweeping to the red and back, the gear with it, the g dot going round,
  * the oil cold, warm, then hot; a car in the blind spot left, then right. */
-function fakeCar(ms, view) {
+function fakeCar(ms, view, now) {
     const t = Math.max(0, ms);
     const wave = (period) => 0.5 - 0.5 * Math.cos(2 * Math.PI * t / period);
     const sport = view === 'sport';
@@ -86,7 +86,10 @@ function fakeCar(ms, view) {
     const blind = t % 6000;
     return {
         mode: sport ? 'sport' : 'comfort',
-        stage: 'D',
+        stage: sport ? 'S' : 'D',
+        speedKmh: 90,
+        speedAt: now === undefined ? t : now,
+        gapAt: now === undefined ? t : now,
         gear: sport ? 1 + Math.min(5, Math.floor(sweep * 6)) : 3 + Math.floor(t / 3000) % 4,
         aheadId: 1,
         gapM: 30 + 15 * Math.cos(2 * Math.PI * t / 12000),

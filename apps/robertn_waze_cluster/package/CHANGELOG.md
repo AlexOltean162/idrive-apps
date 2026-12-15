@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Simplify HUD guidance to the current manoeuvre, distance and road, without the countdown bar or secondary turn row. Extend the factory speed line with a separate adjustable overlay and align the gear below it. Redraw the car-ahead symbol as a clean outline and show measured following time over distance when recent speed and radar data are available. Accept explicitly reported D/S/M transmission modes without guessing from driving mode or unknown wire values. Factory warning priority and navigation ownership logic are unchanged.
+
 ## 0.7.7
 
 Fix the source package manifest to include `hud_mirror.js`, allowing the head unit to resolve the app's local module imports during installation.

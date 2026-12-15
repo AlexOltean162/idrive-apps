@@ -39,6 +39,9 @@ const JUMP_M = 4;
 const QUIET_MS = 1500;
 /* the car ahead stays this long after the radar last had it: a short dropout doesn't blink the readout */
 const AHEAD_HOLD_MS = 1500;
+/* Headway is distance / own speed, not time-to-collision; require recent real samples. */
+const HEADWAY_MAX_AGE_MS = 2000;
+const HEADWAY_MIN_KMH = 5;
 /* the rev band: full at REV_MAX rpm, red from REV_RED of it */
 const REV_MAX = 7000;
 const REV_RED = 0.86;
@@ -166,22 +169,27 @@ class HudModel {
             }
         }
         const text = m < 10 ? m.toFixed(1).replace(/\.0$/, '') + ' m' : Math.round(m) + ' m';
-        return { m: m, text: text, rel: rel, dir: dir, tone: tone, relTone: relTone, held: held };
+        const fresh = (at) => isNum(at) && this._now >= at && this._now - at <= HEADWAY_MAX_AGE_MS;
+        const seconds = !held && c && ['D', 'S', 'M'].indexOf(c.stage) >= 0 &&
+            isNum(c.speedKmh) && c.speedKmh >= HEADWAY_MIN_KMH && c.speedKmh <= 400 &&
+            fresh(c.speedAt) && fresh(c.gapAt) && m >= 0 ? m * 3.6 / c.speedKmh : null;
+        const headway = seconds !== null && seconds <= 99.9 ? seconds.toFixed(1) + ' s' : '';
+        return { m: m, text: text, headway: headway, rel: rel, dir: dir, tone: tone, relTone: relTone, held: held };
     }
 
-    /* the gear: P, R, N; D with its gear in comfort (D4), the gear alone in Sport */
+    /* P/R/N, or the explicitly reported D/S/M transmission stage with engaged gear. */
     gear(sport) {
         const c = this.car;
         if (!c) return '';
         if (c.stage === 'P' || c.stage === 'R' || c.stage === 'N') return c.stage;
         if (c.gear === -1) return 'R';
         const g = isNum(c.gear) && c.gear > 0 ? String(c.gear) : '';
-        if (sport) return g || (c.stage === 'D' ? 'D' : '');
-        if (c.stage === 'D') return 'D' + g;
+        if (c.stage === 'D' || c.stage === 'S' || c.stage === 'M') return c.stage + g;
         return g;
     }
 
-    view(aside) {
+    view(aside, now) {
+        if (isNum(now)) this._now = now;
         const c = this.car || {};
         const sport = c.mode === 'sport';
         const blind = { left: !!c.blindLeft, right: !!c.blindRight };

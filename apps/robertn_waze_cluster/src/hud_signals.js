@@ -27,6 +27,7 @@ const EventEmitter = require('events');
 const G = 9.80665;
 const SCALE = {
     rpm: { factor: 0.25, offset: 0, invalid: 65535 },
+    speed: { factor: 0.015625, offset: 0, invalid: 65535 },
     accel: { factor: 0.002, offset: -65, invalid: 65535 },
     temp: { factor: 1, offset: -48, invalid: 255 },
 };
@@ -73,12 +74,15 @@ function gearOf(x) {
     return x === 'R' ? -1 : x === 'N_OR_P' ? 0 : null;
 }
 
-/* statusActualStageDrive: names or wire numbers (P = 1, R = 2, N = 3, D = 4) */
+/* statusActualStageDrive: P/R/N/D names or known wire numbers; explicit S/M names if supplied */
 const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' };
-const stageOf = (x) => STAGES[x] || null;
+/* Only explicit named transmission modes are accepted; no guessing undocumented wire enums. */
+const stageOf = (x) => STAGES[x] || (typeof x === 'string' ? ({ S: 'S', SPORT: 'S', M: 'M', MANUAL: 'M' }[x.trim().toUpperCase()] || null) : null);
 
 /* DataPowerTrain2.statusGearSelectionDrive (N = 1, R = 2, P = 3, NP = 4, _1 = 5 ... _9 = 13) -> { stage, gear } */
 function selectionOf(x) {
+    const named = /^(D|S|M)(10|[1-9])$/.exec(String(x).trim().toUpperCase());
+    if (named) return { stage: named[1], gear: Number(named[2]) };
     const n = isNum(x) ? x : { N: 1, R: 2, P: 3, NP: 4 }[x] || (/^_\d$/.test(String(x)) ? 4 + Number(String(x).slice(1)) : undefined);
     if (n === 1) return { stage: 'N', gear: 0 };
     if (n === 2) return { stage: 'R', gear: -1 };
@@ -158,7 +162,7 @@ class HudSignals extends EventEmitter {
         this._build = o.build;
         this._log = o.log || { info() {}, warn() {} };
         this._now = o.now || Date.now;
-        this.car = { rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null,
+        this.car = { speedKmh: null, speedAt: null, rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null,
             mode: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0 };
         this._src = { front: null, gap2: null };   /* each car ahead source's last { id, m, at } (m null: none) */
         this._blindField = false;   /* the field (state) has given a warning; the event's expire */
@@ -196,6 +200,13 @@ class HudSignals extends EventEmitter {
                     set('oilC', scaled('temp', v && v.temperatureEngineOilDrive));
                 },
             }],
+            ['de.bmw.infotainment.vehicle.Vehicle2', '1', {
+                statusCarSpeed2: (v) => {
+                    const speed = scaled('speed', v && v.speedVehicleCentreOfGravity);
+                    this.car.speedKmh = speed !== null && speed >= 0 && speed <= 400 ? speed : null;
+                    this.car.speedAt = this.car.speedKmh === null ? null : this._now();
+                },
+            }],
             ['de.bmw.infotainment.vehicle.CDS2', '1', {
                 statusLongitudinalAccelerationMassCenter: (v) => {
                     const a = scaled('accel', v && v.longitudinalAccelerationCentreOfGravity);
@@ -213,7 +224,12 @@ class HudSignals extends EventEmitter {
                 },
                 DataPowerTrain2: (v) => {
                     const sel = selectionOf(v && v.statusGearSelectionDrive);
-                    if (sel) { set('stage', sel.stage); set('gear', sel.gear); }
+                    if (sel) {
+                        /* The numeric engaged-gear fallback does not tell D/S/M apart. */
+                        if (sel.stage !== 'D' || /^(D|S|M)\d+$/.test(String(v.statusGearSelectionDrive)) ||
+                            (this.car.stage !== 'S' && this.car.stage !== 'M')) set('stage', sel.stage);
+                        set('gear', sel.gear);
+                    }
                 },
             }],
             ['de.bmw.infotainment.drivingexcitement.FES', '1', {
@@ -254,12 +270,12 @@ class HudSignals extends EventEmitter {
         if (f && f.m !== null && fresh(f)) use = f;
         else if (g && g.m !== null && fresh(g) && !(f && f.m !== null && fresh(f))) {
             /* the car the front source had is still the one the other measures: its id kept */
-            use = { id: this.car.aheadId !== null ? this.car.aheadId : g.id, m: g.m };
+            use = { id: this.car.aheadId !== null ? this.car.aheadId : g.id, m: g.m, at: g.at };
         }
         if (use) {
             this.car.aheadId = use.id;
             this.car.gapM = use.m;
-            this.car.gapAt = now;
+            this.car.gapAt = use.at;
             return;
         }
         /* this source has none: the car goes once neither has seen it lately */
@@ -298,7 +314,7 @@ class HudSignals extends EventEmitter {
     /* the car drives: a gear in, or the engine running */
     driving() {
         const c = this.car;
-        return c.stage === 'D' || c.stage === 'R' || (isNum(c.gear) && c.gear !== 0) || (isNum(c.rpm) && c.rpm > DRIVING_RPM);
+        return c.stage === 'D' || c.stage === 'S' || c.stage === 'M' || c.stage === 'R' || (isNum(c.gear) && c.gear !== 0) || (isNum(c.rpm) && c.rpm > DRIVING_RPM);
     }
 
     start() {
