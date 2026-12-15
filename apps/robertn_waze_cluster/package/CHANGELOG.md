@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.7
+
 Fix the source package manifest to include `hud_mirror.js`, allowing the head unit to resolve the app's local module imports during installation.
 
 ## 0.7.6
