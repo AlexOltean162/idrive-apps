@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.8
+
 Redraw navigation arrows with rounded open heads, thinner strokes and only reported junction roads. Highlight preferred lanes without relying on colour; preserve factory lane guidance at exits, forks and motorway changes when usable lane data is absent. Never claim an unknown manoeuvre or a BMW-native route. Add motorway-entry, motorway-change and ferry symbols with the corresponding daemon; keep the lane strip visible alongside a live junction map where valid lane guidance is present.
 
 Simplify HUD guidance to the current manoeuvre, distance and road, without the countdown bar or secondary turn row. Extend the factory speed line with a separate adjustable overlay and align the gear below it. Redraw the car-ahead symbol as a clean outline and show measured following time over distance when recent speed and radar data are available. Accept explicitly reported D/S/M transmission modes without guessing from driving mode or unknown wire values. Factory warning priority and navigation ownership logic are unchanged.
