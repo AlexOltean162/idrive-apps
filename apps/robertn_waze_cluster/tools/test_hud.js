@@ -838,6 +838,29 @@ test('drawing: the test shows a view with made-up values, the switch off and a r
     y.r.setEnabled(false);
 });
 
+/* the unit links only the modules mgu-app.json lists: a module the app requires and it doesn't is refused at install */
+test('packaging: every app module a module requires is in mgu-app.json', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const { builtinModules } = require('module');
+    const dir = path.join(__dirname, '..');
+    const m = JSON.parse(fs.readFileSync(path.join(dir, 'mgu-app.json'), 'utf8'));
+    const names = new Set(m.modules.map((f) => './' + path.basename(f)));
+    const missing = [];
+    m.modules.forEach((f) => {
+        const re = /require\('([^']+)'\)/g;
+        const src = fs.readFileSync(path.join(dir, f), 'utf8');
+        let x;
+        while ((x = re.exec(src)) !== null) {
+            const n = x[1];
+            if (!names.has(n) && m.sdk.indexOf(n) < 0 && builtinModules.indexOf(n) < 0) missing.push(`${f} -> ${n}`);
+        }
+    });
+    assert.deepStrictEqual(missing, []);
+    fs.readdirSync(path.join(dir, 'src')).filter((f) => /^hud_.*\.js$/.test(f))
+        .forEach((f) => assert(m.modules.indexOf('src/' + f) >= 0, `src/${f} in mgu-app.json`));
+});
+
 (async () => {
     for (const [name, fn] of tests) {
         try {

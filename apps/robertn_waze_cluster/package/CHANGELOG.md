@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Installs again: 0.7.6 left the blind-spot module (`hud_mirror.js`) out of the package, so the head unit refused to build it.
+
 ## 0.7.6
 
 The custom HUD arrow requests a short navigation-only ownership lease during live supported guidance. Preview, unknown or stale guidance does not claim the factory HUD; the lease is not replayed on reconnect. Update the renderer and Maps on cluster tool together.
