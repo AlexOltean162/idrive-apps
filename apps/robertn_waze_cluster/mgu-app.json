@@ -15,6 +15,7 @@
     "src/cluster_render_client.js",
     "src/cluster_render_text.js",
     "src/hud_signals.js",
+    "src/hud_mirror.js",
     "src/hud_model.js",
     "src/hud_layout.js",
     "src/hud_nav.js",
