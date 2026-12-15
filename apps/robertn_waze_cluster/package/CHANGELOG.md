@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.9
+
 Implement the Seamless Rail HUD concept: solid car silhouette, lower aligned gear and following-gap row, and a brighter three-pixel speed-rail extension. During supported live navigation, Sport retains the same lower row rather than rearranging it when the map appears. The compositor handles visual map/arrow handoff without changing the existing navigation lease; status polling is serialized with a short read-error grace, never renewing the lease on missing data. Blind-spot markers are steady, immediate, side-specific warning symbols; independent fresh sources no longer let a single inactive field permanently mask subsequent warning events. Read the cluster's additional gearbox display and accept named S/M only; undocumented numeric modes still require a vehicle trace. No additional diagnostic commands or higher polling rate. Factory warnings remain primary.
 
 ## 0.7.8

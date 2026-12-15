@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.13
+
 Tag the HUD map for the renderer's visual map/arrow handoff. The map no longer contends independently for the HUD slot, and always yields to factory pop-ups. Hide the HUD map during unknown or lane-critical instructions without usable reported lane data (including always-show mode), so the factory fallback is not covered. The cluster map is unchanged. Requires the matching renderer release.
 
 ## 0.16.12
