@@ -741,7 +741,7 @@ test('drawing: the F Series HUD (480x240): the layout scaled; a hello without a 
     await until('ready', () => x.r.state() === 'waiting');
     const g = x.layer('glowR');
     assert.deepStrictEqual([g.x, g.y, g.w, g.h], [389, 98, 24, 22]);
-    assert.strictEqual(x.layer('gap').h, Math.round(FONT_DATA.mid.line * 0.5), 'a text as high as its font\'s line, scaled');
+    assert.strictEqual(x.layer('gap').h, Math.round(LAYOUT.gap.h * 0.5), 'a text as high as its font\'s line, scaled');
     x.r.setEnabled(false);
     const y = rig('map:1088x480');
     y.r.setEnabled(true);
@@ -807,8 +807,8 @@ test('layout: every element at 0 by default; a move kept within its limits; a re
     assert.deepStrictEqual(lay.move(off, 'nothing', 5, 5), off, 'an unknown element: nothing moves');
     assert.deepStrictEqual(none.gear, { x: 0, y: 0 }, 'a move gives a new object');
     /* The speed rail is fixed even when gear and car move independently. */
-    assert.deepStrictEqual(lay.place('gearLine', LAYOUT.gearLine, lay.move(off, 'gear', 30, 40)), {x: 352, y: 320});
-    Object.keys(LAYOUT).filter((n) => n !== 'gearLine').forEach((n) => assert(lay.elementOf(n), `${n} is in an element`));
+    assert.deepStrictEqual(lay.place('gearLine', LAYOUT.gearLine, lay.move(off, 'gear', 30, 40)), {x: 352, y: 329});
+    Object.keys(LAYOUT).forEach((n) => assert(lay.elementOf(n), `${n} is in an element`));
     assert.deepStrictEqual(lay.place('gap', LAYOUT.gap, off), { x: LAYOUT.gap.x - 30, y: LAYOUT.gap.y + 10 });
     assert.deepStrictEqual(lay.place('car', LAYOUT.car, off), { x: LAYOUT.car.x - 30, y: LAYOUT.car.y + 10 }, 'the car ahead moves as one');
     assert.deepStrictEqual(lay.place('glowR', LAYOUT.glowR, off), { x: LAYOUT.glowR.x + 20, y: LAYOUT.glowR.y - 4 });
@@ -1000,6 +1000,62 @@ test('drawing: explicit empty route, split map, unknown fallback and stale state
         x.st.value = null;
         await until('lost status', () => !x.layer('navClaim').visible);
     } finally { x.r.setEnabled(false); }
+});
+
+test('layout: demo slides, fades in both directions, yields to live map and releases resources', async () => {
+    const x = rig('hud:800x480');
+    x.r.setEnabled(true);
+    try {
+        await until('ready', () => x.r.state() === 'waiting');
+        const animations = [];
+        x.cr().animate = (ref, opts) => { animations.push({ref, opts}); return opts.anim || animations.length; };
+        x.r.setTest('comfort');
+        x.r._draw();
+        assert(!x.r._layers.testMap);
+        x.advance(1300);
+        x.r._draw();
+        const ref = x.r._layers.testMap.ref;
+        const map = x.layer('testMap');
+        assert.deepStrictEqual([map.x, map.y, map.w, map.h, map.visible, map.yield], [400,100,288,124,1,1]);
+        assert(!map.hud_nav_claim && !map.hud_nav_map && !x.layer('navClaim').visible);
+        assert.strictEqual(x.layer('navArrow').x, 150);
+        assert(animations.some((a) => a.ref === ref && a.opts.keys[1][1] === 1));
+        assert(animations.some((a) => a.opts.property === 'translate' && a.opts.keys[0][1] === 212));
+        x.r.setOffsets(lay.resize(x.r.offsets(), 'rail', 'width', -20));
+        assert.strictEqual(x.layer('gearLine').w, 316);
+        x.advance(3000);
+        x.r._draw();
+        assert.strictEqual(x.layer('navArrow').x, 362);
+        assert(animations.some((a) => a.ref === ref && a.opts.keys[1][1] === 0));
+        x.advance(900);
+        x.r._draw();
+        assert.strictEqual(x.r._fx.navArrow.to, 0);
+        assert.strictEqual(x.r._fx.navRoad.to, 0);
+        x.advance(2200);
+        x.r._draw();
+        assert.strictEqual(x.r._layers.testMap.ref, ref);
+        assert.deepStrictEqual(map.u.u_kind, [1]);
+        x.r._mapShown = true;
+        x.r._draw();
+        assert(!x.cr().layers.has(ref), 'real map removes demo');
+        x.r.setTest(null);
+        assert(!x.r._layers.testMap);
+    } finally { x.r.setEnabled(false); }
+});
+
+test('layout: grouped settings survive individual changes, resize, reset and reload', () => {
+    let v = lay.move(null, 'ahead', 5, -2);
+    v = lay.resize(v, 'carIcon', 'scale', 25);
+    v = lay.resize(v, 'carIcon', 'height', 3);
+    v = lay.move(v, 'carIcon', -1, 1);
+    const saved = lay.normalize(JSON.parse(JSON.stringify(v)));
+    assert.deepStrictEqual(lay.place('car', LAYOUT.car, saved), {x: 512, y: 330, w: 58, h: 58});
+    assert.deepStrictEqual(lay.place('gap', {x:566,y:320}, saved), {x:571,y:318});
+    assert.deepStrictEqual(lay.reset(saved, 'carIcon').carIcon, {x: 0, y: 0});
+    assert.strictEqual(lay.resize(saved, 'carIcon', 'scale', 1000).carIcon.scale, 50);
+    assert.deepStrictEqual(lay.reset(saved), lay.normalize(null));
+    assert.deepStrictEqual([0,1,2,3,4].map((i) => nav.demoFrame(i * 6000 + 2000).nav.kind),
+        ['right','left','exit_left','roundabout','arrive']);
 });
 
 test('signals: MDrive programme tracks D to S to M to D', () => {

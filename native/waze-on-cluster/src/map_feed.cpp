@@ -434,6 +434,13 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
             h = hmax;
             w = (h * cfg_.video.w + cfg_.video.h / 2) / cfg_.video.h;
         }
+        // Anchor the default split preview before applying any offset.
+        // Centring a 124 px texture in a 127 px box shifts it down a pixel
+        // on creation, but not when set_hud_offset() reuses quad().
+        if (!pct && cfg_.scale_down && w >= 64 && h >= 32 && w <= cfg_.video.w && h <= cfg_.video.h) {
+            w &= ~uint64_t(3);
+            h &= ~uint64_t(3);
+        }
         const uint64_t x = w < kHudCornerRight ? kHudCornerRight - w : 0;
         const uint64_t y = kHudCornerTop + h <= th ? kHudCornerTop : th - h;
         q = crk::QuadRect{(uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h};

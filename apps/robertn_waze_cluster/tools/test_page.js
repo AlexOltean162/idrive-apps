@@ -351,8 +351,8 @@ async function main() {
     assert.deepStrictEqual(xmlIds('3').map(([id, type]) => `${id} ${type}`).sort(),
         Object.entries(layoutPage.components).map(([id, d]) => `${id} ${d.type}`).sort(), 'application.xml and uiDescription agree on the HUD layout page');
     assert.deepStrictEqual(xmlIds('3').map(([id]) => layoutPage.components[id].name), ['wocLayoutTitle', 'wocLayoutTest', 'wocLayoutElement',
-        'wocLayoutPos', 'wocLayoutLeft', 'wocLayoutRight', 'wocLayoutUp', 'wocLayoutDown', 'wocLayoutFine', 'wocLayoutReset', 'wocLayoutResetAll', 'wocLayoutHint']);
-    assert.deepStrictEqual(layoutPage.components['72'].rows.map((r) => r.ItemText.value), require('../src/hud_layout.js').ELEMENTS.map((e) => e.name),
+        'wocLayoutPos', 'wocLayoutLeft', 'wocLayoutRight', 'wocLayoutUp', 'wocLayoutDown', 'wocLayoutWidthDown', 'wocLayoutWidthUp', 'wocLayoutHeightDown', 'wocLayoutHeightUp', 'wocLayoutScaleDown', 'wocLayoutScaleUp', 'wocLayoutFine', 'wocLayoutReset', 'wocLayoutResetAll', 'wocLayoutHint']);
+    assert.deepStrictEqual(layoutPage.components['72'].rows.map((r) => r.ItemText.value), require('../src/hud_layout.js').ELEMENTS.map((e) => e.name + (e.suffix || '')),
         'the drop-down lists every element');
     const allIds = Object.values(UI.containers).flatMap((c) => Object.keys(c.components));
     assert.strictEqual(new Set(allIds).size, allIds.length, 'no component id twice');
@@ -380,7 +380,7 @@ async function main() {
             'wocCardBigger', 'wocCardDown', 'wocCardLeft', 'wocCardReset', 'wocCardRight', 'wocCardSmaller', 'wocCardUp', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudJunctions', 'wocHudKeep', 'wocHudLayout', 'wocHudLeft', 'wocHudReadouts', 'wocHudRight', 'wocHudUp',
             'wocHudZoomIn', 'wocHudZoomOut',
-            'wocLayoutDown', 'wocLayoutFine', 'wocLayoutLeft', 'wocLayoutReset', 'wocLayoutResetAll', 'wocLayoutRight', 'wocLayoutTest', 'wocLayoutUp',
+            'wocLayoutDown', 'wocLayoutFine', 'wocLayoutHeightDown', 'wocLayoutHeightUp', 'wocLayoutLeft', 'wocLayoutReset', 'wocLayoutResetAll', 'wocLayoutRight', 'wocLayoutScaleDown', 'wocLayoutScaleUp', 'wocLayoutTest', 'wocLayoutUp', 'wocLayoutWidthDown', 'wocLayoutWidthUp',
             'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
             'bound buttons and checkbox');
@@ -709,36 +709,45 @@ async function main() {
         byName.wocLayoutFine.press();
         await until('fine steps', () => byName.wocLayoutFine.selected === true);
         byName.wocLayoutUp.press();
-        await until('a fine step up', () => pos() === 'Position: 10 px right, 2 px up');
+        await until('a fine step up', () => pos() === 'Position: 10 px right, 1 px up');
         await sleep(450);
         element.pick(7);
         await until('the glows', () => element.shown() === 'Element: Blind-spot glows' && pos() === 'Position: Default' &&
             app._readouts.testView() === 'sport');
         byName.wocLayoutLeft.press();
-        await until('the glows closer', () => pos() === 'Position: 2 px narrower');
+        await until('the glows closer', () => pos() === 'Position: 1 px narrower');
         await sleep(450);
         byName.wocLayoutReset.press();
         await until('the glows reset', () => pos() === 'Position: Default');
-        assert.deepStrictEqual(kept().rev, { x: 10, y: -2 }, 'the rev band kept');
+        assert.deepStrictEqual(kept().rev, { x: 10, y: -1 }, 'the rev band kept');
+        await sleep(450);
+        element.pick(9);
+        await until('rail selected', () => app._layoutElement().id === 'rail');
+        byName.wocLayoutWidthUp.press();
+        byName.wocLayoutHeightDown.press();
+        byName.wocLayoutScaleUp.press();
+        byName.wocLayoutDown.press();
+        await until('size and position saved', () => kept().rail.width === 1 && kept().rail.height === -1 &&
+            kept().rail.scale === 1 && kept().rail.y === 1);
         await sleep(450);
         element.pick(8);
         await until('the route guidance: comfort\'s test, made-up turns', () => element.shown() === 'Element: Route guidance' &&
             app._readouts.testView() === 'comfort');
         byName.wocLayoutDown.press();
-        await until('the guidance moved', () => pos() === 'Position: 2 px down' && kept().nav.y === 2);
+        await until('the guidance moved', () => pos() === 'Position: 1 px down' && kept().nav.y === 1);
         await sleep(450);
         byName.wocLayoutResetAll.press();
         await until('all reset', () => Object.values(kept()).every((o) => o.x === 0 && o.y === 0));
         await sleep(450);
         byName.wocLayoutRight.press();
-        await until('moved again', () => kept().nav.x === 2);
+        await until('moved again', () => kept().nav.x === 1);
         layoutState.emit('visible', { visible: false });
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
         await until('leaving the page ends the test', () => app._readouts.testView() === null && byName.wocLayoutTest.selected === false);
         assert.strictEqual(app._readouts.state() !== 'off', true, 'the readouts run on, switched on');
-        assert.strictEqual(app._hudSetting.layout.nav.x, 2, 'the layout kept');
+        assert.strictEqual(app._hudSetting.layout.nav.x, 1, 'the layout kept');
         console.log('ok   HUD layout: the page opens from Home; the test follows the element\'s view and ends with the page; ' +
-            'moves in 10 or 2 px, the glows wider and narrower, the route guidance, resets; each kept and drawn at once');
+            'moves in 10 or 1 px, the glows wider and narrower, the route guidance, resets; each kept and drawn at once');
         await sleep(450);
         showOn.pick(2);
         await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&

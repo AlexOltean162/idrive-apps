@@ -130,12 +130,20 @@ const LAYOUT_TEST = 'wocLayoutTest';
 const LAYOUT_ELEMENT = 'wocLayoutElement';
 const LAYOUT_POS = 'wocLayoutPos';
 const LAYOUT_MOVES = { left: ['wocLayoutLeft', -1, 0], right: ['wocLayoutRight', 1, 0], up: ['wocLayoutUp', 0, -1], down: ['wocLayoutDown', 0, 1] };
+const LAYOUT_SIZES = [
+    ['wocLayoutWidthDown', 'width', -1, 'W −'],
+    ['wocLayoutWidthUp', 'width', 1, 'W +'],
+    ['wocLayoutHeightDown', 'height', -1, 'H −'],
+    ['wocLayoutHeightUp', 'height', 1, 'H +'],
+    ['wocLayoutScaleDown', 'scale', -1, 'Smaller'],
+    ['wocLayoutScaleUp', 'scale', 1, 'Bigger'],
+];
 const LAYOUT_FINE = 'wocLayoutFine';
 const LAYOUT_RESET = 'wocLayoutReset';
 const LAYOUT_RESET_ALL = 'wocLayoutResetAll';
 const LAYOUT_HINT = 'wocLayoutHint';
 const LAYOUT_NAMES = [HUD_LAYOUT_NAME, LAYOUT_TEST, LAYOUT_ELEMENT, LAYOUT_POS, LAYOUT_FINE, LAYOUT_RESET, LAYOUT_RESET_ALL, LAYOUT_HINT]
-    .concat(Object.values(LAYOUT_MOVES).map((m) => m[0]));
+    .concat(LAYOUT_SIZES.map((row) => row[0]), Object.values(LAYOUT_MOVES).map((m) => m[0]));
 const SHOW_ON_NAME = 'wocShowOn';
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
@@ -356,6 +364,10 @@ class WazeClusterApp extends OnlineApp {
                 this._setLayout(hudLayout.move(this._hudSetting.layout, this._layoutElement().id, dx * step, dy * step));
             });
         });
+        LAYOUT_SIZES.forEach(([name, key, direction]) => this._bind(name, () => {
+            const step = this._layoutFine ? 1 : (key === 'scale' ? 5 : 2);
+            this._setLayout(hudLayout.resize(this._hudSetting.layout, this._layoutElement().id, key, direction * step));
+        }));
         this._bind(LAYOUT_FINE, () => {
             delete this._written[`selected:${LAYOUT_FINE}`];
             this._layoutFine = !this._layoutFine;
@@ -811,11 +823,18 @@ class WazeClusterApp extends OnlineApp {
         this._write(LAYOUT_TEST, t('Test on HUD (made-up values)'));
         this._setSelected(LAYOUT_TEST, !!this._readouts.testView());
         this._writeCell(LAYOUT_ELEMENT, 'HeaderText', t('Element'), 'Text');
-        hudLayout.ELEMENTS.forEach((e, row) => this._writeCell(LAYOUT_ELEMENT, 'ItemText', t(e.name), 'Text', row));
+        hudLayout.ELEMENTS.forEach((e, row) => this._writeCell(LAYOUT_ELEMENT, 'ItemText', t(e.name) + (e.suffix || ''), 'Text', row));
         this._writeCell(LAYOUT_ELEMENT, 'SelectedItem', this._layoutAt, 'UInt');
         this._write(LAYOUT_POS, this._layoutPositionText());
         [['left', t('Move left')], ['right', t('Move right')], ['up', t('Move up')], ['down', t('Move down')]]
             .forEach(([dir, text]) => this._write(LAYOUT_MOVES[dir][0], text));
+        const size = this._hudSetting.layout[this._layoutElement().id];
+        LAYOUT_SIZES.forEach(([name, key, direction, label]) => {
+            const value = size[key] || 0;
+            const title = key === 'scale' ? (direction < 0 ? t('Smaller') : t('Bigger')) : label;
+            const number = key === 'scale' ? (100 + value) + '%' : (value > 0 ? '+' : '') + value + ' px';
+            this._write(name, title + '   ' + number);
+        });
         this._write(LAYOUT_FINE, t('Fine steps'));
         this._setSelected(LAYOUT_FINE, this._layoutFine);
         this._write(LAYOUT_RESET, t('Reset this element'));

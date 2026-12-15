@@ -240,6 +240,18 @@ const FAKE = [
     { kind: 'ferry_exit', dist: 100, road: 'Leave ferry' },
     { kind: 'ferry_change', dist: 200, road: 'Change ferry' },
 ];
+// Lead with the map-capable examples, then exercise the other icons.
+const DEMOS = ['right', 'left', 'exit_left', 'roundabout', 'arrive'];
+const FIRST = DEMOS.map((kind) => FAKE.findIndex((f) => f.kind === kind));
+const ORDER = FIRST.concat(FAKE.map((f, i) => i).filter((i) => !FIRST.includes(i)));
+function demoFrame(ms) {
+    const t = Math.max(0, ms), phase = t % 6000;
+    const kind = Math.floor(t / 6000) % ORDER.length;
+    return { nav: fakeNav(ORDER[kind] * FAKE_MS + phase / 2), kind,
+        map: kind < FIRST.length && phase >= 1200 && phase < 4200,
+        progress: (phase - 1200) / 3000, quiet: phase >= 5000 };
+}
+
 const FAKE_MS = 3000;
 function fakeNav(ms) {
     const i = Math.floor(ms / FAKE_MS) % FAKE.length, f = FAKE[i], next = FAKE[(i + 1) % FAKE.length];
@@ -523,4 +535,4 @@ void main() {
     gl_FragColor = vec4(rgb, alpha * u_alpha);
 }`;
 
-module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, hasLaneGuidance, needsLanes, canDraw, roadLabel, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, guidanceThreshold, guidanceNear, manoeuvreKey, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };
+module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, hasLaneGuidance, needsLanes, canDraw, roadLabel, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, guidanceThreshold, guidanceNear, manoeuvreKey, barFill, drawable, fit, fakeNav, demoFrame, FAKE, FAKE_MS, NAV_FS, BAR_FS };

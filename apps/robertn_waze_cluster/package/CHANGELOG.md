@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Add a looping simulated junction map to the Comfort layout test. Preview the actual instruction slide, fades and quiet interval. Redraw the rear car with a window, tyres and lamps. Lower the divider nine pixels and add individual placement, width, height and scale controls with one-pixel fine steps.
+
 ## 0.7.11
 
 Extend the speed rail across the gear and following distance. Show the next instruction beside the default G Series junction map with a matching daemon. Keep fresh, explicitly empty routes quiet. Clear expired following data and discard callbacks from old connections. Avoid inferring D from a numeric gear. Restore the transitive renderer dependency.

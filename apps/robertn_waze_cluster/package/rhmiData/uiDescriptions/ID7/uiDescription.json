@@ -207,7 +207,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Turn card: \u2014",
+                "value": "Turn card: —",
                 "type": "Text"
               }
             }
@@ -1617,6 +1617,96 @@
                 "value": "Route guidance",
                 "type": "Text"
               }
+            },
+            {
+              "ItemText": {
+                "value": "Gear · Divider",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Car ahead · Icon",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Car ahead · 1.8 s",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Car ahead · 45 m",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Car ahead · ±",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Gear · Sport",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Rev band · rpm",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "G-forces · ○",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "G-forces · 0.3 g",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Route guidance · Arrow",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Route guidance · 300 m",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Route guidance · Road",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Route guidance · Lanes",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Blind-spot glows · L",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Blind-spot glows · R",
+                "type": "Text"
+              }
             }
           ]
         },
@@ -1817,6 +1907,138 @@
             {
               "Text": {
                 "value": "The test shows while this page is open.",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "97": {
+          "type": "button",
+          "name": "wocLayoutWidthDown",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "W −",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "98": {
+          "type": "button",
+          "name": "wocLayoutWidthUp",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "W +",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "99": {
+          "type": "button",
+          "name": "wocLayoutHeightDown",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "H −",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "100": {
+          "type": "button",
+          "name": "wocLayoutHeightUp",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "H +",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "101": {
+          "type": "button",
+          "name": "wocLayoutScaleDown",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Smaller",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "102": {
+          "type": "button",
+          "name": "wocLayoutScaleUp",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Bigger",
                 "type": "Text"
               }
             }

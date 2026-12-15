@@ -1,22 +1,103 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Maps on Cluster · HUD study</title>
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maps on Cluster · HUD playback</title>
 <style>
-body{background:#10171e;color:#eef6fa;font:16px system-ui;margin:5vh auto;padding:0 4%;max-width:900px}small{color:#8dded7;letter-spacing:.15em}h1{font-weight:500;margin:.3em 0}button{font:inherit;color:inherit;border:1px solid #53626c;border-radius:24px;background:none;padding:.55em 1em;margin:4px}button[aria-pressed=true]{background:#a3eee3;color:#122125}svg{width:100%;background:#030607;border-radius:20px;margin:18px 0}text{fill:#f6fafc}g{transition:opacity .22s,transform .25s}.split #turn{transform:translate(-214px,-4px)}.split #arrow{transform:translate(100px,32px) scale(.72)}.split #road{transform:translate(122px,82px)}#arrow,#road{transition:transform .25s}#map,.quiet #turn,.yield #custom{opacity:0}.split #map{opacity:1}.yield #custom{transition:none}p{color:#afc3ce;line-height:1.5}@media(prefers-reduced-motion:reduce){g{transition:none}}
-</style><small>G20 &nbsp; / &nbsp; OFFLINE DESIGN STUDY</small><h1>Guidance at a glance</h1><div id="choices"></div>
-<svg viewBox="0 0 800 448" role="img" aria-label="Illustrative head-up display">
-<path d="M154 320H352" stroke="white" stroke-width="2"/><text x="158" y="372" font-size="56">90</text><text x="244" y="366" font-size="23">km/h</text>
-<g id="custom"><g id="turn"><path id="arrow" stroke="#fff" fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><text id="distance" x="444" y="142" font-size="40"></text><text id="road" x="444" y="174" font-size="20"/></g>
-<g id="map"><rect x="400" y="100" width="288" height="124" rx="11" fill="#152532"/><path d="M404 125L684 195M445 228L614 101M590 228L650 100" stroke="#506773" stroke-width="5"/><path id="route" stroke="#67edff" fill="none" stroke-width="10" stroke-linejoin="round"/><path d="M544 185l-11 24 11-5 11 5Z" fill="white" stroke="#0b232e" stroke-width="2"/></g>
-<path d="M352 320H688" stroke="#eee" stroke-width="2"/><text x="364" y="363" font-size="36">D7</text><path d="M516 365q-5 0-5-5v-7l6-11q1-3 5-3h15q4 0 5 3l6 11v7q0 5-5 5Z" stroke="white" stroke-width="3" fill="none"/><text x="566" y="354" font-size="30">1.8 s</text><text x="566" y="377" font-size="20" fill-opacity=".8">45 m</text></g></svg>
-<p id="note" aria-live="polite"></p><p>Illustrative values and roads only. Speed represents the factory display. The fallback view leaves factory content to the vehicle.</p>
+body{background:#10171e;color:#eef6fa;font:16px system-ui;margin:4vh auto;padding:0 4%;max-width:900px}
+small{color:#8dded7;letter-spacing:.15em}h1{font-weight:500;margin:.25em 0}
+button,select,input{font:inherit;color:inherit;border:1px solid #53626c;border-radius:10px;background:#17232e;padding:.5em;margin:3px;accent-color:#8dded7}
+button,select{cursor:pointer}button[aria-pressed=true],#play{background:#a3eee3;color:#122125}
+svg{display:block;width:100%;background:#030607;border-radius:20px;margin:12px 0}
+text{fill:#fff;font-weight:600}p,label{color:#afc3ce;line-height:1.55}
+section{display:flex;align-items:center;gap:6px;flex-wrap:wrap}input[type=number]{display:block;width:4.5em}
+#time{flex:1;min-width:80px}output{font-variant-numeric:tabular-nums}
+</style>
+<small>G20 &nbsp; / &nbsp; OFFLINE HUD STUDY</small><h1>Guidance playback</h1>
+<div id="choices"></div>
+<svg viewBox="0 50 800 380" role="img" aria-label="Illustrative head-up display">
+<defs><clipPath id="frame"><rect width="288" height="124" rx="10"/></clipPath></defs>
+<path d="M154 330H352" stroke="white" stroke-width="2"/><text x="159" y="372" font-size="56">90</text><text x="244" y="356" font-size="23">km/h</text>
+<g id="custom">
+<g id="map" clip-path="url(#frame)"><rect width="288" height="124" fill="#071319"/>
+<g id="streets" fill="none"><path d="M144 -30V150M0 62H288M31 140L99 -22M197 140L265 -22" stroke="#506773" stroke-width="5"/>
+<path id="route" stroke="#38dcff" stroke-width="9" stroke-linejoin="round"/></g>
+<path d="M144 83l-11 24 11-5 11 5Z" fill="white" stroke="#0b232e" stroke-width="2"/></g>
+<g id="turn"><g id="arrow"><path id="symbol" stroke="#fff" fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/></g>
+<text id="distance" y="38" font-size="40"/><text id="road" y="22" font-size="22"/>
+<text id="lanes" y="32" font-size="31"/></g>
+<rect id="rail" width="336" height="2" fill="#eee"/>
+<text id="gear" y="34" font-size="36">D5</text>
+<g id="car" stroke="white" stroke-linejoin="round" stroke-width="2.6" fill="none">
+<path d="M8 19L13 9H33L38 19"/><rect x="4" y="19" width="38" height="13" rx="3"/>
+<path d="M9 33v2m28-2v2M7 25h7m18 0h7" stroke-width="4"/></g>
+<text id="seconds" y="28" font-size="30"/><text id="metres" y="19" font-size="20" fill-opacity=".85"/>
+</g></svg>
+<section><button id="play">Pause</button><input id="time" type="range" min="0" max="30000" step="10" aria-label="Playback position"><output id="clock"></output><select id="rate" aria-label="Playback speed"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select></section>
+<p id="note"></p>
+<section><select id="part" aria-label="Adjust element"></select><button id="reset">Reset element</button><button id="all">Reset all</button></section>
+<section id="controls"></section>
+<p>Adjustments are relative to the moving layout and stay in this tab. The speed and left divider represent the factory display. This illustration uses sample roads and values. Use HUD layout in the app to save your settings while parked.</p>
 <script>
-const cases=[
-['Motorway','quiet','','','','','Distant guidance stays quiet.'],
-['Approach','','720 m','Dock Road','M382 163V124H416M401 109L416 124 401 139','','The next instruction fits above the readouts.'],
-['Junction','split','180 m','Dock Road','M382 163V124H416M401 109L416 124 401 139','M544 224V157H684','Map and instruction share the navigation area.'],
-['Exit','split','350 m','Exit 12','M382 163V141L414 109M393 109H414V130','M544 224V172L614 103','Show only with valid lane guidance.'],
-['Roundabout','split','90 m','Quay Street','M392 165V150A17 17 0 1 1 409 133H425M416 124L425 133 416 142','M544 224V181A23 23 0 1 1 567 158H684','Keep the exit visible through the junction.'],
-['Arrival','split','50 m','Destination','M377 164V108H414L404 119 414 130H377','M544 224V130','Destination preview.'],
-['Factory priority','yield','','','','','Clear the custom overlay immediately on loss of priority.']];
 const el=id=>document.getElementById(id);
-cases.forEach(([label,mode,d,r,a,m,n],i)=>{let b=document.createElement('button');b.textContent=label;b.onclick=()=>{document.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelector('svg').setAttribute('class',mode);el('arrow').setAttribute('d',a);el('route').setAttribute('d',m);el('distance').textContent=d;el('road').textContent=r;el('note').textContent=n};el('choices').append(b);if(i===2)b.click()});
+const scenes=[
+ ['Right','Main Street',300,'M18 60V20H56M42 6L56 20 42 34','M144 150V62H300','↑  ↑  ↱'],
+ ['Left','Sráid Mhór',250,'M50 60V20H12M26 6L12 20 26 34','M144 150V62H0','↰  ↑  ↑'],
+ ['Slip road','Junction 9 · Naas',1200,'M52 60V40L18 6M18 26V6H38','M144 150V62L54 -10','↖  ↑  ↑'],
+ ['Roundabout','Galway Road',350,'M34 64V52A16 16 0 1 1 35 52M34 20V4M22 16L34 4 46 16','M144 150V82A20 20 0 1 1 144.1 82M144 42V-25',''],
+ ['Arrival','Destination',40,'M14 60V7H55L45 18 55 29H14','M144 150V70A8 8 0 1 1 144.1 70','']
+];
+const parts={rail:['Divider',352,329,336,2],gear:['Gear',364,329,96,44],car:['Car icon',508,331,46,44],
+ seconds:['Seconds',566,331,122,35],metres:['Metres',566,357,122,23],arrow:['Arrow',362,104,68,68,150,100,48,48],
+ distance:['Turn distance',444,104,244,48,210,100,182,48],road:['Road name',444,152,244,28,352,230,288,28],
+ lanes:['Lanes',150,104,200,46,408,266,200,46],map:['Map',400,100,288,124]};
+const offsets={},inputs=[],buttons=[];
+let ms=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,mode='',last=performance.now();
+for(const [id,p] of Object.entries(parts)){
+ el('part').add(new Option(p[0],id));
+ offsets[id]=[0,0,0,0,100];
+}
+function loadValues(){inputs.forEach((v,i)=>v.value=offsets[el('part').value][i])}
+el('part').onchange=loadValues;
+['X (px)','Y (px)','Width Δ','Height Δ','Scale %'].forEach((name,i)=>{
+ const label=document.createElement('label'),v=document.createElement('input');
+ label.textContent=name;v.type='number';v.min=i===4?50:i===1?-200:-300;v.max=i===4?150:i===1?200:300;
+ v.oninput=()=>{if(v.value && v.validity.valid){offsets[el('part').value][i]=+v.value;draw()}};
+ v.onchange=loadValues;inputs.push(v);label.append(v);el('controls').append(label);
+});
+loadValues();
+function reset(id){offsets[id]=[0,0,0,0,100];loadValues();draw()}
+el('reset').onclick=()=>reset(el('part').value);
+el('all').onclick=()=>Object.keys(parts).forEach(reset);
+function fade(t){const x=Math.max(0,Math.min(1,t/240));return x*x*(3-2*x)}
+function draw(){
+ const i=Math.floor(ms/6000)%5,t=ms%6000,[label,road,d,s,r,l]=scenes[i];
+ const split=fade(t-1200)*(1-fade(t-4200)),alpha=fade(t)*(1-fade(t-5000));
+ el('custom').style.opacity=mode==='Factory priority'?0:1;
+ el('turn').style.opacity=alpha;el('map').style.opacity=split;
+ el('symbol').setAttribute('d',s);el('route').setAttribute('d',r);
+ el('streets').setAttribute('transform','translate(0 '+(-16+18*Math.max(0,Math.min(1,(t-1200)/3000)))+')');
+ const m=Math.round(d*(1-t/6000)/10)*10,gap=30+15*Math.cos(ms*Math.PI/6000);
+ el('gear').textContent='D'+(3+Math.floor(ms/3000)%4);
+ el('seconds').textContent=(gap/25).toFixed(1)+' s';el('metres').textContent=Math.round(gap)+' m';
+ el('distance').textContent=m>=1000?(m/1000).toFixed(1)+' km':m+' m';
+ el('road').textContent=road;el('lanes').textContent=l;
+ for(const [id,p] of Object.entries(parts)){
+  const [dx,dy,dw,dh,z]=offsets[id],v=k=>p[k]+(p.length>5?(p[k+4]-p[k])*split:0);
+  const sx=Math.max(1,v(3)*z/100+dw)/p[3],sy=Math.max(1,v(4)*z/100+dh)/p[4];
+  el(id).setAttribute('transform','translate('+(v(1)+dx)+' '+(v(2)+dy)+') scale('+sx+' '+sy+')');
+ }
+ el('play').textContent=playing?'Pause':'Play';el('time').value=ms;el('clock').textContent=(ms/1000).toFixed(2)+' s';
+ const phase=t<240?'Fade in':t<1200?'Approach':t<1440?'Slide left':t<4200?'Map visible':t<4440?'Restore':t<5000?'Approach':t<5240?'Fade out':'Quiet';
+ el('note').textContent=mode||label+' · '+phase+' · Guidance '+Math.round(alpha*100)+'% · Map '+Math.round(split*100)+'%';
+ buttons.forEach(b=>b.setAttribute('aria-pressed',b.textContent===(mode||label)));
+}
+[...scenes.map(s=>s[0]),'Motorway','Factory priority'].forEach((name,i)=>{
+ const b=document.createElement('button');buttons.push(b);b.textContent=name;
+ b.onclick=()=>{mode=i>=5?name:'';ms=mode?5600:i*6000+(playing?0:2500);if(mode)playing=false;draw()};
+ el('choices').append(b);
+});
+el('time').oninput=()=>{playing=false;mode='';ms=+el('time').value;draw()};
+el('play').onclick=()=>{mode='';playing=!playing;draw()};
+function tick(now){if(playing){ms=(ms+(now-last)*el('rate').value)%30000;draw()}last=now;requestAnimationFrame(tick)}
+if(!playing)ms=2500;
+draw();requestAnimationFrame(tick);
 </script></html>

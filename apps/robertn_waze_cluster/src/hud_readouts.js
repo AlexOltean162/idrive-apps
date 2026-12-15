@@ -66,19 +66,59 @@ const PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\n
 const BOX = 'float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; ' +
     'return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }\n';
 
-/* Original, restrained rear-view glyph: one continuous rounded outline,
- * no grille, lamp, wheel, bumper or other decoration. */
-const CAR_FS = PREC + 'varying vec2 v_uv;\nuniform vec4 u_color;\nuniform float u_alpha;\n' + BOX + `
+/* Mirrored rear profile with a sloping windscreen, lamps and two tyres. */
+const CAR_FS = PREC + BOX + `
+varying vec2 v_uv;
+uniform vec4 u_color;
+uniform float u_alpha;
 void main() {
-    vec2 p = vec2(v_uv.x * 40.0, v_uv.y * 40.0);
-    float roof = max(max(9.0 - p.y, p.y - 23.0), abs(p.x - 20.0) - (8.5 + 0.34 * (p.y - 9.0)));
-    float body = box(p - vec2(20.0, 25.0), vec2(16.0, 8.0), 4.0);
-    float silhouette = min(roof, body);
-    float ink = 1.0 - smoothstep(0.9, 2.1, abs(silhouette));
-    gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * ink);
+    vec2 p = vec2(abs(v_uv.x - 0.5) * 46.0, v_uv.y * 44.0);
+    float cabin = max(max(9.0 - p.y, p.y - 20.0), p.x - 10.0 - 0.48 * (p.y - 9.0));
+    float body = box(vec2(p.x, p.y - 25.0), vec2(19.0, 6.5), 3.0);
+    float rim = min(abs(body), abs(cabin));
+    float tyre = box(p - vec2(14.5, 33.0), vec2(3.0, 2.5), 1.0);
+    float lamp = box(p - vec2(12.5, 24.5), vec2(3.7, 1.5), 0.7);
+    float d = min(rim - 1.3, min(tyre, lamp));
+    gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * (1.0 - smoothstep(-0.55, 0.55, d)));
 }`;
 
-/* Fixed continuation across both readouts. Never paint over factory speed. */
+/* A small schematic in the layout test only. No video, stream, route
+ * request, map ownership flag or synthetic vehicle input. */
+const DEMO_FS = PREC + BOX + `
+varying vec2 v_uv;
+uniform float u_alpha;
+uniform float u_kind;
+uniform float u_progress;
+float lineDist(vec2 p, vec2 a, vec2 b) {
+    vec2 d = b - a;
+    return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
+}
+void main() {
+    vec2 p = (v_uv - 0.5) * vec2(288.0,124.0);
+    float edge = 1.0 - smoothstep(-1.0, 0.0, box(p, vec2(144.0,62.0),10.0));
+    vec2 q = p + vec2(0.0, 16.0 - 18.0*u_progress);
+    float roads = min(abs(q.x), min(abs(q.y), abs(abs(q.x + q.y*0.42)-83.0)));
+    float route = lineDist(q, vec2(0.0,84.0), vec2(0.0));
+    if (u_kind < 2.5) {
+        vec2 end = u_kind < 0.5 ? vec2(150.0,0.0) :
+                   u_kind < 1.5 ? vec2(-150.0,0.0) : vec2(-90.0,-72.0);
+        route = min(route, lineDist(q, vec2(0.0), end));
+    } else if (u_kind < 3.5) {
+        route = min(abs(length(q)-20.0),lineDist(q,vec2(0.0,84.0),vec2(0.0,20.0)));
+        route = min(route,lineDist(q,vec2(0.0,-20.0),vec2(0.0,-80.0)));
+        roads = max(roads,20.0-length(q));
+    } else {
+        route = min(route,abs(length(q)-8.0));
+    }
+    vec3 col = mix(vec3(0.025,0.06,0.09),vec3(0.28,0.40,0.46),1.0-smoothstep(2.0,3.0,roads));
+    col = mix(col,vec3(0.20,0.86,1.0),1.0-smoothstep(4.0,5.0,route));
+    vec2 v = p - vec2(0.0,35.0);
+    float marker = max(abs(v.x) - (v.y+14.0)*0.46, v.y-6.0-abs(v.x)*0.4);
+    col = mix(col,vec3(1.0),1.0-smoothstep(-0.5,0.5,marker));
+    gl_FragColor = vec4(col,edge*u_alpha);
+}`;
+
+/* Adjustable continuation across both readouts. Never paint over factory speed. */
 const GEAR_LINE_FS = PREC + `varying vec2 v_uv;
 uniform float u_alpha;
 void main() {
@@ -160,11 +200,11 @@ const CLAIM_FS = PREC + 'varying vec2 v_uv;\nvoid main() { gl_FragColor = vec4(0
 const LAYOUT = {
     /* comfort: the gear right of BMW's speed; the car ahead at the right, its closing speed under the distance */
     gear: { font: 'mid', x: 364, base: 363, w: 96, align: 'left' },
-    gearLine: { x: 352, y: 320, w: 336, h: 2 },
+    gearLine: { x: 352, y: 329, w: 336, h: 2 },
     car: { x: 508, y: 331, w: 46, h: 44 },
-    gap: { font: 'mid', x: 566, base: 354, w: 122, align: 'left' },
+    gap: { font: 'mid', x: 566, base: 365, h: 35, w: 122, align: 'left' },
     relIcon: { x: 554, y: 362, w: 10, h: 12 },
-    rel: { font: 'small', x: 566, base: 374, w: 122, align: 'left' },
+    rel: { font: 'small', x: 566, base: 377, h: 23, w: 122, align: 'left' },
     /* Sport: the rev band across the top, the gear big in the middle, g at the right, the rest below */
     rev: { x: 150, y: 100, w: 500, h: 48 },
     big: { font: 'big', x: 372, base: 252, w: 174, align: 'center' },
@@ -390,7 +430,7 @@ class HudReadouts extends EventEmitter {
         this._dirty = true;
         if (!this._cr || !this._built) return;
         Object.keys(this._layers).forEach((name) => {
-            this._place(name);
+            if (name !== 'testMap') this._place(name);
         });
     }
 
@@ -413,6 +453,7 @@ class HudReadouts extends EventEmitter {
         const o = { x: rc.x, y: rc.y };
         if (String(rc.w) !== was[2] || String(rc.h) !== was[3]) Object.assign(o, { w: rc.w, h: rc.h });
         this._cr.set(l.ref, o);
+        if (name === 'navLanes') this._uniform(name, 'u_aspect', [rc.w / rc.h]);
     }
 
     /* a layer's rect on the HUD built for: its layout, moved, scaled (a text's h its font's line, its y its
@@ -422,9 +463,24 @@ class HudReadouts extends EventEmitter {
         const sx = size.w / BASE_W, sy = size.h / BASE_H;
         const font = r.font ? bakedFonts(this._text.Font)[r.font] : null;
         const y = font && typeof r.base === 'number' ? r.base - font.base : r.y;
-        const at = place(name, { x: r.x, y: y, w: r.w, h: r.h }, this._offsets);
-        const rect = { x: Math.round(at.x * sx), y: Math.round(at.y * sy),
-            w: Math.max(1, Math.round(r.w * sx)), h: Math.max(1, Math.round((font ? font.lineHeight : r.h) * sy)) };
+        const height = r.h || font.lineHeight;
+        const at = place(name, { x: r.x, y: y, w: r.w, h: height }, this._offsets);
+        const limit = (v, min, max) => Math.max(min, Math.min(v, max));
+        const upper = this._split && (name === 'navArrow' || name === 'navDist');
+        const w = limit(at.w === undefined ? r.w : at.w, Math.min(8, r.w), upper ? 400 : BASE_W);
+        const h = limit(at.h === undefined ? height : at.h, name === 'gearLine' ? 1 : Math.min(8, height), name === 'gearLine' ? 8 : upper ? 150 : BASE_H);
+        let x = limit(at.x, 0, BASE_W - w);
+        let top = limit(at.y, 0, BASE_H - h);
+        if (upper) {
+            top = limit(top, 0, Math.max(0, 150 - h));
+            x = limit(x, 0, Math.max(0, 400 - w));
+        }
+        // Keep custom content clear of the factory speed column. Side
+        // markers retain their paired edge placement.
+        if (name === 'glowL') x = Math.min(x, Math.max(0, 152 - w));
+        else if (top + h > 150 && top < 380) x = Math.max(352, x);
+        const rect = { x: Math.round(x * sx), y: Math.round(top * sy),
+            w: Math.max(1, Math.round(Math.min(w, name === 'glowL' ? 152 - x : BASE_W - x) * sx)), h: Math.max(1, Math.round(h * sy)) };
         return rect;
     }
 
@@ -818,9 +874,42 @@ class HudReadouts extends EventEmitter {
         if (!any) this._setState('waiting');
     }
 
+    _demoMap(frame, allowed) {
+        const name = 'testMap';
+        const l = this._layers[name];
+        if (!allowed) {
+            if (l) {
+                this._visible(name, false, true);
+                this._cr.drop(l.ref);
+                delete this._layers[name];
+                delete this._fx[name];
+                delete this._shown[name];
+                delete this._sent['testMap:u_kind'];
+                delete this._sent['testMap:u_progress'];
+            }
+            return;
+        }
+        if (frame.map && !l) {
+            const ref = this._cr.effect({ target: 'hud', klass: 'overlay', visible: 0, yield: 1,
+                x: 400, y: 100, w: 288, h: 124, fs: DEMO_FS });
+            this._layers[name] = { ref };
+            this._fx[name] = { from: 0, to: 0, dur: 0, t0: 0 };
+            this._cr.uniform(ref, 'u_alpha', [0]);
+        }
+        if (frame.map) {
+            this._uniform(name, 'u_kind', [frame.kind]);
+            this._uniform(name, 'u_progress', [frame.progress]);
+        }
+        this._visible(name, frame.map);
+    }
+
     /* the route's next manoeuvre, in the view v shows (the test's made up) */
     _drawNav(v, want) {
-        const n = this._test ? nav.fakeNav(this._now() - this._test.t0) : v.mode === 'aside' || !nav.canDraw(this._nav) ? null : this._nav;
+        const demo = this._test && v.mode === 'comfort' ? nav.demoFrame(this._now() - this._test.t0) : null;
+        const canPreview = !!demo && !this._mapShown && !this._disconnected &&
+            this._built.w === BASE_W && this._built.h === BASE_H;
+        this._demoMap(demo, canPreview);
+        const n = demo ? demo.nav : this._test ? nav.fakeNav(this._now() - this._test.t0) : v.mode === 'aside' || !nav.canDraw(this._nav) ? null : this._nav;
         /* the lease, while live guidance shows (our arrow or the HUD map) */
         want.navClaim = !this._test && v.mode !== 'aside' && this._navClaim;
         /* Quiet is a deliberate navigation state, not a relinquished lease.
@@ -828,7 +917,7 @@ class HudReadouts extends EventEmitter {
         const key = nav.manoeuvreKey(n);
         const changed = key !== this._navVisualKey;
         const had = !!this._navVisualKey;
-        const near = !!n && (this._test || nav.guidanceNear(n, !changed && this._navNear));
+        const near = !!n && !(demo && demo.quiet) && (this._test || nav.guidanceNear(n, !changed && this._navNear));
         const mapGone = this._lastNavMap && !this._mapShown;
         this._lastNavMap = this._mapShown;
         this._navVisualKey = key;
@@ -836,8 +925,8 @@ class HudReadouts extends EventEmitter {
         // Never fade an outdated turn into a different, distant instruction.
         this._navHardHide = !n || (!near && changed) || v.mode === 'aside';
         if (!near || (v.mode !== 'comfort' && v.mode !== 'sport')) return;
-        const split = !this._test && !!this._splitAvailable && this._built.w === BASE_W &&
-            this._built.h === BASE_H && !this._offsets.nav.x && !this._offsets.nav.y;
+        const split = (canPreview && demo.map) || (!this._test && !!this._splitAvailable && this._built.w === BASE_W &&
+            this._built.h === BASE_H);
         if (split !== this._split) {
             this._split = split;
             NAV_PARTS.forEach((p) => {
@@ -862,7 +951,8 @@ class HudReadouts extends EventEmitter {
         const u = nav.arrowUniforms(n);
         Object.keys(u).forEach((k) => this._uniform('navArrow', k, u[k]));
         this._string('navDist', nav.drawable(this._fonts.dist, n.dist));
-        this._string('navRoad', nav.fit(this._fonts.road, nav.roadLabel(n), this._layoutOf('navRoad').w));
+        const road = this._rect('navRoad', this._layoutOf('navRoad'));
+        this._string('navRoad', nav.fit(this._fonts.road, nav.roadLabel(n), road.w * this._fonts.road.lineHeight / road.h));
         if (nav.hasLaneGuidance(n)) {
             const lu = nav.laneUniforms(n.lanes);
             this._uniform('navLanes', 'u_ang', lu.u_ang, { type: 'vec4' });
@@ -890,5 +980,5 @@ class HudReadouts extends EventEmitter {
     }
 }
 
-module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, TEST_MAX_MS, CAR_FS, REL_FS,
+module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, TEST_MAX_MS, CAR_FS, DEMO_FS, REL_FS,
     REV_FS, G_FS, GLOW_FS, CLAIM_FS, STATUS_FILE, FADE_MS, COLORS, MAP_REPLACED };
