@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.16
+
 Align the default G Series junction map before positioning it, keeping the top edge at pixel 100 on creation and after moving it back to centre.
 
 ## 0.16.15

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.12
+
 Add a looping simulated junction map to the Comfort layout test. Preview the actual instruction slide, fades and quiet interval. Redraw the rear car with a window, tyres and lamps. Lower the divider nine pixels and add individual placement, width, height and scale controls with one-pixel fine steps.
 
 ## 0.7.11
