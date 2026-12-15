@@ -2279,16 +2279,16 @@ int main()
     const uint32_t yield_ref = layer_on(2) ? layer_on(2)->id() : 0;
     feeds.set_hud_keep_shown(true);
     bpump(2500, &f2);
-    ok("kept shown: the same layer with yield 0, shown over the list, the status says so",
-       layer_on(2) && layer_on(2)->id() == yield_ref && !layer_on(2)->params.yield &&
-           b.svc->slots().status(2).state == crs::TargetState::Shown && feeds.status("decode").hud_keep_shown);
+    ok("saved keep-shown choice never overrides OEM popup",
+       layer_on(2) && layer_on(2)->id() == yield_ref && layer_on(2)->params.yield &&
+           b.svc->slots().status(2).state == crs::TargetState::Waiting && feeds.status("decode").hud_keep_shown);
     ok("kept shown: the cluster's map layer untouched", layer_on(0) && layer_on(0)->params.yield);
     feeds.set_hud(false);
     bpump(2500, &f2);
     feeds.set_hud(true);
     bpump(2500, &f2);
-    ok("a HUD feed made later keeps it shown", layer_on(2) && !layer_on(2)->params.yield &&
-                                                 b.svc->slots().status(2).state == crs::TargetState::Shown);
+    ok("a recreated HUD map still yields", layer_on(2) && layer_on(2)->params.yield &&
+                                                 b.svc->slots().status(2).state == crs::TargetState::Waiting);
     feeds.set_hud_keep_shown(false);
     bpump(300, &f2);
     ok("giving way again: released for the list", layer_on(2) && layer_on(2)->params.yield &&

@@ -112,6 +112,20 @@ int main()
         g.update(m(Maneuver::Other, "300 m"), 0);
         ok("unknown manoeuvre: preserve factory guidance", !g.open(0));
     }
+    {
+        Maneuver x = m(Maneuver::ExitLeft, "100 m");
+        ok("HUD map yields at exit with no lanes", !hud_route_supported(x));
+        Lane lane;
+        lane.status = Lane::Preferred;
+        lane.angles = {-45, 0};
+        lane.highlight = -45;
+        x.lanes.push_back(lane);
+        ok("HUD map allowed with reported lane", hud_route_supported(x));
+        x.lanes[0].highlight = 90;
+        ok("HUD map yields for inconsistent lane highlight", !hud_route_supported(x));
+        ok("HUD map yields for unknown instruction", !hud_route_supported(m(Maneuver::Other, "100 m")));
+        ok("HUD map allowed for roundabout", hud_route_supported(m(Maneuver::Roundabout, "100 m")));
+    }
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;
 }

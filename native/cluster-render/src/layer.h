@@ -53,6 +53,7 @@ struct LayerParams {
     Klass klass = Klass::Content;
     int z = 0;
     bool visible = true, exclusive = false, prewarm = false, contend = false;
+    bool hud_nav_map = false, hud_nav_arrow = false; /* visual handoff, never a navigation claim */
     int64_t hud_nav_until_ms = -1;  /* monotonic lease, only a live ready HUD arrow may renew it */
     bool preload = false;     /* its target's scene kept fetched, not mapped, while nothing shows it (slots.h) */
     bool guide_hold = true;   /* false: no guide hold for its target while it wants it (slots.h) */

@@ -43,8 +43,9 @@ const { normalize, place, fakeCar } = require('./hud_layout.js');
 const nav = require('./hud_nav.js');
 
 const STATUS_FILE = '/run/waze-on-cluster/status.json';
-const STATUS_POLL_MS = 1000;
-const STATUS_MAX_AGE_MS = 5000;
+const STATUS_POLL_MS = 250;
+const STATUS_MAX_AGE_MS = 3000;
+const STATUS_READ_GRACE_MS = 500;
 const UPDATE_MS = 100;
 /* the test ends by itself after this long, should the page be left open */
 const TEST_MAX_MS = 10 * 60 * 1000;
@@ -65,34 +66,28 @@ const PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\n
 const BOX = 'float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; ' +
     'return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }\n';
 
-/* Minimal rear-view car outline, two horizontal lamp strokes and a subtle bumper.
- * Monochrome; the existing closing-speed colour remains the only colour cue. */
+/* Seamless-rail concept: solid rear silhouette with transparent window and
+ * lamp cutouts. Shape remains readable at HUD size; no decorative details. */
 const CAR_FS = PREC + 'varying vec2 v_uv;\nuniform vec4 u_color;\nuniform float u_alpha;\n' + BOX + `
-float seg(vec2 p, vec2 a, vec2 b) {
-    vec2 d = b - a;
-    return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
-}
 void main() {
-    vec2 p = vec2((v_uv.x - 0.5) * 1.4, 0.5 - v_uv.y);
-    float body = abs(box(p - vec2(0.0, -0.07), vec2(0.61, 0.20), 0.09));
-    float roof = seg(p, vec2(-0.49, 0.12), vec2(-0.32, 0.34));
-    roof = min(roof, seg(p, vec2(-0.32, 0.34), vec2(0.32, 0.34)));
-    roof = min(roof, seg(p, vec2(0.32, 0.34), vec2(0.49, 0.12)));
-    float lamp = seg(vec2(abs(p.x), p.y), vec2(0.32, 0.015), vec2(0.53, 0.015));
-    float bumper = seg(p, vec2(-0.23, -0.19), vec2(0.23, -0.19));
-    float wheels = seg(vec2(abs(p.x), p.y), vec2(0.45, -0.27), vec2(0.45, -0.34));
-    float outline = min(min(body, roof), min(lamp, wheels));
-    float ink = 1.0 - smoothstep(0.025, 0.055, outline);
-    ink = max(ink, 0.6 * (1.0 - smoothstep(0.018, 0.048, bumper)));
-    gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * ink);
+    vec2 p = vec2(v_uv.x * 40.0, v_uv.y * 38.0);
+    float cabin = max(max(6.5 - p.y, p.y - 21.0), abs(p.x - 20.0) - (6.8 + 0.39 * (p.y - 6.5)));
+    float body = box(p - vec2(20.0, 23.8), vec2(17.6, 6.4), 3.3);
+    float wheels = box(vec2(abs(p.x - 20.0) - 13.8, p.y - 29.5), vec2(3.2, 3.0), 1.2);
+    float window = max(max(10.2 - p.y, p.y - 17.9), abs(p.x - 20.0) - (6.0 + 0.40 * (p.y - 10.2)));
+    float lamp = box(vec2(abs(p.x - 20.0) - 10.8, p.y - 23.1), vec2(3.5, 1.6), 1.4);
+    float silhouette = min(min(cabin, body), wheels);
+    float d = max(silhouette, -min(window, lamp));
+    float a = 1.0 - smoothstep(-0.65, 0.65, d);
+    gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * a);
 }`;
 
-/* A thin extension immediately outside the factory speed column; never replaces its pixels. */
+/* A visible, solid 3-pixel continuation of the OEM speed rail. The gear
+ * and its line share one layout offset and one visibility decision. */
 const GEAR_LINE_FS = PREC + `varying vec2 v_uv;
 uniform float u_alpha;
 void main() {
-    float tail = 1.0 - smoothstep(0.72, 1.0, v_uv.x);
-    gl_FragColor = vec4(0.88, 0.90, 0.91, u_alpha * 0.72 * tail);
+    gl_FragColor = vec4(0.94, 0.94, 0.90, u_alpha * 0.9);
 }`;
 
 /* the closing speed's sign: a chevron up (closing), down (pulling away), or two bars (steady); u_dir 1, -1, 0 */
@@ -143,16 +138,22 @@ void main() {
     gl_FragColor = vec4(mix(vec3(0.8), vec3(1.0, 0.66, 0.12), spot), max(grid * 0.5, spot) * u_alpha);
 }`;
 
-/* the blind spot: a light bar at the HUD's outer edge (u_side 0 left, 1 right), its glow towards the middle,
- * pulsing gently */
-const GLOW_FS = PREC + 'varying vec2 v_uv;\nuniform float u_time;\nuniform float u_side;\nuniform float u_alpha;\n' + `
+/* Supplementary, steady side marker: a compact warning triangle and
+ * exclamation rather than an ambiguous vertical divider or flashing glow.
+ * It never changes BMW's own warning arbitration. */
+const GLOW_FS = PREC + 'varying vec2 v_uv;\nuniform float u_side;\nuniform float u_alpha;\n' + BOX + `
+float seg(vec2 p, vec2 a, vec2 b) {
+    vec2 v = b - a;
+    return length(p - a - v * clamp(dot(p - a, v) / max(dot(v, v), 0.001), 0.0, 1.0));
+}
 void main() {
-    float x = u_side < 0.5 ? v_uv.x : 1.0 - v_uv.x;
-    float ends = smoothstep(0.0, 0.18, v_uv.y) * smoothstep(1.0, 0.82, v_uv.y);
-    float bar = 1.0 - smoothstep(0.1, 0.16, abs(x - 0.16));
-    float glow = exp(-max(x - 0.16, 0.0) * 5.0) * 0.55;
-    float pulse = 0.7 + 0.3 * sin(u_time * 6.0);
-    gl_FragColor = vec4(1.0, 0.3, 0.12, max(bar, glow) * ends * pulse * u_alpha);
+    vec2 p = vec2((v_uv.x - 0.5) * 40.0, (v_uv.y - 0.5) * 44.0);
+    p.x += u_side < 0.5 ? 2.0 : -2.0;
+    vec2 a = vec2(0.0, -16.0), b = vec2(-15.0, 12.0), c = vec2(15.0, 12.0);
+    float outline = min(seg(p, a, b), min(seg(p, b, c), seg(p, c, a))) - 1.8;
+    float mark = min(box(p - vec2(0.0, -2.5), vec2(1.7, 5.2), 1.2), length(p - vec2(0.0, 6.0)) - 1.8);
+    float d = min(outline, mark);
+    gl_FragColor = vec4(1.0, 0.68, 0.12, (1.0 - smoothstep(-0.6, 0.6, d)) * u_alpha);
 }`;
 
 /* a layer that draws nothing: it holds the HUD's navigation lease (hud_nav_claim) while a route guides,
@@ -163,12 +164,12 @@ const CLAIM_FS = PREC + 'varying vec2 v_uv;\nvoid main() { gl_FragColor = vec4(0
  * BMW draws its speed, speed limit and cruise control at x 120-350, y 150-380: the readouts keep out. */
 const LAYOUT = {
     /* comfort: the gear right of BMW's speed; the car ahead at the right, its closing speed under the distance */
-    gear: { font: 'mid', x: 362, base: 367, w: 96, align: 'left' },
-    gearLine: { x: 352, y: 329, w: 106, h: 2 },
-    car: { x: 516, y: 245, w: 52, h: 37 },
-    gap: { font: 'mid', x: 582, base: 269, w: 106, align: 'left' },
-    relIcon: { x: 562, y: 283, w: 15, h: 15 },
-    rel: { font: 'small', x: 582, base: 297, w: 106, align: 'left' },
+    gear: { font: 'mid', x: 364, base: 363, w: 96, align: 'left' },
+    gearLine: { x: 352, y: 320, w: 94, h: 3 },
+    car: { x: 508, y: 331, w: 46, h: 44 },
+    gap: { font: 'mid', x: 566, base: 354, w: 122, align: 'left' },
+    relIcon: { x: 554, y: 362, w: 10, h: 12 },
+    rel: { font: 'small', x: 566, base: 374, w: 122, align: 'left' },
     /* Sport: the rev band across the top, the gear big in the middle, g at the right, the rest below */
     rev: { x: 150, y: 100, w: 500, h: 48 },
     big: { font: 'big', x: 372, base: 252, w: 174, align: 'center' },
@@ -178,8 +179,8 @@ const LAYOUT = {
     sportGap: { font: 'small', x: 372, base: 326, w: 308, align: 'right' },
     temps: { font: 'small', x: 372, base: 356, w: 308, align: 'right' },
     /* the blind spot, at the visible HUD's left and right edges */
-    glowL: { x: 112, y: 110, w: 48, h: 260 },
-    glowR: { x: 640, y: 110, w: 48, h: 260 },
+    glowL: { x: 112, y: 195, w: 40, h: 44 },
+    glowR: { x: 648, y: 195, w: 40, h: 44 },
     /* a route's next manoeuvre, top right: the arrow, the distance beside it, the road under the distance, the
      * road; in Sport (sport:) smaller, where the rev band was */
     navArrow: { x: 362, y: 104, w: 68, h: 68, sport: { x: 362, y: 104, w: 44, h: 44 } },
@@ -199,7 +200,8 @@ const SHOWS = {
     aside: [],
 };
 /* layers shown or hidden at once: the lease's */
-const NO_FADE = ['navClaim', 'navArrow', 'navDist', 'navRoad', 'navLanes'];
+const NO_FADE = ['navClaim', 'navArrow', 'navDist', 'navRoad', 'navLanes', 'glowL', 'glowR'];
+const MAP_REPLACED = ['navArrow', 'navDist', 'navRoad'];
 
 /* the baked fonts (src/hud_font_data.js) as Font tables, made once */
 let fontsCache = null;
@@ -291,6 +293,8 @@ class HudReadouts extends EventEmitter {
         this._nav = null;       /* the route's next manoeuvre (hud_nav.js navOf), null while none */
         this._navKey = '';
         this._navClaim = false;
+        this._statusPending = false;
+        this._lastStatusAt = null;
         this._claimSent = false;
         this._claimRenew = false;
         this._mode = 'comfort'; /* the view the nav layers are placed for */
@@ -420,8 +424,18 @@ class HudReadouts extends EventEmitter {
         });
         this._cr.connect();
         this._setState('connecting');
-        const poll = () => this._readStatus((st) => {
-            if (!this._cr) return;
+        const renderer = this._cr;
+        const poll = () => {
+            if (this._statusPending || this._cr !== renderer) return;
+            this._statusPending = true;
+            this._readStatus((st) => {
+            if (this._cr !== renderer) return;
+            this._statusPending = false;
+            const now = this._now();
+            /* A single read error is not a route change. Do not renew the
+             * lease from missing data; the existing renderer expiry remains. */
+            if (!st && this._lastStatusAt !== null && now - this._lastStatusAt <= STATUS_READ_GRACE_MS) return;
+            if (st) this._lastStatusAt = now;
             const aside = stepAside(st);
             const n = nav.navOf(st);
             const map = hudMapShown(st);
@@ -436,7 +450,8 @@ class HudReadouts extends EventEmitter {
             this._navClaim = claim;
             this._claimRenew = claim;
             if (changed || claim) this._mark(true);
-        });
+            });
+        };
         poll();
         this._poll = setInterval(poll, STATUS_POLL_MS);
         this._timer = setInterval(() => { if (this._dirty || (this._model.car && this._model.car.speedKmh !== null && this._model.car.speedKmh !== undefined)) this._draw(); }, UPDATE_MS);
@@ -469,6 +484,10 @@ class HudReadouts extends EventEmitter {
         this._navKey = '';
         this._aside = false;
         this._navClaim = this._claimSent = this._claimRenew = false;
+        this._statusPending = false;
+        this._lastStatusAt = null;
+        this._blindSeen = 0;
+        this._model = new HudModel();
         this._setState('off');
     }
 
@@ -524,6 +543,8 @@ class HudReadouts extends EventEmitter {
         Object.keys(LAYOUT).forEach((name) => {
             const r = LAYOUT[name];
             const rc = this._rect(name, this._layoutOf(name));
+            const layerBase = Object.assign({}, base, MAP_REPLACED.indexOf(name) >= 0 ? { hud_nav_arrow: 1 } : {},
+                /^glow/.test(name) ? { z: 100, yield: 1 } : {});
             this._at[name] = [rc.x, rc.y, rc.w, rc.h].join(',');
             /* faded out until shown */
             const a0 = this._fadeMs > 0 ? 0 : 1;
@@ -531,15 +552,14 @@ class HudReadouts extends EventEmitter {
             if (r.font) {
                 const font = fonts[r.font];
                 if (!this._fontRefs[r.font]) this._fontRefs[r.font] = font.asset(cr, 'hud');
-                const text = new this._text.Text(cr, font, this._fontRefs[r.font], Object.assign({}, base,
+                const text = new this._text.Text(cr, font, this._fontRefs[r.font], Object.assign({}, layerBase,
                     rc, { align: r.align, maxGlyphs: name === 'navRoad' ? 40 : 24, color: [1, 1, 1, a0] }));
                 this._layers[name] = { ref: text.ref, text: text };
             } else {
                 const src = { car: CAR_FS, gearLine: GEAR_LINE_FS, relIcon: REL_FS, rev: REV_FS, g: G_FS, glowL: GLOW_FS, glowR: GLOW_FS,
                     navArrow: nav.NAV_FS, navLanes: nav.LANES_FS,
                     navClaim: CLAIM_FS }[name];
-                const opts = Object.assign({}, base, rc, { fs: src });
-                if (name === 'glowL' || name === 'glowR') opts.time = true;
+                const opts = Object.assign({}, layerBase, rc, { fs: src });
                 const ref = cr.effect(opts);
                 this._layers[name] = { ref: ref };
                 if (name !== 'navClaim') cr.uniform(ref, 'u_alpha', [a0]);
@@ -688,7 +708,11 @@ class HudReadouts extends EventEmitter {
     _draw() {
         this._dirty = false;
         if (!this._cr || !this._built) return;
-        const v = this._test ? this._test.model.view(false) : this._model.view(this._aside, this._now());
+        const liveView = this._test ? this._test.model.view(false) : this._model.view(this._aside, this._now());
+        /* During a supported live route, Sport uses the same lower vehicle
+         * row as Comfort. The performance gauges remain for non-navigation. */
+        const v = !this._test && liveView.mode === 'sport' && nav.canDraw(this._nav) ?
+            Object.assign({}, liveView, { mode: 'comfort' }) : liveView;
         const want = {};
         SHOWS[v.mode].forEach((n) => { want[n] = true; });
         const a = v.ahead;
@@ -744,7 +768,6 @@ class HudReadouts extends EventEmitter {
         want.navClaim = !this._test && !!n && this._navClaim;
         /* the HUD map shows the junction in the guidance's place */
         if (!n || (v.mode !== 'comfort' && v.mode !== 'sport')) return;
-        const map = this._mapShown && !this._test;
         if (v.mode !== this._mode) {
             this._mode = v.mode;
             NAV_PARTS.forEach((p) => this._place(p));
@@ -762,7 +785,7 @@ class HudReadouts extends EventEmitter {
         }
         NAV_PARTS.forEach((p) => { want[p] = !(sport && NAV_NOT_SPORT.indexOf(p) >= 0); });
         want.navLanes = nav.hasLaneGuidance(n);
-        if (map) want.navArrow = want.navDist = want.navRoad = false;
+        // The compositor alone suspends tagged arrow layers while the map is drawn.
         want.navDist = want.navDist && !!n.dist;
         want.navRoad = want.navRoad && !!nav.roadLabel(n);
         /* in Sport the guidance has the rev band's place */
@@ -771,4 +794,4 @@ class HudReadouts extends EventEmitter {
 }
 
 module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, TEST_MAX_MS, CAR_FS, REL_FS,
-    REV_FS, G_FS, GLOW_FS, CLAIM_FS, STATUS_FILE, FADE_MS, COLORS };
+    REV_FS, G_FS, GLOW_FS, CLAIM_FS, STATUS_FILE, FADE_MS, COLORS, MAP_REPLACED };

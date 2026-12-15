@@ -55,8 +55,10 @@ const RETRY_MAX_MS = 120000;
 const AVAILABLE_MS = 30000;
 /* the first RAW_LOGS different messages of these go to the log as they came, to check their scaling on a car */
 const RAW_LOGGED = ['DataFrontVehicle', 'GapVehicleDrivingAhead', 'lateralCollisionAvoidanceQualifiers',
-    'assistedDrivingViewLcaInput', 'requestWarningSteeringWheelExteriorMirror', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2'];
+    'assistedDrivingViewLcaInput', 'requestWarningSteeringWheelExteriorMirror', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2', 'dataDisplayGearboxSecure'];
 const RAW_LOGS = 8;
+const BLIND_FIELD_MS = 5000;
+const DISPLAY_STAGE_MS = 2500;
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
@@ -77,7 +79,20 @@ function gearOf(x) {
 /* statusActualStageDrive: P/R/N/D names or known wire numbers; explicit S/M names if supplied */
 const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' };
 /* Only explicit named transmission modes are accepted; no guessing undocumented wire enums. */
-const stageOf = (x) => STAGES[x] || (typeof x === 'string' ? ({ S: 'S', SPORT: 'S', M: 'M', MANUAL: 'M' }[x.trim().toUpperCase()] || null) : null);
+const stageOf = (x) => STAGES[x] || (typeof x === 'string' ? ({ S: 'S', SPORT: 'S', DS: 'S', M: 'M', MANUAL: 'M' }[x.trim().toUpperCase()] || null) : null);
+
+/* The instrument cluster exposes an additional read-only gear display.
+ * Only named S/M values are recognised: dummy numeric enums need a trace. */
+function displayStageOf(v) {
+    if (!v || typeof v !== 'object') return null;
+    for (const raw of [v.displayPositionGearbox, v.dummy4, v.displayGear]) {
+        const named = /^(D|S|M)(?:[1-9]|10)$/.exec(String(raw).trim().toUpperCase());
+        if (named) return named[1];
+        const s = stageOf(raw);
+        if (s) return s;
+    }
+    return null;
+}
 
 /* DataPowerTrain2.statusGearSelectionDrive (N = 1, R = 2, P = 3, NP = 4, _1 = 5 ... _9 = 13) -> { stage, gear } */
 function selectionOf(x) {
@@ -119,16 +134,19 @@ function warnOn(v) {
     if (typeof v === 'boolean') return v;
     if (typeof v !== 'string' || !v.trim()) return false;
     if (/^\d+$/.test(v.trim())) return warnOn(Number(v.trim()));
-    return !WARN_OFF.test(v.trim());
+    const name = v.trim();
+    return !WARN_OFF.test(name) && /(^|_)(WARNING|PREWARNING|INFORMATION|ON|ACTIVE|STEADY|BLINK|BLINKING|LEVEL)(_|$)/i.test(name);
 }
 
 /* the lane change warning's struct, as the field or the view's event carries it -> { left, right } or null */
 function laneChangeOf(msg) {
     if (!msg || typeof msg !== 'object') return null;
     const data = msg.lateralCollisionAvoidanceQualifiers || msg.assistedDrivingViewLcaInput || msg;
-    const sides = data.statusLaneChangeWarning;
+    const sides = data.statusLaneChangeWarning || data;
     if (!sides || typeof sides !== 'object') return null;
-    return { left: warnOn(sides.statusLaneChangeWarningLeft), right: warnOn(sides.statusLaneChangeWarningRight) };
+    const l = sides.statusLaneChangeWarningLeft, r = sides.statusLaneChangeWarningRight;
+    if (l === undefined && r === undefined) return null;
+    return { left: warnOn(l), right: warnOn(r) };
 }
 
 /* LateralCollisionAvoidance's requestWarningSteeringWheelExteriorMirror: the mirror lamps asked for -> { left, right } */
@@ -163,11 +181,11 @@ class HudSignals extends EventEmitter {
         this._log = o.log || { info() {}, warn() {} };
         this._now = o.now || Date.now;
         this.car = { speedKmh: null, speedAt: null, rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null,
-            mode: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0 };
+            mode: null, displayStage: null, displayAt: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0 };
         this._src = { front: null, gap2: null };   /* each car ahead source's last { id, m, at } (m null: none) */
-        this._blindField = false;   /* the field (state) has given a warning; the event's expire */
-        this._blindSome = { left: false, right: false };    /* SOME/IP's */
-        this._blindMirror = { left: false, right: false, at: 0 };   /* the mirror request event's */
+        this._blindField = null; /* independent timestamped sources */
+        this._blindEvent = null;
+        this._blindMirror = { left: false, right: false, at: null };   /* the mirror request event's */
         this._blindLamps = { left: false, right: false };   /* the mirror lamps' (hud_mirror.js) */
         /* o.lamps(onChange) -> the mirror lamps' reader (hud_mirror.js MirrorLamps), optional */
         this._lamps = o.lamps ? o.lamps((l, r) => this.lamps(l, r)) : null;
@@ -232,6 +250,12 @@ class HudSignals extends EventEmitter {
                     }
                 },
             }],
+            ['de.bmw.powertrain.Powertrain', '1', {
+                dataDisplayGearboxSecure: (v) => {
+                    this.car.displayStage = displayStageOf(v);
+                    this.car.displayAt = this.car.displayStage === null ? null : this._now();
+                },
+            }],
             ['de.bmw.infotainment.drivingexcitement.FES', '1', {
                 statusFESVehicleDynamicSwitchHMI: (v) => set('mode', driveModeOf(v && v.actualValueModeDrivingExperience)),
             }],
@@ -288,11 +312,14 @@ class HudSignals extends EventEmitter {
 
     _blind(lc, field) {
         if (!lc) return;
-        /* the field is state: once it has spoken, the event's samples are second */
-        if (!field && this._blindField) return;
-        if (field) this._blindField = true;
-        this._blindSome = { left: lc.left, right: lc.right };
-        this.car.blindAt = field ? Infinity : this._now();
+        const sample = { left: lc.left, right: lc.right, at: this._now() };
+        if (field) {
+            /* A newer complete field sample supersedes an older event;
+             * later events remain valid even if the field once reported off. */
+            this._blindField = sample;
+            this._blindEvent = null;
+        } else this._blindEvent = sample;
+        this.car.blindAt = sample.at;
         this._blindMerge();
     }
 
@@ -305,10 +332,14 @@ class HudSignals extends EventEmitter {
 
     /* a car in the blind spot by any source */
     _blindMerge() {
-        const m = this._blindMirror;
-        const mirror = m.at && this._now() - m.at <= MIRROR_EVENT_MS;
-        this.car.blindLeft = !!(this._blindSome.left || this._blindLamps.left || (mirror && m.left));
-        this.car.blindRight = !!(this._blindSome.right || this._blindLamps.right || (mirror && m.right));
+        const now = this._now();
+        const fresh = (s, ms) => s && isNum(s.at) && now >= s.at && now - s.at <= ms ? s : null;
+        const field = fresh(this._blindField, BLIND_FIELD_MS);
+        const event = fresh(this._blindEvent, BLIND_EVENT_MS);
+        const mirror = fresh(this._blindMirror, MIRROR_EVENT_MS);
+        const sources = [field, event, mirror, this._blindLamps].filter(Boolean);
+        this.car.blindLeft = sources.some((s) => s.left);
+        this.car.blindRight = sources.some((s) => s.right);
     }
 
     /* the car drives: a gear in, or the engine running */
@@ -327,8 +358,9 @@ class HudSignals extends EventEmitter {
             const c = this.car;
             const now = this._now();
             let changed = false;
-            if ((this._blindSome.left || this._blindSome.right) && c.blindAt !== Infinity && now - c.blindAt > BLIND_EVENT_MS) {
-                this._blindSome = { left: false, right: false };
+            if (c.displayAt !== null && now - c.displayAt > DISPLAY_STAGE_MS) {
+                c.displayAt = null;
+                c.displayStage = null;
                 changed = true;
             }
             const was = (c.blindLeft ? 1 : 0) + (c.blindRight ? 2 : 0);
@@ -347,6 +379,11 @@ class HudSignals extends EventEmitter {
         this._timers = [];
         this._proxies.forEach((p) => { try { if (p.shutdown) p.shutdown(); } catch (e) { /* gone */ } });
         this._proxies = [];
+        this._blindField = this._blindEvent = null;
+        this._blindMirror = { left: false, right: false, at: null };
+        this._blindLamps = { left: false, right: false };
+        this.car.blindLeft = this.car.blindRight = false;
+        this.car.displayStage = this.car.displayAt = null;
     }
 
     _watch(iface, instance, handlers, retryMs) {
@@ -371,6 +408,7 @@ class HudSignals extends EventEmitter {
                 }
                 members.forEach((m) => {
                     const on = (v) => {
+                        if (this._stopped) return;
                         this._logRaw(m, v);
                         try {
                             handlers[m](v);
@@ -401,5 +439,5 @@ class HudSignals extends EventEmitter {
     }
 }
 
-module.exports = { HudSignals, scaled, gearOf, stageOf, selectionOf, driveModeOf, laneChangeOf, frontVehicleOf,
+module.exports = { HudSignals, scaled, gearOf, stageOf, displayStageOf, selectionOf, driveModeOf, laneChangeOf, frontVehicleOf,
     gapAheadOf, mirrorRequestOf, warnOn, BLIND_EVENT_MS, AHEAD_SOURCE_MS };

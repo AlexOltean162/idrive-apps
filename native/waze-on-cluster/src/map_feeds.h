@@ -155,7 +155,9 @@ private:
     /* The gate followed at now: the HUD's layer shown or hidden to match. */
     void follow_gate(int64_t now_ms);
     /* The picture as the HUD's feed takes it: none while its gate is shut. */
-    Picture hud_picture() const { return base_.hud_junctions && !gate_open_ ? Picture::None : picture_; }
+    Picture hud_picture() const {
+        return !hud_route_supported(maneuver_) || (base_.hud_junctions && !gate_open_) ? Picture::None : picture_;
+    }
 
     FeedConfig base_;
     unsigned hud_fps_;

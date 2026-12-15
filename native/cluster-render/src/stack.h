@@ -44,6 +44,7 @@ struct StackItem {
     bool yield = true, preload = false;
     bool shown = true;   /* its pixels are on the display (Layer::on_display) */
     bool hud_nav_claim = false, hud_nav_stale = false;
+    bool hud_nav_map = false, hud_nav_arrow = false;
 };
 
 struct Arrangement {

@@ -36,6 +36,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <algorithm>
 #include <string>
 
 #include "turn_card.h"
@@ -84,6 +85,35 @@ inline int maneuver_metres(const std::string &d)
         return -1;
     const double m = v * k;
     return m > 1e7 ? -1 : (int)(m + 0.5);
+}
+
+/* Match the app's validated lane fallback. The map must not occupy the HUD
+ * when the custom arrow yields to factory lane guidance. None means no
+ * instruction, not a lane-critical one. Never infer a lane. */
+inline bool hud_route_supported(const Maneuver &m)
+{
+    if (m.kind == Maneuver::Other) return false;
+    switch (m.kind) {
+    case Maneuver::KeepLeft:
+    case Maneuver::KeepRight:
+    case Maneuver::ExitLeft:
+    case Maneuver::ExitRight:
+    case Maneuver::OnRamp:
+    case Maneuver::HighwayChange: {
+        if (m.lanes.empty() || m.lanes.size() > kMaxLanes) return false;
+        bool good = false;
+        for (const Lane &l : m.lanes) {
+            if (l.status < Lane::NotGood || l.status > Lane::Preferred || l.angles.size() > kMaxLaneAngles ||
+                (l.status == Lane::Preferred && l.angles.empty())) return false;
+            for (int a : l.angles) if (a < -180 || a > 180) return false;
+            if (l.highlight != kNoLaneAngle &&
+                std::find(l.angles.begin(), l.angles.end(), l.highlight) == l.angles.end()) return false;
+            good = good || (l.status >= Lane::Good && !l.angles.empty());
+        }
+        return good;
+    }
+    default: return true;
+    }
 }
 
 class HudGate {

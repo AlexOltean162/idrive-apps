@@ -2270,6 +2270,7 @@ bool Compositor::arrangement_needed(int64_t now_ms) const
         if (p.klass != s.klass || p.z != s.z || p.others_fps != s.others_fps || p.visible != s.visible ||
             p.exclusive != s.exclusive || p.prewarm != s.prewarm || p.preload != s.preload ||
             p.contend != s.contend || p.guide_hold != s.guide_hold || p.yield != s.yield ||
+            p.hud_nav_map != s.hud_nav_map || p.hud_nav_arrow != s.hud_nav_arrow ||
             (p.hud_nav_until_ms > now_ms) != s.hud_nav_claim ||
             (p.hud_nav_until_ms >= 0 && p.hud_nav_until_ms <= now_ms) != s.hud_nav_stale ||
             l.ready(now_ms) != s.ready || (l.on_display() && !e.fx_wait) != s.shown || !l.refusal().empty() != s.refused)
@@ -2322,6 +2323,8 @@ void Compositor::arrange(int64_t now_ms)
             s.prewarm = p.prewarm;
             s.preload = p.preload;
             s.contend = p.contend;
+            s.hud_nav_map = p.hud_nav_map;
+            s.hud_nav_arrow = p.hud_nav_arrow;
             s.hud_nav_claim = p.hud_nav_until_ms > now_ms;
             s.hud_nav_stale = p.hud_nav_until_ms >= 0 && p.hud_nav_until_ms <= now_ms;
             s.guide_hold = p.guide_hold;
@@ -2343,6 +2346,10 @@ void Compositor::arrange(int64_t now_ms)
             it.prewarm = p.prewarm;
             it.preload = p.preload;
             it.contend = p.contend;
+            /* Only the physical HUD participates in the map/arrow handoff. */
+            const bool hud = slots_->targets()[ti].name == "hud";
+            it.hud_nav_map = hud && s.hud_nav_map;
+            it.hud_nav_arrow = hud && s.hud_nav_arrow;
             it.hud_nav_claim = s.hud_nav_claim;
             it.hud_nav_stale = s.hud_nav_stale;
             it.guide_hold = p.guide_hold;

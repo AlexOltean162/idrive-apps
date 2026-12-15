@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Add optional HUD-only visual handoff flags for the live junction map and custom navigation arrows. The stack suspends the arrow group only when the map is ready and shown, and restores it when the map goes away, without transferring or renewing navigation ownership. Other overlays and alerts remain independent. The existing factory warning checks and 3.5-second navigation lease expiry are unchanged.
+
 ## 0.9.8
 
 Fixes the build: setting a layer's HUD navigation claim with `set` takes the current time (0.9.8 did not compile).

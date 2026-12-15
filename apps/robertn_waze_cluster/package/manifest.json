@@ -75,6 +75,7 @@
     "de.bmw.infotainment.vehicle.CDS2": "*",
     "de.bmw.infotainment.vehicle.Vehicle2": "*",
     "de.bmw.infrastructure.VehicleInformation": "*",
+    "de.bmw.powertrain.Powertrain": "*",
     "de.bmw.infotainment.drivingexcitement.FES": "*",
     "de.bmw.dass.GapVehicleAhead": "*",
     "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": "*",

@@ -55,6 +55,7 @@ struct LayerOptions {
     bool preload = false;            /* keeps the target's scene loaded on the display while not shown */
     bool contend = false;            /* retries a slot the stock HMI takes */
     bool guide_hold = true;          /* false: the stock HMI's guidance box shows while this layer wants the map */
+    bool hud_nav_map = false, hud_nav_arrow = false; /* visual-only HUD map/arrow handoff */
     bool yield = true;               /* false: the target stays shown over the stock HMI's pop-ups while this layer wants it */
     /* While this layer is shown, every other client's video at most this
      * many updates a second (15 at least), so this app gets the upload

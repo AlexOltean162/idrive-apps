@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Tag the HUD map for the renderer's visual map/arrow handoff. The map no longer contends independently for the HUD slot, and always yields to factory pop-ups. Hide the HUD map during unknown or lane-critical instructions without usable reported lane data (including always-show mode), so the factory fallback is not covered. The cluster map is unchanged. Requires the matching renderer release.
+
 ## 0.16.12
 
 Add CarPlay motorway-entry, motorway-change and ferry manoeuvre types. Roundabout entry/exit without a reported exit bearing and unknown instructions no longer imply straight ahead. In junction-only HUD map mode, show the phone map from 180 m at complex turns with reported junction geometry and from 150 m before arrival; retain 400 m for roundabouts and U-turns. Do not linger over a new unknown or motorway instruction. New thresholds are configurable. Raw CarPlay lane memory remains unparsed; no lane guesses are generated.

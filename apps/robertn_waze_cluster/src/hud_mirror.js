@@ -121,6 +121,8 @@ class MirrorLamps {
         this._active = on;
         if (!on) {
             this._sample = null;
+            if (this._pending) clearTimeout(this._pending.timer);
+            this._pending = null;
             this._set(false, false);
         }
     }
@@ -135,7 +137,7 @@ class MirrorLamps {
             .then(() => {
                 if (this._stopped) { if (p.shutdown) p.shutdown(); return; }
                 const on = (v) => this._receive(v);
-                if (p.sendTasuResponse && typeof p.sendTasuResponse.subscribe === 'function') return p.sendTasuResponse.subscribe(on).then(() => p);
+                if (p.sendTasuResponse && typeof p.sendTasuResponse.subscribe === 'function') return Promise.resolve(p.sendTasuResponse.subscribe(on)).then(() => p);
                 if (typeof p.subscribe === 'function') return Promise.resolve(p.subscribe({ name: 'sendTasuResponse', onReceive: on })).then(() => p);
                 throw new Error('no sendTasuResponse');
             })
@@ -202,9 +204,9 @@ class MirrorLamps {
     }
 
     _receive(v) {
-        if (this._stopped) return;
+        if (this._stopped || !this._active || !this._pending) return;
         const code = v && v.errorCode;
-        if (code !== undefined && code !== 0 && code !== 'NO_ERROR') return;
+        if (code !== undefined && code !== null && code !== 0 && code !== '0' && code !== 'NO_ERROR') return;
         const raw = bytes(v && v.udsResponse !== undefined ? v.udsResponse : v);
         const r = udsOf(raw);
         if (!r) return;
@@ -224,11 +226,10 @@ class MirrorLamps {
     }
 
     _done(pending, reply, why) {
-        if (pending) {
-            clearTimeout(pending.timer);
-            if (this._pending === pending) this._pending = null;
-        }
-        if (this._stopped) return;
+        if (!pending || this._pending !== pending) return;
+        clearTimeout(pending.timer);
+        this._pending = null;
+        if (this._stopped || !this._active) return;
         const now = this._now();
         const d = decodeD347(reply);
         if (d) {

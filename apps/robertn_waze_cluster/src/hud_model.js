@@ -184,6 +184,9 @@ class HudModel {
         if (c.stage === 'P' || c.stage === 'R' || c.stage === 'N') return c.stage;
         if (c.gear === -1) return 'R';
         const g = isNum(c.gear) && c.gear > 0 ? String(c.gear) : '';
+        const display = isNum(c.displayAt) && this._now >= c.displayAt && this._now - c.displayAt <= 2500 &&
+            ['S', 'M'].indexOf(c.displayStage) >= 0 ? c.displayStage : null;
+        if (display && (!c.stage || c.stage === 'D' || c.stage === 'S' || c.stage === 'M')) return display + g;
         if (c.stage === 'D' || c.stage === 'S' || c.stage === 'M') return c.stage + g;
         return g;
     }

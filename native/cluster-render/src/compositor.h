@@ -652,6 +652,7 @@ private:
             bool visible = false, exclusive = false, prewarm = false, preload = false;
             bool contend = false, guide_hold = true, yield = true;
             bool hud_nav_claim = false, hud_nav_stale = false;
+            bool hud_nav_map = false, hud_nav_arrow = false;
             bool ready = false, shown = false, refused = false;
             bool have = true, clean = true, aref = false;
         } arr_snap;

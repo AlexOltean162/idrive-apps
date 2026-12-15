@@ -235,9 +235,11 @@ void MapFeed::make_layer()
     lo_.klass = "content";
     /* the map takes the slot back from the stock map; in a host's scene
      * the scene's owner decides that */
-    lo_.contend = !hosted();
+    /* A HUD map is content, never a separate claimant for stock guidance. */
+    lo_.hud_nav_map = cfg_.target == "hud" && !hosted();
+    lo_.contend = !hosted() && cfg_.target != "hud";
     lo_.guide_hold = cfg_.guide_hold;
-    lo_.yield = hosted() || cfg_.target != "hud" || !cfg_.hud_keep_shown;
+    lo_.yield = true;  /* factory pop-ups and warnings retain priority */
     /* marked as the hosted map, so a theme hosting it from its layers draws
      * it under them (an older renderer ignores the field) */
     lo_.hosted = hosted() ? cfg_.target : std::string();
@@ -473,11 +475,12 @@ void MapFeed::set_hud_offset(int dx, int dy)
 void MapFeed::set_hud_keep_shown(bool keep)
 {
     cfg_.hud_keep_shown = keep;
-    const bool yield = hosted() || cfg_.target != "hud" || !keep;
+    /* Keep the saved choice for compatibility, but never override OEM alerts. */
+    const bool yield = true;
     if (layer_ && lo_.yield != yield) {
         lo_.yield = yield;
         client_.set(layer_, lo_);
-        log_info("render: HUD map %s", keep ? "kept shown over BMW's pop-ups" : "gives way to BMW's pop-ups");
+        log_info("render: HUD map gives way to BMW's pop-ups");
     }
 }
 

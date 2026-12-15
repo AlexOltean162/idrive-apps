@@ -139,16 +139,21 @@ test('signals: each field to the car\'s values; an interface the unit lacks is l
     s.stop();
 });
 
-test('signals: the blind spot\'s field first; the view\'s event counts only without it', () => {
-    const s = new sig.HudSignals({ build: () => Promise.reject(new Error('x')), now: () => 1000 });
+test('signals: newer blind spot events still work after an inactive field', () => {
+    let now = 1000;
+    const s = new sig.HudSignals({ build: () => Promise.reject(new Error('x')), now: () => now });
     const w = s.watches();
     const lca = w.find((x) => /\.LateralCollisionAvoidance$/.test(x[0]))[2].lateralCollisionAvoidanceQualifiers;
     const view = w.find((x) => /AssistedDrivingView/.test(x[0]))[2].assistedDrivingViewLcaInput;
     view({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 0, statusLaneChangeWarningRight: 1 } });
     assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight, s.car.blindAt], [false, true, 1000], 'the event, timed');
     lca({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 'NO_WARNING_LEFT', statusLaneChangeWarningRight: 'NO_WARNING_RIGHT' } });
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight], [false, false], 'new field clears old event');
     view({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 1, statusLaneChangeWarningRight: 1 } });
-    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight, s.car.blindAt], [false, false, Infinity], 'the field holds; the event ignored');
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight, s.car.blindAt], [true, true, 1000], 'new event is not masked');
+    now = 3101;
+    s._blindMerge();
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight], [false, false], 'event expires');
 });
 
 test('signals: the two car ahead sources don\'t take turns; the blind spot from any source', () => {
@@ -510,7 +515,7 @@ test('drawing: the HUD map beside the readouts; a route guiding BMW\'s arrows: e
     await until('aside', () => x.shown().indexOf('gear') < 0, 2500);
     assert.deepStrictEqual(x.shown(), ['glowR'], 'between junctions while a route guides with nothing to draw: BMW\'s arrows have the HUD');
     x.st.value = { hud: 1, hud_state: 'showing', hud_standby: 1 };
-    await until('the route over', () => x.shown().indexOf('gear') >= 0, 2500);
+    await until('the route over', () => x.shown().indexOf('gear') >= 0 && !x.shown().includes('navArrow'), 2500);
     assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'gearLine', 'glowR']);
     x.st.value = { hud: 0, hud_state: 'off', bmw_route: 1 };
     await until('BMW\'s own route', () => x.shown().indexOf('gear') < 0, 2500);
@@ -614,8 +619,8 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     /* Sport: smaller, where the rev band was; the road and the next turn left out */
     x.send({ mode: 'sport', gear: 3, rpm: 5000 });
     x.r._draw();
-    assert.deepStrictEqual(x.shown(), ['big', 'navArrow', 'navDist', 'rpm', 'sportGap']);
-    assert.deepStrictEqual([x.layer('navArrow').x, x.layer('navArrow').w], [362, 44]);
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'gearLine', 'navArrow', 'navDist', 'navRoad']);
+    assert.deepStrictEqual([x.layer('navArrow').x, x.layer('navArrow').w], [362, 68]);
     x.send({ mode: 'comfort' });
     x.r._draw();
     assert.deepStrictEqual([x.layer('navArrow').w], [68], 'back in comfort, back in place');
@@ -633,8 +638,9 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     assert.deepStrictEqual([x.layer('navLanes').x, x.layer('navLanes').y], [LAYOUT.navLanes.x, LAYOUT.navLanes.y]);
     /* the junction map on the HUD: it has the guidance's place, the readouts stay beside it */
     x.st.value = { guiding: 1, hud: 1, hud_state: 'showing', nav: st.nav };
-    await until('the map', () => x.shown().indexOf('navArrow') < 0, 2500);
-    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'gearLine']);
+    await until('the map', () => x.r._mapShown, 2500);
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'gearLine', 'navArrow', 'navDist', 'navRoad']);
+    assert.strictEqual(x.layer('navArrow').hud_nav_arrow, 1, 'renderer suspends arrows, not the app');
     /* the route over */
     x.st.value = {};
     await until('the route over', () => x.shown().indexOf('gear') >= 0, 2500);
@@ -660,7 +666,12 @@ test('drawing: live navigation holds the HUD (BMW\'s arrows give way), with our 
     assert.strictEqual(x.layer('navClaim').hud_nav_claim, 0, 'unknown yields');
     assert(!x.shown().includes('navArrow'), 'unknown never drawn as straight');
     x.st.value = { guiding: 1, nav_live: 1, hud: 1, hud_state: 'showing', nav: { kind: 'roundabout', dist: '120 m' } };
-    await until('the map', () => x.layer('navClaim').hud_nav_claim === 1 && !x.shown().includes('navArrow'), 2500);
+    await until('the map', () => x.layer('navClaim').hud_nav_claim === 1 && x.r._mapShown, 2500);
+    assert(x.shown().includes('navArrow'), 'arrow remains available to compositor');
+    assert.strictEqual(x.layer('navArrow').hud_nav_arrow, 1);
+    x.st.value = { guiding: 1, nav_live: 1, hud: 1, hud_state: 'standby', nav: { kind: 'roundabout', dist: '90 m' } };
+    await until('map gone', () => !x.r._mapShown, 2500);
+    assert.strictEqual(x.layer('navClaim').hud_nav_claim, 1, 'claim held across visual handoff');
     assert.strictEqual(x.layer('navClaim').hud_nav_claim, 1, 'the map shows the junction: the HUD still held');
     x.st.value = { guiding: 1, nav_live: 1 };
     await until('nothing to draw: let go', () => x.layer('navClaim').hud_nav_claim === 0, 2500);

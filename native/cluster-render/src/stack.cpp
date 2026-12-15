@@ -47,14 +47,23 @@ Arrangement arrange(std::vector<StackItem> items)
             floor = i;
             break;
         }
+    /* A real, drawable junction map replaces only the tagged guidance arrow,
+     * distance and road name. The lease, lane strip, vehicle data and warnings
+     * remain independent. While its first picture is not shown, keep arrows. */
+    bool map_shown = false;
+    for (size_t i = floor; i < items.size(); i++) {
+        const StackItem &it = items[i];
+        if (it.hud_nav_map && it.visible && it.ready && it.shown) map_shown = true;
+    }
     for (size_t i = 0; i < items.size(); i++) {
         const StackItem &it = items[i];
+        const bool suspended = i < floor || (map_shown && it.hud_nav_arrow);
         r.order.push_back(it.id);
         r.preload = r.preload || it.preload;
         if (it.visible && it.ready)
-            (i < floor ? r.suspended : r.drawn).push_back(it.id);
+            (suspended ? r.suspended : r.drawn).push_back(it.id);
         // Prewarm, hidden or suspended layers cannot take navigation ownership.
-        r.hud_nav_claim = r.hud_nav_claim || (it.visible && it.ready && i >= floor && it.hud_nav_claim);
+        r.hud_nav_claim = r.hud_nav_claim || (it.visible && it.ready && !suspended && it.hud_nav_claim);
         r.hud_nav_stale = r.hud_nav_stale || (it.visible && it.hud_nav_stale);
         if (it.visible && (it.ready || it.prewarm)) {
             r.wanted = true;
