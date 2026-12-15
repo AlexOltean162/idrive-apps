@@ -78,8 +78,7 @@ void main() {
     gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * ink);
 }`;
 
-/* A visible, solid 3-pixel continuation of the OEM speed rail. The gear
- * and its line share one layout offset and one visibility decision. */
+/* Fixed continuation across both readouts. Never paint over factory speed. */
 const GEAR_LINE_FS = PREC + `varying vec2 v_uv;
 uniform float u_alpha;
 void main() {
@@ -161,7 +160,7 @@ const CLAIM_FS = PREC + 'varying vec2 v_uv;\nvoid main() { gl_FragColor = vec4(0
 const LAYOUT = {
     /* comfort: the gear right of BMW's speed; the car ahead at the right, its closing speed under the distance */
     gear: { font: 'mid', x: 364, base: 363, w: 96, align: 'left' },
-    gearLine: { x: 352, y: 320, w: 94, h: 3 },
+    gearLine: { x: 352, y: 320, w: 336, h: 2 },
     car: { x: 508, y: 331, w: 46, h: 44 },
     gap: { font: 'mid', x: 566, base: 354, w: 122, align: 'left' },
     relIcon: { x: 554, y: 362, w: 10, h: 12 },
@@ -172,7 +171,7 @@ const LAYOUT = {
     rpm: { font: 'small', x: 372, base: 284, w: 174, align: 'center' },
     g: { x: 556, y: 160, w: 104, h: 104 },
     gText: { font: 'small', x: 528, base: 290, w: 160, align: 'center' },
-    sportGap: { font: 'small', x: 372, base: 326, w: 308, align: 'right' },
+    sportGap: { font: 'small', x: 372, base: 311, w: 308, align: 'right' },
     temps: { font: 'small', x: 372, base: 356, w: 308, align: 'right' },
     /* the blind spot, at the visible HUD's left and right edges */
     glowL: { x: 112, y: 195, w: 40, h: 44 },
@@ -192,11 +191,18 @@ const NAV_NOT_SPORT = ['navRoad'];
 /* the pieces each view shows */
 const SHOWS = {
     comfort: ['gear', 'gearLine', 'car', 'gap', 'relIcon', 'rel'],
-    sport: ['rev', 'big', 'rpm', 'g', 'gText', 'sportGap', 'temps'],
+    sport: ['gearLine', 'rev', 'big', 'rpm', 'g', 'gText', 'sportGap', 'temps'],
     aside: [],
 };
 /* layers shown or hidden at once: the lease's */
 const NO_FADE = ['navClaim', 'navLanes', 'glowL', 'glowR'];
+// Keep left-hand instructions above the factory speed/cruise column.
+const SPLIT = {
+    navArrow: { x: 150, y: 100, w: 48, h: 48 },
+    navDist: { x: 210, base: 138, w: 182 },
+    navRoad: { x: 352, base: 252, w: 288 },
+    navLanes: { x: 408, y: 266 },
+};
 const MAP_REPLACED = ['navArrow', 'navDist', 'navRoad'];
 
 /* the baked fonts (src/hud_font_data.js) as Font tables, made once */
@@ -229,8 +235,14 @@ function hudMapShown(st) {
 /* Do the readouts step aside? Only while a route guides that the status says nothing of (a waze-on-cluster before
  * "nav"): BMW's guidance shows then, in the place the guidance takes, and there is nothing to draw in its place.
  * While the HUD map shows, it has the guidance's place (top right) and the readouts stay beside it. */
+function quietRoute(st) {
+    return !!(st && st.nav_live === 1 && st.nav_quiet === 1 && !st.bmw_route && !('nav' in st));
+}
+
 function stepAside(st) {
+    if (quietRoute(st)) return false;
     if (!st) return false;
+    if (st.nav && st.nav_live === 0) return true;
     if (st.bmw_route === 1) return true;
     const n = nav.navOf(st);
     if (st.guiding !== 1 && st.nav_live !== 1) return false;
@@ -255,12 +267,13 @@ class HudReadouts extends EventEmitter {
         this._text = o.text || require('./cluster_render_text.js');
         this._readStatus = o.readStatus || ((cb) => fs.stat(STATUS_FILE, (err, stat) => {
             if (err) return cb(null);
-            const age = Date.now() - stat.mtime.getTime();
+            const modified = stat.mtime.getTime();
             fs.readFile(STATUS_FILE, 'utf8', (readErr, s) => {
                 let st = null;
                 if (!readErr) {
                     try { st = JSON.parse(s); } catch (e) { st = null; }
                 }
+                const age = Date.now() - modified;
                 // A stale live route must yield to factory guidance.
                 if (st && st.nav_live === 1 && (age < -1000 || age > STATUS_MAX_AGE_MS))
                     return cb({ guiding: 1, nav_live: 0 });
@@ -374,6 +387,7 @@ class HudReadouts extends EventEmitter {
     /* where each element goes; the layers built move at once */
     setOffsets(offsets) {
         this._offsets = normalize(offsets);
+        this._dirty = true;
         if (!this._cr || !this._built) return;
         Object.keys(this._layers).forEach((name) => {
             this._place(name);
@@ -383,6 +397,7 @@ class HudReadouts extends EventEmitter {
     /* the layout of a layer in the view shown (a nav layer's own in Sport) */
     _layoutOf(name) {
         const r = LAYOUT[name];
+        if (this._split && SPLIT[name]) return Object.assign({}, r, SPLIT[name]);
         return this._mode === 'sport' && r.sport ? Object.assign({}, r, r.sport) : r;
     }
 
@@ -416,8 +431,23 @@ class HudReadouts extends EventEmitter {
     _start() {
         this._signals.on('change', this._onChange);
         this._signals.start();
+        this._disconnected = false;
         this._cr = this._makeRender();
-        this._cr.on('ready', () => this._ready());
+        this._cr.on('ready', () => {
+            this._disconnected = false;
+            this._ready();
+        });
+        this._cr.on('disconnected', () => {
+            // Update the client's replay cache. Only a new status poll can
+            // renew the lease or restore a direction on the next renderer.
+            this._disconnected = true;
+            this._nav = null;
+            this._navKey = '';
+            this._navClaim = this._claimRenew = this._splitAvailable = false;
+            this._mapShown = false;
+            this._aside = true;
+            this._draw();
+        });
         this._cr.on('refused', (op, ref, reason) => this._log.info(`HUD readouts: ${op} refused: ${reason}`));
         this._cr.on('layer', (ref, state) => {
             if (state === 'shown') this._setState('showing');
@@ -431,6 +461,7 @@ class HudReadouts extends EventEmitter {
             this._readStatus((st) => {
             if (this._cr !== renderer) return;
             this._statusPending = false;
+            if (this._disconnected) return;
             const now = this._now();
             /* A single read error is not a route change. Do not renew the
              * lease from missing data; the existing renderer expiry remains. */
@@ -441,8 +472,11 @@ class HudReadouts extends EventEmitter {
             const map = hudMapShown(st);
             const key = n ? JSON.stringify(n) : '';
             /* live guidance has the HUD: BMW's own arrows and lane bar give way, whether our arrow or the map shows */
-            const claim = !!(st && st.nav_live === 1 && nav.canDraw(n) && !aside);
-            const changed = aside !== this._aside || key !== this._navKey || claim !== this._navClaim || map !== this._mapShown;
+            const claim = quietRoute(st) || !!(st && st.nav_live === 1 && nav.canDraw(n) && !aside);
+            // Only use the new layout with a daemon reporting this geometry.
+            const split = map && st.hud_split === 1 && st.hud_x === 0 && st.hud_y === 0 && st.hud_width_pct === 0;
+            const changed = split !== this._splitAvailable || aside !== this._aside || key !== this._navKey || claim !== this._navClaim || map !== this._mapShown;
+            this._splitAvailable = split;
             this._aside = aside;
             this._mapShown = map;
             this._nav = n;
@@ -471,7 +505,7 @@ class HudReadouts extends EventEmitter {
         Object.keys(this._hide).forEach((k) => clearTimeout(this._hide[k]));
         this._hide = {};
         this._fx = {};
-        this._mapShown = false;
+        this._mapShown = this._splitAvailable = this._split = false;
         if (this._cr) this._cr.close();
         this._cr = null;
         this._built = null;
@@ -542,6 +576,7 @@ class HudReadouts extends EventEmitter {
         this._navVisualKey = '';
         this._navNear = false;
         this._lastNavMap = false;
+        this._split = false;
         const fonts = this._fonts = bakedFonts(this._text.Font);
         const base = { target: 'hud', klass: 'overlay', visible: 0 };
         this._fx = {};
@@ -731,14 +766,14 @@ class HudReadouts extends EventEmitter {
         const liveView = this._test ? this._test.model.view(false) : this._model.view(this._aside, this._now());
         /* During a supported live route, Sport uses the same lower vehicle
          * row as Comfort. The performance gauges remain for non-navigation. */
-        const v = !this._test && liveView.mode === 'sport' && nav.canDraw(this._nav) ?
+        const v = !this._test && liveView.mode === 'sport' && (this._navClaim || nav.canDraw(this._nav)) ?
             Object.assign({}, liveView, { mode: 'comfort' }) : liveView;
         const want = {};
         SHOWS[v.mode].forEach((n) => { want[n] = true; });
         const a = v.ahead;
         if (v.mode === 'comfort') {
             this._string('gear', v.gear);
-            if (!v.gear) want.gear = want.gearLine = false;
+            if (!v.gear) want.gear = false;
             if (a) {
                 this._string('gap', a.headway || a.text);
                 this._color('gap', a.tone);
@@ -773,6 +808,7 @@ class HudReadouts extends EventEmitter {
             if (!a) want.sportGap = false;
             if (!temps) want.temps = false;
         }
+        want.gearLine = !!(v.gear || a || this._navClaim) && v.mode !== 'aside';
         this._drawNav(v, want);
         want.glowL = v.blind.left;
         want.glowR = v.blind.right;
@@ -786,7 +822,7 @@ class HudReadouts extends EventEmitter {
     _drawNav(v, want) {
         const n = this._test ? nav.fakeNav(this._now() - this._test.t0) : v.mode === 'aside' || !nav.canDraw(this._nav) ? null : this._nav;
         /* the lease, while live guidance shows (our arrow or the HUD map) */
-        want.navClaim = !this._test && !!n && this._navClaim;
+        want.navClaim = !this._test && v.mode !== 'aside' && this._navClaim;
         /* Quiet is a deliberate navigation state, not a relinquished lease.
          * The compositor still arbitrates the map and OEM safety content. */
         const key = nav.manoeuvreKey(n);
@@ -800,6 +836,24 @@ class HudReadouts extends EventEmitter {
         // Never fade an outdated turn into a different, distant instruction.
         this._navHardHide = !n || (!near && changed) || v.mode === 'aside';
         if (!near || (v.mode !== 'comfort' && v.mode !== 'sport')) return;
+        const split = !this._test && !!this._splitAvailable && this._built.w === BASE_W &&
+            this._built.h === BASE_H && !this._offsets.nav.x && !this._offsets.nav.y;
+        if (split !== this._split) {
+            this._split = split;
+            NAV_PARTS.forEach((p) => {
+                const layer = this._layers[p];
+                const before = this._at[p].split(',').map(Number);
+                this._place(p);
+                if (p === 'navLanes') return;
+                this._cr.set(layer.ref, { hud_nav_arrow: split ? 0 : 1 });
+                const after = this._at[p].split(',').map(Number);
+                if (this._shown[p] && this._fadeMs && typeof this._cr.animate === 'function') {
+                    layer.slide = this._cr.animate(layer.ref, { property: 'translate', anim: layer.slide,
+                        keys: [[0, before[0] - after[0], before[1] - after[1], 0], [this._fadeMs, 0, 0, 0]],
+                        interp: this._cr.curves ? 'ease_in_out' : 'linear' });
+                }
+            });
+        }
         if (v.mode !== this._mode) {
             this._mode = v.mode;
             NAV_PARTS.forEach((p) => this._place(p));
@@ -808,7 +862,7 @@ class HudReadouts extends EventEmitter {
         const u = nav.arrowUniforms(n);
         Object.keys(u).forEach((k) => this._uniform('navArrow', k, u[k]));
         this._string('navDist', nav.drawable(this._fonts.dist, n.dist));
-        this._string('navRoad', nav.fit(this._fonts.road, nav.roadLabel(n), LAYOUT.navRoad.w));
+        this._string('navRoad', nav.fit(this._fonts.road, nav.roadLabel(n), this._layoutOf('navRoad').w));
         if (nav.hasLaneGuidance(n)) {
             const lu = nav.laneUniforms(n.lanes);
             this._uniform('navLanes', 'u_ang', lu.u_ang, { type: 'vec4' });
@@ -817,7 +871,7 @@ class HudReadouts extends EventEmitter {
         }
         NAV_PARTS.forEach((p) => { want[p] = !(sport && NAV_NOT_SPORT.indexOf(p) >= 0); });
         want.navLanes = nav.hasLaneGuidance(n);
-        // The compositor alone suspends tagged arrow layers while the map is drawn.
+        // Older daemons and custom placements retain exclusive map handoff.
         want.navDist = want.navDist && !!n.dist;
         want.navRoad = want.navRoad && !!nav.roadLabel(n);
         /* Replace the instruction immediately, then ease the new arrow and

@@ -109,7 +109,7 @@ const unsigned kHudStandardPct = 57;
  * kHudCornerTop), so the gear, the car ahead and BMW's own speed stay beside
  * it. Its default size: kHudCornerWidth wide, at most kHudCornerHeight high. */
 const uint32_t kGSeriesHudWidth = 800, kGSeriesHudHeight = 480;
-const uint32_t kHudCornerRight = 688, kHudCornerTop = 100, kHudCornerWidth = 336, kHudCornerHeight = 192;
+const uint32_t kHudCornerRight = 688, kHudCornerTop = 100, kHudCornerWidth = 288, kHudCornerHeight = 192;
 /* The HUD map's zoom: 100 % (the whole picture) to this. */
 const unsigned kHudZoomMinPct = 100, kHudZoomMaxPct = 400;
 

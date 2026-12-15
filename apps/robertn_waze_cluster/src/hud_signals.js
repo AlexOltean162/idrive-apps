@@ -70,8 +70,8 @@ function scaled(kind, raw) {
 
 /* statusActualGearDrive: names (G1 .. G10, R, N_OR_P) or wire numbers (G1 = 3 ... G10 = 12, R = 1, N_OR_P = 2) */
 function gearOf(x) {
-    if (isNum(x)) return x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : null;
-    const m = /^G(\d+)$/.exec(String(x));
+    if (isNum(x)) return Number.isInteger(x) && x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : null;
+    const m = /^G(10|[1-9])$/.exec(String(x));
     if (m) return Number(m[1]);
     return x === 'R' ? -1 : x === 'N_OR_P' ? 0 : null;
 }
@@ -138,7 +138,7 @@ function selectionOf(x) {
     if (n === 2) return { stage: 'R', gear: -1 };
     if (n === 3) return { stage: 'P', gear: 0 };
     if (n === 4) return { stage: null, gear: 0 };
-    if (n >= 5 && n <= 13) return { stage: 'D', gear: n - 4 };
+    if (Number.isInteger(n) && n >= 5 && n <= 13) return { stage: null, gear: n - 4 };
     return null;
 }
 
@@ -226,6 +226,7 @@ class HudSignals extends EventEmitter {
         this._lamps = o.lamps ? o.lamps((l, r) => this.lamps(l, r)) : null;
         this._proxies = [];
         this._timers = [];
+        this._generation = 0;
         this._stopped = true;
         this._expire = null;
         this._raw = {};     /* member -> the messages logged */
@@ -273,8 +274,8 @@ class HudSignals extends EventEmitter {
             ['de.bmw.infrastructure.VehicleInformation', '1', {
                 statusGearboxDrive: (v) => {
                     const stage = stageOf(v && v.statusActualStageDrive);
-                    set('stage', stage);
-                    set('gear', gearOf(v && v.statusActualGearDrive));
+                    this.car.stage = stage;
+                    this.car.gear = gearOf(v && v.statusActualGearDrive);
                     this.car.gearboxProgram = gearboxProgrammeOf(v) || (stage === 'S' || stage === 'M' ? stage : null);
                     if (['P', 'R', 'N'].indexOf(stage) >= 0) this.car.gearboxProgram = this.car.clusterProgram = null;
                 },
@@ -282,8 +283,8 @@ class HudSignals extends EventEmitter {
                     const sel = selectionOf(v && v.statusGearSelectionDrive);
                     if (sel) {
                         /* The numeric engaged-gear fallback does not tell D/S/M apart. */
-                        if (sel.stage !== 'D' || /^(D|S|M)\d+$/.test(String(v.statusGearSelectionDrive)) ||
-                            (this.car.stage !== 'S' && this.car.stage !== 'M')) set('stage', sel.stage);
+                        if (sel.stage || !sel.gear || ['P', 'R', 'N'].includes(this.car.stage))
+                            this.car.stage = sel.stage;
                         set('gear', sel.gear);
                         if (['P', 'R', 'N'].indexOf(sel.stage) >= 0) this.car.gearboxProgram = this.car.clusterProgram = null;
                         else if (/^(D|S|M)\d+$/.test(String(v.statusGearSelectionDrive)))
@@ -411,6 +412,10 @@ class HudSignals extends EventEmitter {
                 c.displayStage = null;
                 changed = true;
             }
+            if (c.gapM !== null && (now < c.gapAt || now - c.gapAt > 3000)) {
+                c.gapM = c.aheadId = null;
+                changed = true;
+            }
             const was = (c.blindLeft ? 1 : 0) + (c.blindRight ? 2 : 0);
             this._blindMerge();
             if (was !== (c.blindLeft ? 1 : 0) + (c.blindRight ? 2 : 0)) changed = true;
@@ -421,6 +426,7 @@ class HudSignals extends EventEmitter {
 
     stop() {
         this._stopped = true;
+        this._generation++;
         clearInterval(this._expire);
         if (this._lamps) this._lamps.stop();
         this._timers.forEach(clearTimeout);
@@ -430,13 +436,16 @@ class HudSignals extends EventEmitter {
         this._blindField = this._blindEvent = null;
         this._blindMirror = { left: false, right: false, at: null };
         this._blindLamps = { left: false, right: false };
+        this._src = { front: null, gap2: null };
+        Object.keys(this.car).forEach((key) => { this.car[key] = null; });
         this.car.blindLeft = this.car.blindRight = false;
-        this.car.displayStage = this.car.displayAt = null;
-        this.car.gearboxProgram = this.car.clusterProgram = null;
+        this.car.gapAt = this.car.blindAt = 0;
     }
 
     _watch(iface, instance, handlers, retryMs) {
         if (this._stopped) return;
+        const generation = this._generation;
+        const obsolete = () => this._stopped || generation !== this._generation;
         const short = iface.split('.').pop();
         let proxy = null;
         Promise.resolve()
@@ -448,7 +457,7 @@ class HudSignals extends EventEmitter {
             })
             .then(() => (typeof proxy.waitUntilAvailable === 'function' ? proxy.waitUntilAvailable(AVAILABLE_MS) : null))
             .then(() => {
-                if (this._stopped) return;
+                if (obsolete()) throw new Error('expired subscription');
                 this._proxies.push(proxy);
                 const members = Object.keys(handlers).filter((m) => proxy[m] && typeof proxy[m].subscribe === 'function');
                 if (!members.length) {
@@ -457,7 +466,7 @@ class HudSignals extends EventEmitter {
                 }
                 members.forEach((m) => {
                     const on = (v) => {
-                        if (this._stopped) return;
+                        if (obsolete()) return;
                         this._logRaw(m, v);
                         try {
                             handlers[m](v);
@@ -480,10 +489,13 @@ class HudSignals extends EventEmitter {
                 if (proxy && typeof proxy.shutdown === 'function') {
                     Promise.resolve().then(() => proxy.shutdown()).catch(() => {});
                 }
-                if (this._stopped) return;
+                if (obsolete()) return;
                 this._log.info(`HUD readouts: ${short} unavailable (${e && e.message}); again in ${Math.round(retryMs / 1000)} s`);
-                this._timers.push(setTimeout(() => this._watch(iface, instance, handlers,
-                    Math.min(retryMs * 2, RETRY_MAX_MS)), retryMs));
+                const retry = setTimeout(() => {
+                    this._timers = this._timers.filter((t) => t !== retry);
+                    if (!obsolete()) this._watch(iface, instance, handlers, Math.min(retryMs * 2, RETRY_MAX_MS));
+                }, retryMs);
+                this._timers.push(retry);
             });
     }
 }

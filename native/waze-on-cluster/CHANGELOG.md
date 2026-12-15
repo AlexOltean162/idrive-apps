@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Use the right half of the G Series navigation area for the default HUD map. Adjust junction distances, leave the preview up for 2.5 seconds after passing and default to 125% zoom unless overridden. Require recent phone guidance for the HUD lease, distinguish empty lists from unresolved events and stop treating a missing turn as straight.
+
 ## 0.16.14
 
 Keep the HUD map quiet during long, known-distance instructions even in the ordinary map mode; leave the cluster map unchanged. Use a short eased 240 ms opacity transition for the HUD map when a healthy, supported route deliberately opens or closes its map gate. Lost or frozen pictures, unsupported instructions and factory alerts still yield immediately. The renderer remains the sole map/arrow arbitration authority.

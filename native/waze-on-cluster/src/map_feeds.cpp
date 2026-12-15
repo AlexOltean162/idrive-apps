@@ -168,7 +168,7 @@ void MapFeeds::sync_hud_stream()
     const Picture p = hud_picture();
     // Only an intentional close of a healthy map may fade. A lost, frozen,
     // unsupported or ended route hides immediately and restores fallback.
-    const bool gentle = live_ && !frozen_ && picture_ == Picture::Shown && p == Picture::None &&
+    const bool gentle = !hud_stale_ && live_ && !frozen_ && picture_ == Picture::Shown && p == Picture::None &&
         maneuver_.kind != Maneuver::None && hud_route_supported(maneuver_);
     hud_->set_stream(live_, frozen_, p, gentle);
 }

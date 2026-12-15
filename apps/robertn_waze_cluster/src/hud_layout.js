@@ -18,7 +18,7 @@
 
 /* the elements, in the page's order: its layers, and the view the test shows it in */
 const ELEMENTS = [
-    { id: 'gear', name: 'Gear', parts: ['gear', 'gearLine'], view: 'comfort' },
+    { id: 'gear', name: 'Gear', parts: ['gear'], view: 'comfort' },
     { id: 'ahead', name: 'Car ahead', parts: ['car', 'gap', 'relIcon', 'rel'], view: 'comfort' },
     { id: 'rev', name: 'Rev band', parts: ['rev'], view: 'sport' },
     { id: 'sportGear', name: 'Gear and rpm (Sport)', parts: ['big', 'rpm'], view: 'sport' },

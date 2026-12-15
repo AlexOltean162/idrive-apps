@@ -112,6 +112,8 @@ public:
     int hook_fd() const { return hook_fd_; }
     /* Whether the card's manoeuvre is the phone's own (a hook's), not the
      * route box's. Any thread. */
+    bool fresh(int provider) const { return provider > 0 && fresh_provider_ == provider; }
+    bool quiet() const { return quiet_; }
     bool on_hook() const { return on_hook_.load(); }
     /* On the main loop, each pass: subscribes once due; true and the card's
      * manoeuvre when it changed since the last call. */
@@ -161,6 +163,8 @@ private:
     bool kombi_subscribed_ = false;
     bool clock_logged_ = false;
     GuidedCard card_;
+    int64_t box_ms_ = -1; // protected by mutex_
+    int fresh_provider_ = -1; // main loop only
     LocalClock clock_;       /* the car's local time of day (arrival.h) */
     ArrivalShown arrival_;   /* the arrival time and time left (arrival.h) */
     int64_t arrival_ms_ = 0; /* when the last 0x8005 payload came (steady_ms) */
@@ -187,6 +191,7 @@ private:
     std::vector<uint8_t> hook_buf_;
     int64_t alive_checked_ = 0;
     int hook_source_ = -2;   /* the card's source last logged: -1 the route box */
+    bool quiet_ = false; // only read and written by the main loop
     std::atomic<bool> on_hook_{false};
 };
 

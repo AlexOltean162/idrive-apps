@@ -113,7 +113,7 @@ std::string nav_json(const Maneuver &m)
 /* turn_card_blocked: why the turn card gets no manoeuvres
  * (cluster_nav_view.h), "" when nothing keeps them away; nav: nav_json's. */
 std::string status_line(const FeedStatus &s, const char *turn_card, const char *turn_card_blocked,
-                        const std::string &nav = std::string(), bool nav_live = false)
+                        const std::string &nav = std::string(), bool nav_live = false, bool quiet = false)
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
@@ -123,6 +123,7 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            ",\"guide_disabled\":" + (s.guide_disabled ? "1" : "0") +
            ",\"cluster\":" + (s.cluster ? "1" : "0") +
            ",\"hud\":" + (s.hud ? "1" : "0") + ",\"hud_state\":" + json_escape(s.hud_state) +
+           ",\"hud_split\":1" +
            ",\"hud_width_pct\":" + std::to_string(s.hud_width_pct) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
@@ -134,6 +135,7 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            (s.guiding ? ",\"guiding\":1" : "") +
            /* and while it guides, what to draw on the HUD */
            (nav.empty() ? std::string() : ",\"nav\":" + nav) +
+           (quiet ? ",\"nav_quiet\":1" : "") +
            ",\"nav_live\":" + (nav_live ? "1" : "0") +
            ",\"turn_card\":" + json_escape(turn_card) +
            ",\"turn_card_x\":" + std::to_string(s.card_x) + ",\"turn_card_y\":" + std::to_string(s.card_y) +
@@ -592,6 +594,12 @@ int serve(Config cfg)
             feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
         }
         const VideoProducer::StreamState st = producer.update_live(live, now);
+        const bool phone = guided && guidance.fresh(provider) && !server.example_active() && !guidance.bmw_route() &&
+                           (provider == 1 || provider == 2) && guidance.guiding() == 1;
+        const bool quiet = phone && live && !st.frozen && guidance.quiet() && feed.maneuver().kind == Maneuver::None;
+        feed.set_quiet(quiet);
+        feed.set_hud_stale(!server.example_active() && !phone &&
+                           (feed.maneuver().kind != Maneuver::None || provider > 0));
         producer.set_pictures(feed.wants_frames());
         feed.set_stream(live, st.frozen, st.picture);
         feed.set_picture_coming(producer.picture_pending());
@@ -623,11 +631,9 @@ int serve(Config cfg)
         const bool status_write_due = last_status_write < 0 || now - last_status_write >= 1000;
         const bool status_due = last_status_report < 0 || now - last_status_report >= 500 ||
                                 control_ev || renderer_ev || stream_changed || status_write_due;
-        /* Live guidance, whose turns the HUD draws in place of BMW's own: the
-         * navigation guiding, or not saying (a phone's manoeuvre still coming)
-         * while it isn't BMW's own route; never the app's example. */
-        const bool nav_live = guided && !server.example_active() && feed.maneuver().kind != Maneuver::None &&
-                              (guidance.guiding() == 1 || (guidance.guiding() < 0 && !guidance.bmw_route()));
+        // Only an identified phone route may request the roadbook.
+        const bool nav_live = quiet || (phone && feed.maneuver().kind != Maneuver::None &&
+                                        hud_route_supported(feed.maneuver()));
         if (status_due) {
             const FeedStatus fs = feed.status(producer.decode_status(), producer.stream_reason());
             active = live || control.owner_fd() >= 0 || fs.state != "idle" ||
@@ -637,7 +643,7 @@ int serve(Config cfg)
                                                        feed.card_has_map(),
                                                    guidance.guiding(), guidance.nav_view()),
                                  nav_json(feed.maneuver()),
-                                 nav_live);
+                                 nav_live, quiet);
             /* The frame rate changes the status every second; the log keeps
              * to its state, reason and target, so the app's last lines are not
              * all status. */

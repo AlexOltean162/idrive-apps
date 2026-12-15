@@ -129,6 +129,20 @@ public:
      * route nor arrived; Android Auto: a list of events since its
      * guidance state was last inactive). */
     bool active(Source s) const { return src_[s].pid > 0 && src_[s].guiding; }
+    // A fresh, explicit empty list is distinct from an unresolved index,
+    // an unknown event, arrival, rerouting or merely a live process.
+    bool fresh(int provider, int64_t now) const
+    {
+        const int source = pick(provider);
+        return source >= 0 && (source != CarPlay || update_.state == 1) && src_[source].at >= 0 &&
+               now >= src_[source].at && now - src_[source].at <= 3000;
+    }
+    bool quiet(int provider, int64_t now) const
+    {
+        const int source = pick(provider);
+        return source >= 0 && src_[source].empty_at >= 0 && now >= src_[source].empty_at &&
+               now - src_[source].empty_at <= 3000 && src_[source].list.empty();
+    }
     int pid(Source s) const { return src_[s].pid; }
     /* The source whose manoeuvre the card shows for guidingProvider
      * provider: 1 CarPlay's, 2 Android Auto's, each only while it is
@@ -151,7 +165,8 @@ private:
     struct State {
         int pid = 0;
         bool guiding = false;
-        int64_t at = 0;
+        int64_t at = -1;
+        int64_t empty_at = -1;
         std::vector<Maneuver> list;
     };
     void rebuild_carplay();

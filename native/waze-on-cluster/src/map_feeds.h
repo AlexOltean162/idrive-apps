@@ -90,8 +90,10 @@ public:
     void set_hud_gate(const HudGateConfig &c) { gate_.set_config(c); }
     bool hud_junctions() const { return base_.hud_junctions; }
     /* While near junctions only: the map hidden on the HUD for now. */
+    void set_hud_stale(bool stale) { hud_stale_ = stale; }
+    void set_quiet(bool quiet) { quiet_ = quiet; }
     bool hud_standby() const {
-        return !hud_route_supported(maneuver_) || (!gate_open_ && (base_.hud_junctions || hud_far_));
+        return hud_stale_ || (quiet_ && !gate_open_) || !hud_route_supported(maneuver_) || (!gate_open_ && (base_.hud_junctions || hud_far_));
     }
     /* The cluster map layer's guide_hold. */
     void set_guide_hold(bool hold);
@@ -175,6 +177,8 @@ private:
     Maneuver maneuver_;
     HudGate gate_;
     bool gate_open_ = false;
+    bool hud_stale_ = false;
+    bool quiet_ = false;
     bool hud_far_ = false;
     std::vector<uint8_t> card_;
 };

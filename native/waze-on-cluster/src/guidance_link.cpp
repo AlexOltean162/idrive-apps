@@ -346,8 +346,10 @@ void GuidanceLink::on_availability(bool up)
         up_ = up;
         if (up)
             up_since_ = std::chrono::steady_clock::now();
-        else
+        else {
+            box_ms_ = -1;
             card_.clear_box();   /* no box: nothing to hold either */
+        }
     }
     log_info("guidance: the navigation's route box %s", up ? "offered" : "gone");
     wake();
@@ -364,6 +366,7 @@ void GuidanceLink::on_guide_availability(bool up)
             guide_up_since_ = std::chrono::steady_clock::now();
         } else {
             card_.set_state(-1);
+            box_ms_ = -1;
             card_.set_provider(-1);
             provider_.store(-1);
             guiding_.store(-1);
@@ -479,6 +482,7 @@ void GuidanceLink::on_guiding(const std::shared_ptr<vsomeip::message> &msg, bool
         std::lock_guard<std::mutex> lock(mutex_);
         was = card_.guiding();
         before = provider ? card_.provider() : card_.state();
+        if (provider && before != v) box_ms_ = -1;
         if (provider)
             card_.set_provider(v);
         else
@@ -557,8 +561,11 @@ void GuidanceLink::on_message(const std::shared_ptr<vsomeip::message> &msg)
                 new_units_.insert(e.unit);
         }
         /* the list mid-rebuild: the box keeps what it had */
-        if (whole)
-            card_.set_box(m, steady_ms());
+        if (whole) {
+            const int64_t now = steady_ms();
+            if (m.kind != Maneuver::None) box_ms_ = now;
+            card_.set_box(m, now);
+        }
     }
     wake();
 }
@@ -601,6 +608,10 @@ bool GuidanceLink::take(Maneuver *m)
         const int64_t now_ms = steady_ms();
         read_hook(now_ms);
         source = phone_.pick(card_.provider());
+        const bool fresh = source >= 0 ? phone_.fresh(card_.provider(), now_ms)
+                                       : box_ms_ >= 0 && now_ms >= box_ms_ && now_ms - box_ms_ <= 3000;
+        fresh_provider_ = fresh ? card_.provider() : -1;
+        quiet_ = phone_.quiet(card_.provider(), now_ms);
         Maneuver shown;
         if (source >= 0) {
             const std::vector<Maneuver> &list = phone_.list((PhoneGuidance::Source)source);

@@ -163,7 +163,7 @@ int main()
     }
 
     ok("straight and follow the road; roundabout without bearing not guessed",
-       kind_of(0) == Maneuver::Straight && kind_of(3) == Maneuver::Straight && kind_of(5) == Maneuver::Straight &&
+       kind_of(0) == Maneuver::Other && kind_of(3) == Maneuver::Straight && kind_of(5) == Maneuver::Straight &&
            kind_of(6) == Maneuver::Other && kind_of(7) == Maneuver::Other && kind_of(11) == Maneuver::Straight &&
            kind_of(6, 1, -90) == Maneuver::Roundabout);
     ok("left, right, at the road's end too",
@@ -300,6 +300,19 @@ int main()
         ok("its process gone: not active, the route box again", !g.active(PhoneGuidance::CarPlay) && g.pick(1) == -1 && g.pick(-1) == -1);
     }
     {
+        PhoneGuidance q;
+        feed(&q, update(1, "", 2, {}), 100, 50);
+        ok("only a fresh empty list from the current phone can be quiet",
+           q.quiet(1, 50) && !q.quiet(2, 50) && !q.quiet(1, 49) && !q.quiet(1, 3051));
+        feed(&q, update(1, "", 2, {42}), 100, 60);
+        ok("phone data expires even if the process stays alive", q.fresh(1, 60) && !q.fresh(1, 3061));
+        ok("an unresolved instruction is not quiet", !q.quiet(1, 60));
+        feed(&q, update(5, "", 2, {}), 100, 70);
+        ok("rerouting is not quiet", !q.quiet(1, 70));
+        feed(&q, someip(11, event_list({})), 200, 80);
+        ok("Android Auto empty event list", q.quiet(2, 80));
+        q.gone(PhoneGuidance::AndroidAuto);
+        ok("a lost source cannot stay quiet", !q.quiet(2, 81));
         PhoneGuidance g;
         const std::vector<uint8_t> list = event_list({turn("200", 4, "Rua Um", 5), roundabout("1,2", 1, "Rotunda", 270, 3),
                                                       fork("3", 1, "A2", 1), turn("600", 4, "Rua Quatro", 3),

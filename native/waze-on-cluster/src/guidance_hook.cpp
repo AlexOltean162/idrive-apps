@@ -178,7 +178,7 @@ Maneuver carplay_maneuver(const CarPlayManeuver &c)
     Maneuver m;
     const bool left_traffic = (c.fields & kHasSide) && c.side == 1;
     switch (c.type) {
-    case kNoTurn:
+    case kNoTurn: m.kind = Maneuver::Other; break;
     case kStraight:
     case kFollowRoad:
     case kStartRoute: m.kind = Maneuver::Straight; break;
@@ -291,12 +291,13 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
     if (kind == kHookCarPlayUpdate || kind == kHookCarPlayManeuver) {
         State &s = src_[CarPlay];
         if (s.pid != pid) {   /* another carplay: nothing of the last one's */
+            s = State();
             maneuvers_.clear();
             update_ = CarPlayUpdate();
         }
         s.pid = pid;
-        s.at = now;
         if (kind == kHookCarPlayUpdate) {
+            if (u.fields & (kUpdateDistanceText | kUpdateList)) s.at = now;
             /* fields an update leaves out keep their last value */
             if (u.fields & kUpdateState)
                 update_.state = u.state;
@@ -307,6 +308,10 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
             if (u.fields & kUpdateList)
                 update_.list = u.list;
             update_.fields |= u.fields;
+            if (update_.state != 1 || !update_.list.empty())
+                s.empty_at = -1;
+            else if (u.fields & kUpdateList)
+                s.empty_at = now;
             if (update_.state == 0 || update_.state == 2)   /* no route, or arrived */
                 maneuvers_.clear();
         } else if (maneuvers_.size() < kMaxManeuvers || maneuvers_.count(m.index)) {
@@ -317,15 +322,17 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
         return true;
     }
     State &s = src_[AndroidAuto];
+    if (s.pid != pid) s = State();
     s.pid = pid;
-    s.at = now;
     if (c.method == 9) {   /* setGuidanceState: u32 the state (0 inactive), u32 the provider */
         if (c.payload.size() >= 4 && be32(c.payload.data()) == 0) {
+            s.empty_at = -1;
             s.guiding = false;
             s.list.clear();
         }
     } else if (c.method == 11 || c.method == 13) {
         std::vector<RouteBoxEvent> events;
+        s.empty_at = s.at = -1;
         if (parse_event_list(c.payload.data(), c.payload.size(), &events)) {
             s.list.clear();
             for (const RouteBoxEvent &e : events) {
@@ -333,6 +340,8 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
                 if (x.kind != Maneuver::None)
                     s.list.push_back(x);
             }
+            s.at = now;
+            if (events.empty()) s.empty_at = now;
             s.guiding = true;
         }
     }

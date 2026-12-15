@@ -47,10 +47,13 @@ test('decoders: rpm, temperatures and g scaled; the "no value" codes none', () =
 test('decoders: the gear and selector as names or wire numbers', () => {
     assert.deepStrictEqual(['G1', 'G8', 'R', 'N_OR_P', 3, 10, 1, 2, 'X', 99].map(sig.gearOf), [1, 8, -1, 0, 1, 8, -1, 0, null, null]);
     assert.deepStrictEqual(['P', 'D', 1, 4, 'INITIALISIERUNG', 7].map(sig.stageOf), ['P', 'D', 'P', 'D', null, null]);
-    assert.deepStrictEqual(sig.selectionOf('_3'), { stage: 'D', gear: 3 });
-    assert.deepStrictEqual(sig.selectionOf(7), { stage: 'D', gear: 3 });
+    assert.deepStrictEqual(sig.selectionOf('_3'), { stage: null, gear: 3 });
+    assert.deepStrictEqual(sig.selectionOf(7), { stage: null, gear: 3 });
     assert.deepStrictEqual(sig.selectionOf('R'), { stage: 'R', gear: -1 });
     assert.strictEqual(sig.selectionOf('INITIALISIERUNG'), null);
+    assert.strictEqual(sig.gearOf('G42'), null);
+    assert.strictEqual(sig.gearOf(3.5), null);
+    assert.strictEqual(sig.selectionOf(5.1), null);
     assert.strictEqual(sig.stageOf('S'), 'S');
     assert.strictEqual(sig.stageOf('M'), 'M');
     assert.strictEqual(sig.stageOf(5), null, 'unknown numeric stage not guessed');
@@ -523,7 +526,7 @@ test('drawing: the HUD map beside the readouts; a route guiding BMW\'s arrows: e
     await until('aside', () => x.shown().indexOf('gear') < 0, 2500);
     assert.deepStrictEqual(x.shown(), ['glowR'], 'between junctions while a route guides with nothing to draw: BMW\'s arrows have the HUD');
     x.st.value = { hud: 1, hud_state: 'showing', hud_standby: 1 };
-    await until('the route over', () => x.shown().indexOf('gear') >= 0 && !x.shown().includes('navArrow'), 2500);
+    await until('the route over', () => !x.shown().includes('navArrow') && x.shown().includes('gear') && !x.shown().includes('navArrow'), 2500);
     assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'gearLine', 'glowR']);
     x.st.value = { hud: 0, hud_state: 'off', bmw_route: 1 };
     await until('BMW\'s own route', () => x.shown().indexOf('gear') < 0, 2500);
@@ -651,7 +654,7 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     assert.strictEqual(x.layer('navArrow').hud_nav_arrow, 1, 'renderer suspends arrows, not the app');
     /* the route over */
     x.st.value = {};
-    await until('the route over', () => x.shown().indexOf('gear') >= 0, 2500);
+    await until('the route over', () => !x.shown().includes('navArrow') && x.shown().includes('gear'), 2500);
     assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'gearLine']);
     x.r.setEnabled(false);
 });
@@ -737,7 +740,7 @@ test('drawing: the F Series HUD (480x240): the layout scaled; a hello without a 
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
     const g = x.layer('glowR');
-    assert.deepStrictEqual([g.x, g.y, g.w, g.h], [Math.round(640 * 0.6), 55, Math.round(48 * 0.6), 130]);
+    assert.deepStrictEqual([g.x, g.y, g.w, g.h], [389, 98, 24, 22]);
     assert.strictEqual(x.layer('gap').h, Math.round(FONT_DATA.mid.line * 0.5), 'a text as high as its font\'s line, scaled');
     x.r.setEnabled(false);
     const y = rig('map:1088x480');
@@ -803,8 +806,9 @@ test('layout: every element at 0 by default; a move kept within its limits; a re
     assert.deepStrictEqual(off.ahead, { x: -30, y: 10 });
     assert.deepStrictEqual(lay.move(off, 'nothing', 5, 5), off, 'an unknown element: nothing moves');
     assert.deepStrictEqual(none.gear, { x: 0, y: 0 }, 'a move gives a new object');
-    /* every layer in exactly one element */
-    Object.keys(LAYOUT).forEach((n) => assert(lay.elementOf(n), `${n} is in an element`));
+    /* The speed rail is fixed even when gear and car move independently. */
+    assert.deepStrictEqual(lay.place('gearLine', LAYOUT.gearLine, lay.move(off, 'gear', 30, 40)), {x: 352, y: 320});
+    Object.keys(LAYOUT).filter((n) => n !== 'gearLine').forEach((n) => assert(lay.elementOf(n), `${n} is in an element`));
     assert.deepStrictEqual(lay.place('gap', LAYOUT.gap, off), { x: LAYOUT.gap.x - 30, y: LAYOUT.gap.y + 10 });
     assert.deepStrictEqual(lay.place('car', LAYOUT.car, off), { x: LAYOUT.car.x - 30, y: LAYOUT.car.y + 10 }, 'the car ahead moves as one');
     assert.deepStrictEqual(lay.place('glowR', LAYOUT.glowR, off), { x: LAYOUT.glowR.x + 20, y: LAYOUT.glowR.y - 4 });
@@ -920,7 +924,7 @@ test('drawing: quiet route retains live claim, normal guidance returns near turn
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
     x.send({stage: 'D', gear: 6, mode: 'comfort'});
-    await until('quiet live claim', () => x.layer('navClaim').hud_nav_claim === 1);
+    await until('quiet live claim', () => x.layer('navClaim').hud_nav_claim === 1 && x.shown().includes('gear'));
     assert(!x.shown().includes('navArrow'));
     assert(x.shown().includes('gear'));
     x.st.value = {guiding: 1, nav_live: 1, nav: {kind: 'right', dist: '900 m', road: 'N7'}};
@@ -957,6 +961,45 @@ test('drawing: navigation fades in, distance ticks are stable, new manoeuvre eas
     await until('fallback', () => x.layer('navClaim').hud_nav_claim === 0);
     assert(!x.shown().includes('navArrow'), 'invalid guidance hides immediately');
     x.r.setEnabled(false);
+});
+
+test('drawing: explicit empty route, split map, unknown fallback and stale state', async () => {
+    const x = rig('hud:800x480', {nav_live: 1, nav_quiet: 1});
+    x.r.setEnabled(true);
+    try {
+        await until('empty but live', () => x.r._built && x.layer('navClaim').hud_nav_claim === 1);
+        assert(!x.shown().includes('navArrow'));
+        x.send({mode:'sport', gapM: 30, aheadId: 3});
+        x.r._draw();
+        assert(x.shown().includes('gearLine') && !x.shown().includes('gear'));
+        assert.strictEqual(x.layer('gearLine').w, 336);
+        const st = {nav_live:1, guiding:1, hud:1, hud_state:'showing', hud_split:1,
+            hud_width_pct:0, hud_x:0, hud_y:0, nav:{kind:'right',dist:'150 m',road:'Quay'}};
+        x.st.value = st;
+        await until('split', () => x.r._split);
+        for (const name of ['navArrow','navRoad','navDist']) {
+            const l = x.layer(name);
+            assert(l.visible && l.hud_nav_arrow === 0);
+            assert(l.x >= 352 || l.y + l.h <= 150);
+            assert(l.x + l.w <= 400 || l.y >= 224);
+        }
+        x.st.value = Object.assign({}, st, {hud_state:'idle'});
+        await until('map closed', () => !x.r._split);
+        assert.strictEqual(x.layer('navArrow').x, LAYOUT.navArrow.x);
+        x.cr().emit('disconnected');
+        assert(!x.layer('navClaim').visible && !x.shown().includes('navArrow'));
+        x.cr().emit('ready');
+        assert(!x.layer('navClaim').visible, 'reconnect cannot replay the previous lease');
+        await until('new poll', () => x.layer('navClaim').visible);
+        x.st.value = {nav_live:1, nav_quiet:1, nav:{kind:'warp'}};
+        await until('unknown yields', () => !x.layer('navClaim').visible);
+        assert(!x.shown().includes('navArrow'));
+        x.st.value = {nav_live:1, nav_quiet:1};
+        await until('renewed', () => x.layer('navClaim').visible);
+        x.advance(5000);
+        x.st.value = null;
+        await until('lost status', () => !x.layer('navClaim').visible);
+    } finally { x.r.setEnabled(false); }
 });
 
 test('signals: MDrive programme tracks D to S to M to D', () => {

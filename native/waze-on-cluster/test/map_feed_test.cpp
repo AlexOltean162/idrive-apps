@@ -2143,12 +2143,12 @@ int main()
     /* the HUD shows the map smaller: its frame is scaled on the head unit */
     AtlasScaler ref;
     std::vector<uint8_t> f1_hud;
-    ref.configure(1088, 480, 452, 200, 2);   /* FeedConfig::scaled_level_bits */
-    ref.set_corner_radius(200 / 12);         /* FeedConfig::hud_round_corners */
+    ref.configure(1088, 480, 288, 124, 2);   /* FeedConfig::scaled_level_bits */
+    ref.set_corner_radius(124 / 12);         /* FeedConfig::hud_round_corners */
     ref.set_black_background(true);          /* FeedConfig::hud_black_background */
     ref.scale(f1.data(), &f1_hud);
     const crs::Layer *bh = layer_on(2);
-    ok("HUD on: a layer on each target, the frame on the cluster whole and on the HUD scaled to 452x200, showing",
+    ok("HUD on: a layer on each target, the frame on the cluster whole and on the HUD scaled to 288x124, showing",
        layer_on(0) && bh && shown_r8("map", f1) && shown_r8("hud", f1_hud) && feeds.status("decode").state == "showing" &&
            feeds.status("decode").hud_state == "showing" && feeds.status("decode").target == "map");
     ok("HUD on: its map fitted inside its 800x480 scene",
@@ -2193,8 +2193,8 @@ int main()
     /* ---- the HUD map's size ---- */
     const crs::Layer *hl = layer_on(2);
     const unsigned default_w = hl ? hl->params.rect.w : 0;
-    ok("the default HUD map is the corner's, 336 wide at most, top right (its right at 688, its top at 100)",
-       hl && default_w > 0 && default_w <= 336 && hl->params.rect.x + default_w == 688 && hl->params.rect.y == 100);
+    ok("the default HUD map is the corner's, 288x124, top right (its right at 688, its top at 100)",
+       hl && default_w == 288 && hl->params.rect.h == 124 && hl->params.rect.x + default_w == 688 && hl->params.rect.y == 100);
     feeds.set_hud_width(100);
     bpump(300, &f2);
     hl = layer_on(2);
