@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/**
+ * Where the driver moved each HUD readout (the HUD layout page), and the
+ * made-up values its test shows. No I/O.
+ *
+ * An element is one or more of hud_readouts.js's layers that move together
+ * (the car ahead's symbol, distance and closing speed). Its offset is in the
+ * 800x480 HUD's pixels, scaled like the layout to the HUD the car has. The
+ * blind spot's two glows move apart (right) and together (left) as a pair,
+ * and up and down together.
+ *
+ *   const off = normalize(saved);            // { gear: { x, y }, ... }, none left out
+ *   move(off, 'gear', 10, 0)                 // -> a new offsets object
+ *   place('glowL', LAYOUT.glowL, off)        // -> { x, y } on the 800x480 HUD
+ *   fakeCar(ms, 'sport')                     // the test's car at ms into it
+ */
+
+/* the elements, in the page's order: its layers, and the view the test shows it in */
+const ELEMENTS = [
+    { id: 'gear', name: 'Gear', parts: ['gear'], view: 'comfort' },
+    { id: 'ahead', name: 'Car ahead', parts: ['car', 'gap', 'rel'], view: 'comfort' },
+    { id: 'rev', name: 'Rev band', parts: ['rev'], view: 'sport' },
+    { id: 'sportGear', name: 'Gear and rpm (Sport)', parts: ['big', 'rpm'], view: 'sport' },
+    { id: 'g', name: 'G-forces', parts: ['g', 'gText'], view: 'sport' },
+    { id: 'sportAhead', name: 'Car ahead (Sport)', parts: ['sportGap'], view: 'sport' },
+    { id: 'temps', name: 'Oil and coolant', parts: ['temps'], view: 'sport' },
+    { id: 'blind', name: 'Blind-spot glows', parts: ['glowL', 'glowR'], view: null },
+];
+/* how far an element may go from where it starts */
+const MAX_X = 300, MAX_Y = 200;
+const STEP = 10, FINE_STEP = 2;
+
+const byId = {};
+const ofPart = {};
+ELEMENTS.forEach((e) => {
+    byId[e.id] = e;
+    e.parts.forEach((p) => { ofPart[p] = e; });
+});
+
+const clamp = (v, m) => Math.max(-m, Math.min(m, Math.round(v)));
+const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
+
+/* every element's offset, from a saved object (anything else: all at 0) */
+function normalize(saved) {
+    const out = {};
+    ELEMENTS.forEach((e) => {
+        const s = saved && typeof saved === 'object' && saved[e.id];
+        out[e.id] = { x: clamp(num(s && s.x), MAX_X), y: clamp(num(s && s.y), MAX_Y) };
+    });
+    return out;
+}
+
+/* offsets with id moved by dx, dy (within the limits); id null or unknown: unchanged */
+function move(offsets, id, dx, dy) {
+    const out = normalize(offsets);
+    if (!byId[id]) return out;
+    out[id] = { x: clamp(out[id].x + dx, MAX_X), y: clamp(out[id].y + dy, MAX_Y) };
+    return out;
+}
+
+function reset(offsets, id) {
+    const out = normalize(offsets);
+    if (id === undefined || id === null) return normalize(null);
+    if (byId[id]) out[id] = { x: 0, y: 0 };
+    return out;
+}
+
+/* a layer's place: its layout's x, y moved by its element's offset (the left glow mirrored) */
+function place(part, rect, offsets) {
+    const e = ofPart[part];
+    const o = e && offsets && offsets[e.id] ? offsets[e.id] : { x: 0, y: 0 };
+    return { x: rect.x + (part === 'glowL' ? -o.x : o.x), y: rect.y + o.y };
+}
+
+/* The test's car at ms into it: in comfort, D3-D6 and a car ahead 15-45 m
+ * away that closes and pulls away (amber and red, then ▼); in Sport the rpm
+ * sweeping to the red and back, the gear with it, the g dot going round,
+ * the oil cold, warm, then hot; a car in the blind spot left, then right. */
+function fakeCar(ms, view) {
+    const t = Math.max(0, ms);
+    const wave = (period) => 0.5 - 0.5 * Math.cos(2 * Math.PI * t / period);
+    const sport = view === 'sport';
+    const sweep = wave(6000);
+    const blind = t % 6000;
+    return {
+        mode: sport ? 'sport' : 'comfort',
+        stage: 'D',
+        gear: sport ? 1 + Math.min(5, Math.floor(sweep * 6)) : 3 + Math.floor(t / 3000) % 4,
+        aheadId: 1,
+        gapM: 30 + 15 * Math.cos(2 * Math.PI * t / 12000),
+        rpm: 900 + 5900 * sweep,
+        gLat: 0.9 * Math.sin(2 * Math.PI * t / 5000),
+        gLong: 0.6 * Math.cos(2 * Math.PI * t / 5000),
+        oilC: 60 + 80 * wave(20000),
+        coolantC: 88,
+        blindLeft: blind < 2000,
+        blindRight: blind >= 3000 && blind < 5000,
+    };
+}
+
+module.exports = { ELEMENTS, MAX_X, MAX_Y, STEP, FINE_STEP, normalize, move, reset, place, fakeCar, elementOf: (p) => ofPart[p] || null };

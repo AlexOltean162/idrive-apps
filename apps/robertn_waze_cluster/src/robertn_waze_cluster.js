@@ -36,6 +36,14 @@
  * render puts the map on the cluster whenever the phone streams it, with no
  * button.
  *
+ * The HUD layout page (Home: HUD layout, under the readouts' checkbox):
+ * Test on HUD, which shows the readouts with made-up values while the page
+ * is open (src/hud_layout.js fakeCar; the view of the element chosen), the
+ * Element drop-down, its Position, Move left, right, up and down (STEP px,
+ * FINE_STEP with Fine steps ticked), Reset this element and Reset all. A
+ * move is drawn at once and kept with the readouts' switch (hud_setting.js).
+ * Leaving the page, or the app, ends the test.
+ *
  * The Logs page (logs_control.js): Start capture and the Capture row, Save
  * logs and the Saved logs row, the QR code of the address a phone on the
  * car's hotspot downloads the saved archives from, that address, and the
@@ -77,6 +85,7 @@ const { ClusterRender } = require('./cluster_render_client.js');
 const { HudSignals } = require('./hud_signals.js');
 const { HudReadouts } = require('./hud_readouts.js');
 const { HudSetting } = require('./hud_setting.js');
+const hudLayout = require('./hud_layout.js');
 
 let qrPngFn = null;
 function getQrPng() {
@@ -114,6 +123,18 @@ const HUD_NAME = 'wocHud';
 const HUD_KEEP_NAME = 'wocHudKeep';
 const HUD_JUNCTIONS_NAME = 'wocHudJunctions';
 const HUD_READOUTS_NAME = 'wocHudReadouts';
+const HUD_LAYOUT_NAME = 'wocHudLayout';
+const LAYOUT_STATE = 'ST_OnlineApps_WazeClusterHudLayout';
+const LAYOUT_TEST = 'wocLayoutTest';
+const LAYOUT_ELEMENT = 'wocLayoutElement';
+const LAYOUT_POS = 'wocLayoutPos';
+const LAYOUT_MOVES = { left: ['wocLayoutLeft', -1, 0], right: ['wocLayoutRight', 1, 0], up: ['wocLayoutUp', 0, -1], down: ['wocLayoutDown', 0, 1] };
+const LAYOUT_FINE = 'wocLayoutFine';
+const LAYOUT_RESET = 'wocLayoutReset';
+const LAYOUT_RESET_ALL = 'wocLayoutResetAll';
+const LAYOUT_HINT = 'wocLayoutHint';
+const LAYOUT_NAMES = [HUD_LAYOUT_NAME, LAYOUT_TEST, LAYOUT_ELEMENT, LAYOUT_POS, LAYOUT_FINE, LAYOUT_RESET, LAYOUT_RESET_ALL, LAYOUT_HINT]
+    .concat(Object.values(LAYOUT_MOVES).map((m) => m[0]));
 const SHOW_ON_NAME = 'wocShowOn';
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
@@ -160,7 +181,9 @@ class WazeClusterApp extends OnlineApp {
         this._lastPress = {};
         this._written = {};
         this._visible = false;
-        this._pages = { main: false, logs: false };
+        this._pages = { main: false, logs: false, layout: false };
+        this._layoutAt = 0;     /* the element chosen on the HUD layout page */
+        this._layoutFine = false;
         this._shownPage = 'main';   /* the page last shown, which shows again when the app does */
         this._hideTimer = null;
         this._qr = { url: undefined, file: null, chain: Promise.resolve() };
@@ -183,7 +206,9 @@ class WazeClusterApp extends OnlineApp {
             log: logger,
             signals: new HudSignals({ build: (iface, instance) => someipBuilders.buildTypedProxy(iface, instance), log: logger }),
             render: () => new ClusterRender('robertn_waze_cluster_hud'),
+            layout: this._hudSetting.layout,
         });
+        this._readouts.on('test', () => this._renderLayout());
 
         this.on('initialized', () => {
             this._appInitialized()
@@ -243,14 +268,15 @@ class WazeClusterApp extends OnlineApp {
         const rhmi = this.rhmiApplication;
         this._state = rhmi.getByName(STATE_NAME);
         this._logsState = rhmi.getByName(LOGS_STATE);
-        if (!this._state || !this._logsState) {
-            return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
+        this._layoutState = rhmi.getByName(LAYOUT_STATE);
+        if (!this._state || !this._logsState || !this._layoutState) {
+            return Promise.reject(new Error(`uiDescription has no ${STATE_NAME}, ${LOGS_STATE} or ${LAYOUT_STATE}`));
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_JUNCTIONS_NAME, HUD_READOUTS_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
-                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
+                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES, LAYOUT_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
         if (missing.length) {
@@ -294,6 +320,35 @@ class WazeClusterApp extends OnlineApp {
             this._readouts.setEnabled(this._hudSetting.on);
             this._render();
         });
+        this._bind(HUD_LAYOUT_NAME, () => Promise.resolve(rhmi.openState(LAYOUT_STATE))
+            .catch((err) => logger.warn(`openState ${LAYOUT_STATE} failed: ${err && err.message}`)));
+        this._bind(LAYOUT_TEST, () => {
+            delete this._written[`selected:${LAYOUT_TEST}`];
+            this._readouts.setTest(this._readouts.testView() ? null : this._layoutView());
+            this._renderLayout();
+        });
+        this._components[LAYOUT_ELEMENT].on('action', (ev) => this._press(LAYOUT_ELEMENT, () => {
+            delete this._written[`cell:${LAYOUT_ELEMENT}:SelectedItem`];
+            const at = Number(ev && ev.row);
+            if (at >= 0 && at < hudLayout.ELEMENTS.length) this._layoutAt = at;
+            /* the test shows the view the element is in */
+            if (this._readouts.testView()) this._readouts.setTest(this._layoutView());
+            this._renderLayout();
+        }));
+        Object.keys(LAYOUT_MOVES).forEach((dir) => {
+            const [name, dx, dy] = LAYOUT_MOVES[dir];
+            this._bind(name, () => {
+                const step = this._layoutFine ? hudLayout.FINE_STEP : hudLayout.STEP;
+                this._setLayout(hudLayout.move(this._hudSetting.layout, this._layoutElement().id, dx * step, dy * step));
+            });
+        });
+        this._bind(LAYOUT_FINE, () => {
+            delete this._written[`selected:${LAYOUT_FINE}`];
+            this._layoutFine = !this._layoutFine;
+            this._renderLayout();
+        });
+        this._bind(LAYOUT_RESET, () => this._setLayout(hudLayout.reset(this._hudSetting.layout, this._layoutElement().id)));
+        this._bind(LAYOUT_RESET_ALL, () => this._setLayout(hudLayout.reset(this._hudSetting.layout, null)));
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${PROFILE_NAME}`];
@@ -352,9 +407,11 @@ class WazeClusterApp extends OnlineApp {
             this._qr.url = undefined;
             this._render();
             this._renderLogs();
+            this._renderLayout();
         });
         this._state.on('visible', (event) => this._pageVisible('main', isTrue(event && event.visible)));
         this._logsState.on('visible', (event) => this._pageVisible('logs', isTrue(event && event.visible)));
+        this._layoutState.on('visible', (event) => this._pageVisible('layout', isTrue(event && event.visible)));
         this._removeStaleQr();
         const waitLang = langReady ? Promise.race([langReady, new Promise((resolve) => {
             const tm = setTimeout(resolve, LANG_INIT_WAIT_MS);
@@ -362,11 +419,13 @@ class WazeClusterApp extends OnlineApp {
                 tm.unref();
             }
         })]) : Promise.resolve();
-        return Promise.all([this._state.updateResources(), this._logsState.updateResources(), waitLang]).then(() => {
+        return Promise.all([this._state.updateResources(), this._logsState.updateResources(),
+            this._layoutState.updateResources(), waitLang]).then(() => {
             logger.info(`page ready: ${names.length} components found`);
             this._rhmiReady = true;
             this._render();
             this._renderLogs();
+            this._renderLayout();
         });
     }
 
@@ -393,6 +452,7 @@ class WazeClusterApp extends OnlineApp {
             if (this._rhmiReady) {
                 this._render();
                 this._renderLogs();
+                this._renderLayout();
             }
         }
     }
@@ -455,6 +515,8 @@ class WazeClusterApp extends OnlineApp {
          * its stack change may have come first and opened the Logs page's socket */
         this._shownPage = 'main';
         this._pages.logs = false;
+        this._pages.layout = false;
+        this._readouts.setTest(null);
         this._logs.close();
         this._setVisible(true);
         return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
@@ -471,6 +533,14 @@ class WazeClusterApp extends OnlineApp {
         this._pages[page] = visible;
         if (visible) {
             this._shownPage = page;
+        }
+        if (page === 'layout') {
+            if (visible) {
+                this._renderLayout();
+            } else {
+                /* the test is for the page: leaving it ends it */
+                this._readouts.setTest(null);
+            }
         }
         if (page === 'logs') {
             if (visible) {
@@ -489,7 +559,7 @@ class WazeClusterApp extends OnlineApp {
             if (this._control.connectedPatch() && !this._profiles.loading() && (page === 'main' || !wasVisible)) {
                 this._profiles.load();
             }
-        } else if (!this._pages.main && !this._pages.logs) {
+        } else if (!this._pages.main && !this._pages.logs && !this._pages.layout) {
             this._hideTimer = setTimeout(() => {
                 this._hideTimer = null;
                 this._setVisible(false);
@@ -499,8 +569,9 @@ class WazeClusterApp extends OnlineApp {
 
     _setVisible(visible) {
         if (!visible) {
-            this._pages = { main: false, logs: false };
+            this._pages = { main: false, logs: false, layout: false };
             this._logs.close();
+            this._readouts.setTest(null);
         }
         if (this._shutdownPromise || this._visible === visible) {
             return;
@@ -658,6 +729,7 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(HUD_JUNCTIONS_NAME, c.canSetHudJunctions());
         this._write(HUD_READOUTS_NAME, t('Gear, car ahead and Sport gauges on the HUD'));
         this._setSelected(HUD_READOUTS_NAME, this._hudSetting.on);
+        this._write(HUD_LAYOUT_NAME, t('HUD layout'));
         /* the size slider and the place buttons: greyed while the HUD is off
          * or disabled (the HMI greys no label) */
         const adjust = c.canChangeHudSize();
@@ -669,6 +741,52 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_POS_NAME, c.hudPositionText());
         Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
+    }
+
+    _layoutElement() {
+        return hudLayout.ELEMENTS[this._layoutAt] || hudLayout.ELEMENTS[0];
+    }
+
+    /* the view the test shows: the chosen element's; the glows with the view shown, else comfort */
+    _layoutView() {
+        return this._layoutElement().view || this._readouts.testView() || 'comfort';
+    }
+
+    _setLayout(offsets) {
+        this._hudSetting.setLayout(offsets);
+        this._readouts.setOffsets(this._hudSetting.layout);
+        this._renderLayout();
+    }
+
+    /* "Position: 10 px right, 4 px up"; the glows: "10 px wider" */
+    _layoutPositionText() {
+        const e = this._layoutElement();
+        const o = this._hudSetting.layout[e.id] || { x: 0, y: 0 };
+        if (!o.x && !o.y) return t('Position: {0}', t('Default'));
+        const h = e.id === 'blind'
+            ? (o.x > 0 ? t('{0} px wider', o.x) : o.x < 0 ? t('{0} px narrower', -o.x) : '')
+            : (o.x > 0 ? t('{0} px right', o.x) : o.x < 0 ? t('{0} px left', -o.x) : '');
+        const v = o.y > 0 ? t('{0} px down', o.y) : o.y < 0 ? t('{0} px up', -o.y) : '';
+        return t('Position: {0}', h && v ? t('{0}, {1}', h, v) : h || v);
+    }
+
+    _renderLayout() {
+        if (!this._layoutState || !this._rhmiReady || this._shutdownPromise) {
+            return;
+        }
+        this._write(LAYOUT_TEST, t('Test on HUD (made-up values)'));
+        this._setSelected(LAYOUT_TEST, !!this._readouts.testView());
+        this._writeCell(LAYOUT_ELEMENT, 'HeaderText', t('Element'), 'Text');
+        hudLayout.ELEMENTS.forEach((e, row) => this._writeCell(LAYOUT_ELEMENT, 'ItemText', t(e.name), 'Text', row));
+        this._writeCell(LAYOUT_ELEMENT, 'SelectedItem', this._layoutAt, 'UInt');
+        this._write(LAYOUT_POS, this._layoutPositionText());
+        [['left', t('Move left')], ['right', t('Move right')], ['up', t('Move up')], ['down', t('Move down')]]
+            .forEach(([dir, text]) => this._write(LAYOUT_MOVES[dir][0], text));
+        this._write(LAYOUT_FINE, t('Fine steps'));
+        this._setSelected(LAYOUT_FINE, this._layoutFine);
+        this._write(LAYOUT_RESET, t('Reset this element'));
+        this._write(LAYOUT_RESET_ALL, t('Reset all'));
+        this._write(LAYOUT_HINT, t('The test shows while this page is open.'));
     }
 
     _renderLogs() {
@@ -755,6 +873,7 @@ class WazeClusterApp extends OnlineApp {
         this._control.close();
         this._logs.close();
         this._profiles.stop();
+        this._readouts.setTest(null);
         this._readouts.setEnabled(false);
         if (this._qr.file) {
             try {

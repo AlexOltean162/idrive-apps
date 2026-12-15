@@ -17,16 +17,27 @@
  * own guidance and the junction map have the HUD (stepAside).
  *
  *   const r = new HudReadouts({ log, signals, render: () => new ClusterRender(...) });
+ * Each element can be moved (src/hud_layout.js, the HUD layout page): the
+ * layers go where the offsets say, moved at once when they change. The test
+ * shows one view ('comfort' or 'sport') with made-up values (fakeCar), the
+ * blind spot's glows too, whatever the car, the route or the switch says,
+ * until it is ended or TEST_MAX_MS has passed.
+ *
  *   r.setEnabled(true);   // starts; false hides everything and lets go of the HUD
+ *   r.setOffsets(off);    // where each element goes
+ *   r.setTest('sport');   // the test; null ends it
  *   r.state()             // 'off' | 'connecting' | 'waiting' | 'showing' | 'no-hud'
  */
 const fs = require('fs');
 const EventEmitter = require('events');
 const { HudModel, TONE, REV_RED } = require('./hud_model.js');
+const { normalize, place, fakeCar } = require('./hud_layout.js');
 
 const STATUS_FILE = '/run/waze-on-cluster/status.json';
 const STATUS_POLL_MS = 1000;
 const UPDATE_MS = 100;
+/* the test ends by itself after this long, should the page be left open */
+const TEST_MAX_MS = 10 * 60 * 1000;
 /* the layout is drawn for this size and scaled to the HUD the hello names */
 const BASE_W = 800, BASE_H = 480;
 
@@ -155,7 +166,7 @@ function hudSize(targets) {
 
 class HudReadouts extends EventEmitter {
     /* o: log, signals (HudSignals or alike: .car, 'change', start(), stop()), render () -> a ClusterRender,
-     * text (cluster_render_text.js), readStatus (cb) -> reads the status file, now */
+     * text (cluster_render_text.js), readStatus (cb) -> reads the status file, now, layout (offsets) */
     constructor(o) {
         super();
         this._log = o.log || { info() {}, warn() {} };
@@ -171,13 +182,17 @@ class HudReadouts extends EventEmitter {
         }));
         this._now = o.now || Date.now;
         this._model = new HudModel();
-        this._enabled = false;
+        this._offsets = normalize(o.layout);
+        this._test = null;      /* { view, t0, model, timer, end } */
+        this._wanted = false;   /* the switch */
+        this._enabled = false;  /* running: the switch or the test */
         this._cr = null;
         this._built = null;     /* the HUD size the layers were made for */
         this._layers = {};      /* name -> { ref, text (a Text), kind } */
         this._fontRefs = {};
         this._shown = {};       /* name -> visible as last sent */
         this._sent = {};        /* name -> last string, colour or uniform sent */
+        this._at = {};          /* name -> 'x,y' each layer was made or last moved at */
         this._aside = false;
         this._blindSeen = 0;
         this._dirty = false;
@@ -200,11 +215,80 @@ class HudReadouts extends EventEmitter {
     }
 
     setEnabled(on) {
-        on = !!on;
+        this._wanted = !!on;
+        this._apply();
+    }
+
+    _apply() {
+        const on = this._wanted || !!this._test;
         if (on === this._enabled) return;
         this._enabled = on;
         if (on) this._start();
         else this._stop();
+    }
+
+    testView() {
+        return this._test ? this._test.view : null;
+    }
+
+    /* view: 'comfort' or 'sport' shows that view with made-up values; null ends the test */
+    setTest(view) {
+        view = view === 'comfort' || view === 'sport' ? view : null;
+        if ((this._test ? this._test.view : null) === view) return;
+        if (this._test) {
+            clearInterval(this._test.timer);
+            clearTimeout(this._test.end);
+        }
+        if (view) {
+            const test = this._test && this._test.model ? this._test : { model: new HudModel(), t0: this._now() };
+            test.view = view;
+            const tick = () => {
+                test.model.update(fakeCar(this._now() - test.t0, test.view), this._now());
+                this._mark(false);
+            };
+            test.timer = setInterval(tick, UPDATE_MS);
+            test.end = setTimeout(() => this.setTest(null), TEST_MAX_MS);
+            if (test.timer.unref) test.timer.unref();
+            if (test.end.unref) test.end.unref();
+            this._test = test;
+            this._log.info(`HUD readouts: test of ${view}`);
+            this._apply();
+            tick();
+        } else {
+            this._test = null;
+            this._log.info('HUD readouts: test ended');
+            this._apply();
+            this._mark(true);
+        }
+        this.emit('test', view);
+    }
+
+    offsets() {
+        return normalize(this._offsets);
+    }
+
+    /* where each element goes; the layers built move at once */
+    setOffsets(offsets) {
+        this._offsets = normalize(offsets);
+        if (!this._cr || !this._built) return;
+        Object.keys(this._layers).forEach((name) => {
+            const r = this._rect(name, LAYOUT[name]);
+            const l = this._layers[name];
+            const at = r.x + ',' + r.y;
+            if (!l.ref || this._at[name] === at) return;
+            this._at[name] = at;
+            this._cr.set(l.ref, { x: r.x, y: r.y });
+        });
+    }
+
+    /* a layer's rect on the HUD built for: its layout, moved, scaled (a text's h its font's line) */
+    _rect(name, r, h) {
+        const size = this._built;
+        const sx = size.w / BASE_W, sy = size.h / BASE_H;
+        const at = place(name, r, this._offsets);
+        const rect = { x: Math.round(at.x * sx), y: Math.round(at.y * sy),
+            w: Math.max(1, Math.round(r.w * sx)), h: Math.max(1, Math.round((h || r.h) * sy)) };
+        return rect;
     }
 
     _start() {
@@ -236,10 +320,16 @@ class HudReadouts extends EventEmitter {
         clearInterval(this._poll);
         clearInterval(this._timer);
         this._poll = this._timer = null;
+        if (this._test) {
+            clearInterval(this._test.timer);
+            clearTimeout(this._test.end);
+            this._test = null;
+        }
         if (this._cr) this._cr.close();
         this._cr = null;
         this._built = null;
         this._layers = {};
+        this._at = {};
         this._fontRefs = {};
         this._shown = {};
         this._sent = {};
@@ -284,26 +374,26 @@ class HudReadouts extends EventEmitter {
         });
         Object.keys(this._fontRefs).forEach((k) => cr.drop(this._fontRefs[k]));
         this._layers = {};
+        this._at = {};
         this._fontRefs = {};
         this._shown = {};
         this._sent = {};
         this._built = size;
-        const sx = size.w / BASE_W, sy = size.h / BASE_H;
         const fonts = bakedFonts(this._text.Font);
-        const rect = (r, h) => ({ x: Math.round(r.x * sx), y: Math.round(r.y * sy),
-            w: Math.max(1, Math.round(r.w * sx)), h: Math.max(1, Math.round((h || r.h) * sy)) });
         const base = { target: 'hud', klass: 'overlay', visible: 0 };
         Object.keys(LAYOUT).forEach((name) => {
             const r = LAYOUT[name];
+            const rc = this._rect(name, r, r.font ? fonts[r.font].lineHeight : 0);
+            this._at[name] = rc.x + ',' + rc.y;
             if (r.font) {
                 const font = fonts[r.font];
                 if (!this._fontRefs[r.font]) this._fontRefs[r.font] = font.asset(cr, 'hud');
                 const text = new this._text.Text(cr, font, this._fontRefs[r.font], Object.assign({}, base,
-                    rect(r, font.lineHeight), { align: r.align, maxGlyphs: 24, color: COLORS[TONE.white] }));
+                    rc, { align: r.align, maxGlyphs: 24, color: COLORS[TONE.white] }));
                 this._layers[name] = { ref: text.ref, text: text };
             } else {
                 const src = { car: CAR_FS, rev: REV_FS, g: G_FS, glowL: GLOW_FS, glowR: GLOW_FS }[name];
-                const opts = Object.assign({}, base, rect(r), { fs: src });
+                const opts = Object.assign({}, base, rc, { fs: src });
                 if (name === 'glowL' || name === 'glowR') opts.time = true;
                 const ref = cr.effect(opts);
                 this._layers[name] = { ref: ref };
@@ -349,7 +439,7 @@ class HudReadouts extends EventEmitter {
     _draw() {
         this._dirty = false;
         if (!this._cr || !this._built) return;
-        const v = this._model.view(this._aside);
+        const v = this._test ? this._test.model.view(false) : this._model.view(this._aside);
         const want = {};
         SHOWS[v.mode].forEach((n) => { want[n] = true; });
         const a = v.ahead;
@@ -394,4 +484,4 @@ class HudReadouts extends EventEmitter {
     }
 }
 
-module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, CAR_FS, REV_FS, G_FS, GLOW_FS, STATUS_FILE };
+module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, TEST_MAX_MS, CAR_FS, REV_FS, G_FS, GLOW_FS, STATUS_FILE };

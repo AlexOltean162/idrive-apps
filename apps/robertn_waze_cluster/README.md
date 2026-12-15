@@ -102,6 +102,8 @@ The app is in the head unit's display language.
 - **Gear, car ahead and Sport gauges on the HUD:** ticked (the default),
   the [HUD readouts](#hud-readouts) below show. Unticked, the HUD shows
   BMW's content alone. One setting for every driver.
+- **HUD layout:** opens the page that moves each readout, with a test
+  that shows them all (see [HUD readouts](#hud-readouts)).
 - **Size:** how wide the map is on the HUD.
 - **Move left / Move right / Move up / Move down** and **Centre:** where the
   map sits on the HUD.
@@ -145,6 +147,27 @@ and its navigation arrows.
   roundabouts: the readouts step aside and only the blind spot's glow
   stays. BMW shows its guidance in the same part of the HUD the readouts
   use, so they can't show together. They come back when the route ends.
+
+**HUD layout** (on the app's page, under the readouts' checkbox) moves
+each readout to where it suits your seat and your HUD:
+
+- **Test on HUD** shows the readouts with made-up values that change,
+  as long as the page is open: the car ahead closing (amber, red) and
+  pulling away, the rpm sweeping into the red, the g dot going round, the
+  oil cold, warm and hot, and the blind spot on one side, then the other.
+  It shows in a parked car, the readouts switched off or a route guiding,
+  and ends when you leave the page (or after 10 minutes).
+- **Element** picks what to move: Gear, Car ahead, Rev band, Gear and rpm
+  (Sport), G-forces, Car ahead (Sport), Oil and coolant, or Blind-spot
+  glows. The test shows the drive mode it belongs to.
+- **Move left, right, up, down** move it 10 px, or 2 px with **Fine
+  steps** ticked, up to 300 px sideways and 200 px up or down (on the
+  800x480 HUD; scaled on a smaller one). For the blind-spot glows, right
+  moves them apart and left closer together.
+- **Reset this element** and **Reset all** put them back.
+
+Every move shows on the HUD at once and is kept for the next start, for
+every driver.
 
 Not yet seen on a car. The signals' names and scaling come from other
 iDrive 7 apps that read them (the gap's scaling from one calibrated on a
@@ -293,7 +316,8 @@ Enter starts or stops a fake CarPlay stream.
 | `src/hud_signals.js` | the car's signals the HUD readouts show, over SOME/IP (`package/manifest.json`, each interface `"*"`) |
 | `src/hud_model.js` | what the HUD readouts show: the layout for the drive mode, the gap's closing speed and colours |
 | `src/hud_readouts.js` | the HUD readouts drawn through cluster-render's `hud` target |
-| `src/hud_setting.js` | their switch, kept in the app's folder |
+| `src/hud_setting.js` | their switch and layout, kept in the app's folder |
+| `src/hud_layout.js` | the HUD layout page's elements, their moves, and the test's made-up values |
 | `src/hud_font_data.js` | their font, DejaVu Sans Bold baked by `tools/hud_font.py` (`LICENSE-DejaVu.txt`) |
 | `src/cluster_render_client.js`, `src/cluster_render_text.js` | copies of `native/cluster-render/js/` (`test_hud.js` checks they match) |
 | `tools/` | build, fakes, tests, icon |

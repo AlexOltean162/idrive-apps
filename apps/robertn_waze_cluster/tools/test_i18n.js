@@ -35,7 +35,8 @@ const literal = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*[,)]/g;
 // t() given an element of a list: the list's words are keys
 const DYNAMIC = {
     'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
-    'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)']
+    'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
+    'robertn_waze_cluster.js': ['t(e.name)']
 };
 const MODULES = JSON.parse(fs.readFileSync(path.join(HERE, 'mgu-app.json'), 'utf8')).modules
     .filter((m) => !/locales\.js$|i18n\.js$|qrcodegen\.js$/.test(m));
@@ -51,6 +52,7 @@ MODULES.forEach((m) => {
 });
 Object.values(require(path.join(SRC, 'waze_cluster_control.js')).RESTART_FAILED).forEach((w) => used.add(w));
 Object.values(require(path.join(SRC, 'logs_control.js')).ERRORS).forEach((w) => used.add(w));
+require(path.join(SRC, 'hud_layout.js')).ELEMENTS.forEach((e) => used.add(e.name));
 Object.values(locales.RHMI_TEXTS).forEach((w) => used.add(w));
 ok(used.size > 40, `the app's words (${used.size})`);
 ['Status: {0}', 'Patched', 'Restart: {0}', 'Save logs', 'Maps on cluster', 'the head unit stayed on', 'Not enough space', 'HUD map: {0}', 'Move left']

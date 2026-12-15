@@ -1,4 +1,5 @@
 {
   "SID_WOC_TITLE": "Cartes au combiné",
-  "SID_WOC_LOGS": "Journaux"
+  "SID_WOC_LOGS": "Journaux",
+  "SID_WOC_HUD_LAYOUT": "Disposition du HUD"
 }

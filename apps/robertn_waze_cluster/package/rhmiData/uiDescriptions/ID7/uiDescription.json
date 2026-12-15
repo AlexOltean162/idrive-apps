@@ -401,6 +401,28 @@
             }
           ]
         },
+        "67": {
+          "type": "button",
+          "name": "wocHudLayout",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "HUD layout",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "52": {
           "type": "slider",
           "name": "wocHudSize",
@@ -1193,6 +1215,338 @@
             {
               "Text": {
                 "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "3": {
+      "type": "state",
+      "name": "ST_OnlineApps_WazeClusterHudLayout",
+      "properties": {
+        "ParentState": {
+          "value": 1,
+          "type": "UInt"
+        }
+      },
+      "components": {
+        "70": {
+          "type": "title",
+          "name": "wocLayoutTitle",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "SID_WOC_HUD_LAYOUT",
+                "type": "StringId"
+              }
+            }
+          ]
+        },
+        "71": {
+          "type": "checkBox",
+          "name": "wocLayoutTest",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Test on HUD (made-up values)",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "72": {
+          "type": "dropDownMenu",
+          "name": "wocLayoutElement",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "cells": {
+            "HeaderText": {
+              "value": "Element",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Gear",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Car ahead",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Rev band",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Gear and rpm (Sport)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "G-forces",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Car ahead (Sport)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Oil and coolant",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Blind-spot glows",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "73": {
+          "type": "label",
+          "name": "wocLayoutPos",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Position: —",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "74": {
+          "type": "button",
+          "name": "wocLayoutLeft",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move left",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "75": {
+          "type": "button",
+          "name": "wocLayoutRight",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move right",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "76": {
+          "type": "button",
+          "name": "wocLayoutUp",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move up",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "77": {
+          "type": "button",
+          "name": "wocLayoutDown",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move down",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "78": {
+          "type": "checkBox",
+          "name": "wocLayoutFine",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Fine steps",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "79": {
+          "type": "button",
+          "name": "wocLayoutReset",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Reset this element",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "95": {
+          "type": "button",
+          "name": "wocLayoutResetAll",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Reset all",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "96": {
+          "type": "label",
+          "name": "wocLayoutHint",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "The test shows while this page is open.",
                 "type": "Text"
               }
             }

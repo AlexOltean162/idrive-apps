@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**HUD layout**: a new page, opened from the app's page, moves each HUD
+readout (the gear, the car ahead, the rev band, Sport's gear and rpm,
+g-forces, Sport's car ahead, oil and coolant, the blind-spot glows) left,
+right, up and down, 10 px a press or 2 px with Fine steps, and resets one
+or all. **Test on HUD** shows them all with made-up values while the page
+is open, even parked, so each can be placed where it reads best. Kept for
+the next start.
+
 ## 0.7.3
 
 **Gear, car ahead and Sport gauges on the HUD** (on until you untick it):

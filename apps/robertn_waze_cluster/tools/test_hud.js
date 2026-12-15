@@ -15,6 +15,7 @@ const path = require('path');
 const sig = require('../src/hud_signals.js');
 const { HudModel, TONE, RATE_MIN_MS } = require('../src/hud_model.js');
 const { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS } = require('../src/hud_readouts.js');
+const lay = require('../src/hud_layout.js');
 const { HudSetting } = require('../src/hud_setting.js');
 const text = require('../src/cluster_render_text.js');
 
@@ -258,7 +259,7 @@ class FakeRender extends EventEmitter {
     drop(ref) { this.layers.delete(ref); this.calls.push(['drop', ref]); }
 }
 
-function rig(targets, status) {
+function rig(targets, status, layout) {
     const signals = new EventEmitter();
     signals.car = car({});
     signals.start = () => { signals.started = true; };
@@ -267,11 +268,11 @@ function rig(targets, status) {
     const st = { value: status || null };
     let t = 0;
     const r = new HudReadouts({ signals: signals, render: () => (cr = new FakeRender(targets)), readStatus: (cb) => cb(st.value),
-        now: () => t });
+        now: () => t, layout: layout });
     const shown = () => Object.keys(LAYOUT).filter((n) => r._layers[n] && cr.layers.get(r._layers[n].ref) &&
         cr.layers.get(r._layers[n].ref).visible === 1).sort();
     const send = (o, dt) => { t += dt || 0; Object.assign(signals.car, o); signals.emit('change', signals.car); };
-    return { r, signals, cr: () => cr, st, shown, send, layer: (n) => cr.layers.get(r._layers[n].ref) };
+    return { r, signals, cr: () => cr, st, shown, send, layer: (n) => cr.layers.get(r._layers[n].ref), advance: (dt) => { t += dt; } };
 }
 
 test('drawing: every layer made once, hidden, on the hud target; three fonts; nothing shown without signals', async () => {
@@ -416,11 +417,123 @@ test('setting: on until switched off, kept in the first folder that takes it', (
     let s = new HudSetting({ dirs: [none, d] });
     assert.strictEqual(s.on, true);
     assert.strictEqual(s.set(false), true);
-    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(d, 'hud_readouts.json'), 'utf8')), { on: false });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(d, 'hud_readouts.json'), 'utf8')), { on: false, layout: lay.normalize(null) });
+    assert.strictEqual(s.setLayout(lay.move(s.layout, 'gear', 20, -10)), true);
     s = new HudSetting({ dirs: [none, d] });
     assert.strictEqual(s.on, false, 'read back');
+    assert.deepStrictEqual(s.layout.gear, { x: 20, y: -10 }, 'the layout read back');
+    assert.strictEqual(s.on, false, 'the switch kept beside it');
+    fs.writeFileSync(path.join(d, 'hud_readouts.json'), JSON.stringify({ on: true }));
+    assert.deepStrictEqual(new HudSetting({ dirs: [d] }).layout, lay.normalize(null), 'a file from before the layout: every element where it was');
     fs.writeFileSync(path.join(d, 'hud_readouts.json'), 'nonsense');
     assert.strictEqual(new HudSetting({ dirs: [d] }).on, true, 'an unreadable file: on');
+});
+
+test('layout: every element at 0 by default; a move kept within its limits; a reset; the left glow mirrored', () => {
+    const none = lay.normalize(null);
+    assert.deepStrictEqual(Object.keys(none), lay.ELEMENTS.map((e) => e.id));
+    Object.values(none).forEach((o) => assert.deepStrictEqual(o, { x: 0, y: 0 }));
+    assert.deepStrictEqual(lay.normalize({ gear: { x: 'a', y: 12.4 }, ahead: { x: 9999, y: -9999 }, nope: { x: 1 } }).gear, { x: 0, y: 12 });
+    assert.deepStrictEqual(lay.normalize({ ahead: { x: 9999, y: -9999 } }).ahead, { x: lay.MAX_X, y: -lay.MAX_Y });
+    let off = lay.move(none, 'ahead', -30, 10);
+    off = lay.move(off, 'blind', 20, -4);
+    assert.deepStrictEqual(off.ahead, { x: -30, y: 10 });
+    assert.deepStrictEqual(lay.move(off, 'nothing', 5, 5), off, 'an unknown element: nothing moves');
+    assert.deepStrictEqual(none.gear, { x: 0, y: 0 }, 'a move gives a new object');
+    /* every layer in exactly one element */
+    Object.keys(LAYOUT).forEach((n) => assert(lay.elementOf(n), `${n} is in an element`));
+    assert.deepStrictEqual(lay.place('gap', LAYOUT.gap, off), { x: LAYOUT.gap.x - 30, y: LAYOUT.gap.y + 10 });
+    assert.deepStrictEqual(lay.place('car', LAYOUT.car, off), { x: LAYOUT.car.x - 30, y: LAYOUT.car.y + 10 }, 'the car ahead moves as one');
+    assert.deepStrictEqual(lay.place('glowR', LAYOUT.glowR, off), { x: LAYOUT.glowR.x + 20, y: LAYOUT.glowR.y - 4 });
+    assert.deepStrictEqual(lay.place('glowL', LAYOUT.glowL, off), { x: LAYOUT.glowL.x - 20, y: LAYOUT.glowL.y - 4 }, 'the glows apart');
+    assert.deepStrictEqual(lay.reset(off, 'ahead').ahead, { x: 0, y: 0 });
+    assert.deepStrictEqual(lay.reset(off, 'ahead').blind, { x: 20, y: -4 }, 'the others kept');
+    assert.deepStrictEqual(lay.reset(off, null), none);
+});
+
+test('layout: the test\'s made-up car shows every state: closing amber and red, pulling away, the red band, both glows', () => {
+    const m = new HudModel();
+    const rels = new Set(), tones = new Set();
+    for (let t = 0; t <= 24000; t += 100) {
+        m.update(lay.fakeCar(t, 'comfort'), t);
+        const a = m.view(false).ahead;
+        if (a && a.rel) { rels.add(a.rel[0]); tones.add(a.tone); }
+        const v = m.view(false);
+        assert(/^D[3-6]$/.test(v.gear), v.gear);
+    }
+    assert(rels.has('▲') && rels.has('▼'), [...rels].join());
+    assert(tones.has(TONE.amber) && tones.has(TONE.red), 'amber and red');
+    const s = new HudModel();
+    let red = false, tempTones = new Set(), left = false, right = false;
+    for (let t = 0; t <= 24000; t += 100) {
+        s.update(lay.fakeCar(t, 'sport'), t);
+        const v = s.view(false);
+        assert.strictEqual(v.mode, 'sport');
+        if (v.rev >= 0.86) red = true;
+        tempTones.add(v.oil.tone);
+        left = left || v.blind.left;
+        right = right || v.blind.right;
+        assert(v.g.known && Math.abs(v.g.x) <= 1);
+    }
+    assert(red, 'the rpm into the red');
+    assert(tempTones.has(TONE.amber) && tempTones.has(TONE.red) && tempTones.has(TONE.white), 'the oil cold, warm and hot');
+    assert(left && right, 'both glows');
+});
+
+test('drawing: the layers where the layout says, moved at once when it changes, scaled on a smaller HUD', async () => {
+    const x = rig('hud:800x480', null, lay.move(lay.normalize(null), 'gear', 30, -20));
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, LAYOUT.gear.y - 20], 'built where it was moved to');
+    assert.deepStrictEqual([x.layer('gap').x, x.layer('gap').y], [LAYOUT.gap.x, LAYOUT.gap.y]);
+    const before = x.cr().calls.length;
+    x.r.setOffsets(lay.move(lay.move(x.r.offsets(), 'ahead', -10, 6), 'blind', 8, 0));
+    const sets = x.cr().calls.slice(before).filter((c) => c[0] === 'set' && c[2].x !== undefined);
+    assert.deepStrictEqual(sets.map((c) => Object.keys(x.r._layers).find((n) => x.r._layers[n].ref === c[1])).sort(),
+        ['car', 'gap', 'glowL', 'glowR', 'rel'], 'only what moved is sent');
+    assert.deepStrictEqual([x.layer('car').x, x.layer('car').y], [LAYOUT.car.x - 10, LAYOUT.car.y + 6]);
+    assert.deepStrictEqual([x.layer('glowL').x, x.layer('glowR').x], [LAYOUT.glowL.x - 8, LAYOUT.glowR.x + 8]);
+    assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, LAYOUT.gear.y - 20], 'the gear kept');
+    const n = x.cr().calls.length;
+    x.r.setOffsets(x.r.offsets());
+    assert.strictEqual(x.cr().calls.length, n, 'the same layout again: nothing sent');
+    x.r.setEnabled(false);
+    const f = rig('hud:480x240', null, lay.move(lay.normalize(null), 'gear', 30, -20));
+    f.r.setEnabled(true);
+    await until('ready', () => f.r.state() === 'waiting');
+    assert.deepStrictEqual([f.layer('gear').x, f.layer('gear').y], [Math.round((LAYOUT.gear.x + 30) * 0.6), Math.round((LAYOUT.gear.y - 20) * 0.5)]);
+    f.r.setEnabled(false);
+});
+
+test('drawing: the test shows a view with made-up values, the switch off and a route guiding; ending it lets go', async () => {
+    const x = rig('hud:800x480', { hud: 1, hud_state: 'showing', hud_standby: 1, guiding: 1 });
+    const seen = [];
+    x.r.on('test', (v) => seen.push(v));
+    x.r.setTest('comfort');
+    assert.strictEqual(x.r.testView(), 'comfort');
+    await until('the test shown', () => x.shown().indexOf('gear') >= 0, 2000);
+    assert.strictEqual(x.signals.started, true, 'the car still read while it runs');
+    for (let i = 0; i < 10; i++) { x.advance(300); await sleep(110); }
+    assert(['car', 'gap', 'gear', 'rel'].every((n) => x.shown().indexOf(n) >= 0), x.shown().join());
+    assert(/^\d+ m$/.test(x.layer('gap').text), x.layer('gap').text);
+    assert(/^D[3-6]$/.test(x.layer('gear').text), 'comfort\'s gear');
+    x.r.setTest('sport');
+    for (let i = 0; i < 4; i++) { x.advance(300); await sleep(110); }
+    assert(['big', 'g', 'gText', 'rev', 'rpm', 'sportGap', 'temps'].every((n) => x.shown().indexOf(n) >= 0), x.shown().join());
+    assert.strictEqual(x.shown().indexOf('gear'), -1, 'comfort\'s gone');
+    x.r.setTest(null);
+    assert.strictEqual(x.r.state(), 'off', 'the switch off: the HUD let go');
+    assert.deepStrictEqual(seen, ['comfort', 'sport', null]);
+    /* with the switch on, the readouts go on as before */
+    const y = rig('hud:800x480', { guiding: 1 });
+    y.r.setEnabled(true);
+    y.r.setTest('comfort');
+    await until('the test shown', () => y.shown().indexOf('gear') >= 0, 2000);
+    y.r.setTest(null);
+    await sleep(50);
+    assert.strictEqual(y.r.state() === 'off', false, 'still running');
+    assert.deepStrictEqual(y.shown(), [], 'a route guiding: aside again');
+    y.r.setEnabled(false);
 });
 
 (async () => {

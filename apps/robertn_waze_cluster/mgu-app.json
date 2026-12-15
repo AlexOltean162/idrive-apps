@@ -16,6 +16,7 @@
     "src/cluster_render_text.js",
     "src/hud_signals.js",
     "src/hud_model.js",
+    "src/hud_layout.js",
     "src/hud_readouts.js",
     "src/hud_font_data.js",
     "src/hud_setting.js"

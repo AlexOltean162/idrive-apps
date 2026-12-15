@@ -288,7 +288,7 @@ async function main() {
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: \u2014', 'wocTurnCardShow Show an example', 'wocTurnCardHint ', 'wocLogs Logs',
-        'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudJunctions HUD map near junctions only', 'wocHudReadouts Gear, car ahead and Sport gauges on the HUD', 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
+        'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudJunctions HUD map near junctions only', 'wocHudReadouts Gear, car ahead and Sport gauges on the HUD', 'wocHudLayout HUD layout', 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
@@ -340,6 +340,19 @@ async function main() {
     assert.deepStrictEqual(xmlIds('2').slice(1).map(([id]) => logsPage.components[id].rows[0].Text && logsPage.components[id].rows[0].Text.value)
         .slice(0, 4), ['Start capture', 'Capture: Unavailable', 'Save logs', 'Saved logs: Connecting…']);
     console.log('ok   the Logs page: Start capture and its row, Save logs and its row, QR code, address, five archives; a child of the main page');
+    const layoutPage = UI.containers['3'];
+    assert.strictEqual(layoutPage.name, 'ST_OnlineApps_WazeClusterHudLayout');
+    assert.deepStrictEqual(layoutPage.properties.ParentState, { value: 1, type: 'UInt' }, 'the HUD layout page is a child of the main page');
+    assert(/<container id="3" type="state" widget="LT_State_Wide">\s*<property id="9" value="1"\/>/.test(XML));
+    assert.deepStrictEqual(xmlIds('3').map(([id, type]) => `${id} ${type}`).sort(),
+        Object.entries(layoutPage.components).map(([id, d]) => `${id} ${d.type}`).sort(), 'application.xml and uiDescription agree on the HUD layout page');
+    assert.deepStrictEqual(xmlIds('3').map(([id]) => layoutPage.components[id].name), ['wocLayoutTitle', 'wocLayoutTest', 'wocLayoutElement',
+        'wocLayoutPos', 'wocLayoutLeft', 'wocLayoutRight', 'wocLayoutUp', 'wocLayoutDown', 'wocLayoutFine', 'wocLayoutReset', 'wocLayoutResetAll', 'wocLayoutHint']);
+    assert.deepStrictEqual(layoutPage.components['72'].rows.map((r) => r.ItemText.value), require('../src/hud_layout.js').ELEMENTS.map((e) => e.name),
+        'the drop-down lists every element');
+    const allIds = Object.values(UI.containers).flatMap((c) => Object.keys(c.components));
+    assert.strictEqual(new Set(allIds).size, allIds.length, 'no component id twice');
+    console.log('ok   the HUD layout page: Test, Element, Position, the four moves, Fine steps, the two resets and the line; a child of the main page');
 
     const render = new FakeRender(RSOCK);
     let patch = new FakePatch(PSOCK);
@@ -360,7 +373,9 @@ async function main() {
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
-            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudJunctions', 'wocHudKeep', 'wocHudLeft', 'wocHudReadouts', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
+            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudJunctions', 'wocHudKeep', 'wocHudLayout', 'wocHudLeft', 'wocHudReadouts', 'wocHudRight', 'wocHudUp',
+            'wocLayoutDown', 'wocLayoutFine', 'wocLayoutLeft', 'wocLayoutReset', 'wocLayoutResetAll', 'wocLayoutRight', 'wocLayoutTest', 'wocLayoutUp',
+            'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
@@ -614,12 +629,62 @@ async function main() {
         assert.strictEqual(OnlineApp.instance._readouts.state() !== 'off', true, 'HUD readouts: running from the start');
         readouts.press();
         await until('HUD readouts off', () => readouts.selected === false && OnlineApp.instance._readouts.state() === 'off');
-        assert.deepStrictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')), { on: false }, 'HUD readouts: off, kept');
+        assert.strictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')).on, false, 'HUD readouts: off, kept');
         await sleep(450);
         readouts.press();
         await until('HUD readouts on', () => readouts.selected === true && OnlineApp.instance._readouts.state() !== 'off');
-        assert.deepStrictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')), { on: true }, 'HUD readouts: on again, kept');
+        assert.strictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')).on, true, 'HUD readouts: on again, kept');
         console.log('ok   HUD readouts: on by default and running from the start; a press switches them off and on, kept in the app\'s folder');
+
+        /* ---- the HUD layout page ---- */
+        const app = OnlineApp.instance;
+        const layoutState = byName.ST_OnlineApps_WazeClusterHudLayout;
+        const element = byName.wocLayoutElement;
+        const pos = () => byName.wocLayoutPos.text;
+        const kept = () => JSON.parse(fs.readFileSync(readoutsFile, 'utf8')).layout;
+        await sleep(450);
+        byName.wocHudLayout.press();
+        await until('HUD layout opened', () => rhmi.opened.indexOf('ST_OnlineApps_WazeClusterHudLayout') >= 0);
+        byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
+        layoutState.emit('visible', { visible: true });
+        await until('the layout page', () => pos() === 'Position: Default' && element.shown() === 'Element: Gear' &&
+            byName.wocLayoutTest.selected === false && byName.wocLayoutTest.text === 'Test on HUD (made-up values)');
+        assert.strictEqual(app._readouts.testView(), null, 'no test until asked');
+        byName.wocLayoutTest.press();
+        await until('the test on', () => app._readouts.testView() === 'comfort' && byName.wocLayoutTest.selected === true);
+        element.pick(2);
+        await until('the rev band: Sport\'s test', () => element.shown() === 'Element: Rev band' && app._readouts.testView() === 'sport');
+        byName.wocLayoutRight.press();
+        await until('moved right', () => pos() === 'Position: 10 px right');
+        assert.deepStrictEqual(kept().rev, { x: 10, y: 0 }, 'kept at once');
+        assert.deepStrictEqual(app._readouts.offsets().rev, { x: 10, y: 0 }, 'drawn at once');
+        byName.wocLayoutFine.press();
+        await until('fine steps', () => byName.wocLayoutFine.selected === true);
+        byName.wocLayoutUp.press();
+        await until('a fine step up', () => pos() === 'Position: 10 px right, 2 px up');
+        await sleep(450);
+        element.pick(7);
+        await until('the glows', () => element.shown() === 'Element: Blind-spot glows' && pos() === 'Position: Default' &&
+            app._readouts.testView() === 'sport');
+        byName.wocLayoutLeft.press();
+        await until('the glows closer', () => pos() === 'Position: 2 px narrower');
+        await sleep(450);
+        byName.wocLayoutReset.press();
+        await until('the glows reset', () => pos() === 'Position: Default');
+        assert.deepStrictEqual(kept().rev, { x: 10, y: -2 }, 'the rev band kept');
+        await sleep(450);
+        byName.wocLayoutResetAll.press();
+        await until('all reset', () => Object.values(kept()).every((o) => o.x === 0 && o.y === 0));
+        await sleep(450);
+        byName.wocLayoutRight.press();
+        await until('moved again', () => kept().blind.x === 2);
+        layoutState.emit('visible', { visible: false });
+        byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
+        await until('leaving the page ends the test', () => app._readouts.testView() === null && byName.wocLayoutTest.selected === false);
+        assert.strictEqual(app._readouts.state() !== 'off', true, 'the readouts run on, switched on');
+        assert.strictEqual(app._hudSetting.layout.blind.x, 2, 'the layout kept');
+        console.log('ok   HUD layout: the page opens from Home; the test follows the element\'s view and ends with the page; ' +
+            'moves in 10 or 2 px, the glows wider and narrower, resets; each kept and drawn at once');
         await sleep(450);
         showOn.pick(2);
         await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&

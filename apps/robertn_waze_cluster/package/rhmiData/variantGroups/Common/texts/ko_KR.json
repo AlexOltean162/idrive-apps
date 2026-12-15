@@ -1,4 +1,5 @@
 {
   "SID_WOC_TITLE": "지도 계기판 표시",
-  "SID_WOC_LOGS": "로그"
+  "SID_WOC_LOGS": "로그",
+  "SID_WOC_HUD_LAYOUT": "HUD 레이아웃"
 }
