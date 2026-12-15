@@ -79,7 +79,7 @@ int main()
     {
         const Maneuver::Kind want[] = {Maneuver::Straight,    Maneuver::Left,       Maneuver::SlightLeft,
                                        Maneuver::SharpLeft,   Maneuver::Right,      Maneuver::SlightRight,
-                                       Maneuver::SharpRight,  Maneuver::UTurn,      Maneuver::UTurn};
+                                       Maneuver::SharpRight,  Maneuver::UTurnRight, Maneuver::UTurn};
         bool all = true;
         for (uint32_t d = 1; d <= 9; d++) {
             Payload p;
@@ -88,7 +88,7 @@ int main()
             all = all && route_box_maneuver(e, &m) && m.kind == want[d - 1] && event_known(kRouteBoxTurn, d);
         }
         ok("turn directions 1 to 9: straight, left, slight left, sharp left, right, slight right, sharp right, "
-           "U-turn, and 9 the U-turn a drive where traffic keeps right had",
+           "8 the U-turn over the right (traffic keeping left), and 9 the U-turn a drive where traffic keeps right had",
            all);
     }
     {
@@ -164,8 +164,18 @@ int main()
         Payload p;
         p.u32(0).screen(kClusterRouteBox, {roundabout("50", 4, "Rua Exemplo", 270, 3, 1)});
         parse(p, kClusterRouteBox, &e);
-        ok("a roundabout not as where traffic keeps right: the plain mark, not known",
-           route_box_maneuver(e, &m) && m.kind == Maneuver::Other && !event_known(kRouteBoxRoundabout, 1));
+        ok("a roundabout where traffic keeps left (1): the ring driven clockwise, its exit to the left (-90)",
+           route_box_maneuver(e, &m) && m.kind == Maneuver::Roundabout && m.clockwise && m.exit_deg == -90 &&
+               event_known(kRouteBoxRoundabout, 1));
+        Payload r;
+        r.u32(0).screen(kClusterRouteBox, {roundabout("50", 4, "Rua Exemplo", 270, 3)});
+        parse(r, kClusterRouteBox, &e);
+        ok("where traffic keeps right (2): anticlockwise", route_box_maneuver(e, &m) && !m.clockwise);
+        Payload u;
+        u.u32(0).screen(kClusterRouteBox, {roundabout("50", 4, "Rua Exemplo", 270, 3, 3)});
+        parse(u, kClusterRouteBox, &e);
+        ok("a roundabout of a side not known (3): the plain mark, not known",
+           route_box_maneuver(e, &m) && m.kind == Maneuver::Other && !event_known(kRouteBoxRoundabout, 3));
         Payload z;
         z.u32(0).screen(kClusterRouteBox, {roundabout("50", 4, "Rua Exemplo", 0, 1)});
         parse(z, kClusterRouteBox, &e);

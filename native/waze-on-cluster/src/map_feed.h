@@ -120,6 +120,8 @@ struct FeedConfig {
     /* On the HUD: kept shown over the stock HMI's pop-ups (the layer's
      * yield 0); else it gives way to them (cluster-render's hud_yield_slots). */
     bool hud_keep_shown = false;
+    /* the HUD map near junctions only (hud_gate.h, MapFeeds) */
+    bool hud_junctions = false;
     /* A target shown smaller than the decoded frame (the HUD) gets the frame
      * scaled on the head unit to the size it is shown at (atlas_scale.h), on
      * a worker thread, at most video.fps a second, rounded to these level
@@ -162,6 +164,8 @@ struct FeedStatus {
     unsigned hud_width_pct = 0;   /* the HUD map's size setting (0: the default) */
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
+    bool hud_junctions = false;    /* the HUD map near junctions only (hud_gate.h) */
+    bool hud_standby = false;      /* and hidden now: no junction close, BMW's own guidance shows */
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs

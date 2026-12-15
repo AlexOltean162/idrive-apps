@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* Host test of the HUD map near junctions only (hud_gate.h): distances as
+ * the card shows them in metres, each unit; which kinds open the gate and
+ * at what distance; the same junction kept through jitter and a blank
+ * distance; the linger after it is passed, and two roundabouts in a row. */
+#include <cstdio>
+#include <string>
+
+#include "hud_gate.h"
+
+using namespace woc;
+
+static int failures;
+
+static void ok(const char *name, bool cond)
+{
+    std::printf("%-4s %s\n", cond ? "ok" : "FAIL", name);
+    if (!cond) failures++;
+}
+
+static Maneuver m(Maneuver::Kind k, const std::string &d, const std::string &road = "R1", int exit = 0)
+{
+    Maneuver x;
+    x.kind = k;
+    x.distance = d;
+    x.road = road;
+    x.exit_deg = exit;
+    return x;
+}
+
+int main()
+{
+    ok("metres, kilometres with a comma or a point",
+       maneuver_metres("300 m") == 300 && maneuver_metres("1,5 km") == 1500 && maneuver_metres("0.8 km") == 800);
+    ok("miles, yards, feet", maneuver_metres("0.5 mi") == 805 && maneuver_metres("500 yd") == 457 &&
+                                 maneuver_metres("1000 ft") == 305);
+    ok("blank, a number alone or a unit not known: none",
+       maneuver_metres("") == -1 && maneuver_metres(" ") == -1 && maneuver_metres("300") == -1 &&
+           maneuver_metres("300 furlongs") == -1 && maneuver_metres("km") == -1);
+
+    {
+        HudGate g;
+        g.update(m(Maneuver::Roundabout, "1,2 km"), 0);
+        ok("a roundabout far away: shut", !g.open(0));
+        g.update(m(Maneuver::Roundabout, "450 m"), 1000);
+        ok("at 450 m: shut (400 m)", !g.open(1000));
+        g.update(m(Maneuver::Roundabout, "400 m"), 2000);
+        ok("at 400 m: open", g.open(2000) && g.near());
+        g.update(m(Maneuver::Roundabout, "460 m"), 3000);
+        ok("the same one a little further (GPS): still open", g.open(3000));
+        g.update(m(Maneuver::Roundabout, ""), 4000);
+        ok("the same one with no distance shown: still open", g.open(4000));
+        g.update(m(Maneuver::Straight, "2 km", "R2"), 5000);
+        ok("passed: open for the linger", g.open(5000) && !g.near() && g.open(8999));
+        ok("then shut", !g.open(9000));
+    }
+    {
+        HudGate g;
+        g.update(m(Maneuver::Roundabout, "100 m"), 0);
+        g.update(m(Maneuver::Roundabout, "250 m", "R2", 90), 1000);
+        ok("two roundabouts in a row: open through both", g.open(1000) && g.near());
+        g.update(m(Maneuver::None, ""), 2000);
+        ok("the route ends: open for the linger, then shut", g.open(2000) && !g.open(6000));
+    }
+    {
+        HudGate g;
+        g.update(m(Maneuver::ExitLeft, "800 m"), 0);
+        ok("a motorway exit at 800 m: open", g.open(0));
+        HudGate k;
+        k.update(m(Maneuver::KeepRight, "1,0 km"), 0);
+        ok("a fork at 1 km: shut", !k.open(0));
+        k.update(m(Maneuver::KeepRight, "0.4 mi"), 0);
+        ok("at 0.4 mi (644 m): open", k.open(0));
+    }
+    {
+        HudGate g;
+        g.update(m(Maneuver::Left, "50 m"), 0);
+        ok("a turn: never, by default", !g.open(0));
+        g.update(m(Maneuver::Straight, "10 m"), 0);
+        g.update(m(Maneuver::Arrive, "10 m"), 0);
+        ok("straight on and the destination: never", !g.open(0));
+        HudGateConfig c;
+        c.turn_m = 200;
+        HudGate t(c);
+        t.update(m(Maneuver::Right, "150 m"), 0);
+        ok("a turn with turn_m 200: open at 150 m", t.open(0));
+    }
+    {
+        HudGate g;
+        g.update(m(Maneuver::Roundabout, "300"), 0);
+        ok("a distance in a unit not known: shut", !g.open(0));
+        g.update(m(Maneuver::Other, "300 m"), 0);
+        ok("a manoeuvre with no arrow (motorway entry, ferry): as a roundabout", g.open(0));
+    }
+    std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
+    return failures ? 1 : 0;
+}

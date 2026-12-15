@@ -109,6 +109,8 @@
     "Own settings for this driver": "Egne innstillinger for denne føreren",
     "Driver profile can't be read": "Førerprofilen kan ikke leses",
     "Keep HUD map over BMW's pop-ups": "Behold kart i HUD over BMWs popup-vinduer",
+    "HUD map near junctions only": "Kart i HUD bare ved kryss",
+    "Waiting for a junction": "Venter på et kryss",
     "Instrument cluster › Central display area: Map view or Route preview": "Kombiinstrument › Midtre visningsområde: Kartvisning eller Forhåndsvisning av rute"
   }
 }

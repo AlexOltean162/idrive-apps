@@ -111,6 +111,8 @@
     "Own settings for this driver": "Eigen instellingen voor deze bestuurder",
     "Driver profile can't be read": "Bestuurdersprofiel kan niet worden gelezen",
     "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden",
+    "HUD map near junctions only": "HUD-kaart alleen bij kruispunten",
+    "Waiting for a junction": "Wacht op een kruispunt",
     "Instrument cluster › Central display area: Map view or Route preview": "Instrumentencombinatie › Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld"
   }
 }

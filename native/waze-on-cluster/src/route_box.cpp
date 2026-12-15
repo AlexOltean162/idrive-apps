@@ -171,16 +171,17 @@ Maneuver::Kind kind_of_event(uint32_t kind, uint32_t direction)
         case 5: return Maneuver::Right;
         case 6: return Maneuver::SlightRight;
         case 7: return Maneuver::SharpRight;
-        case 8:   /* carplay's U-turns, not seen in the route box yet */
-        case 9: return Maneuver::UTurn;   /* a U-turn where traffic keeps right */
+        case 8: return Maneuver::UTurnRight;   /* back over the right, as where traffic keeps left */
+        case 9: return Maneuver::UTurn;        /* a U-turn where traffic keeps right */
         default: return Maneuver::Other;
         }
     }
     if (kind == kRouteBoxFork)
         return direction == 1 ? Maneuver::KeepLeft : direction == 2 ? Maneuver::KeepRight : Maneuver::Other;
-    /* drawn anticlockwise: where traffic keeps right only */
+    /* 2 anticlockwise, where traffic keeps right; 1 clockwise, where it
+     * keeps left (event_maneuver sets Maneuver::clockwise) */
     if (kind == kRouteBoxRoundabout)
-        return direction == 2 ? Maneuver::Roundabout : Maneuver::Other;
+        return direction == 1 || direction == 2 ? Maneuver::Roundabout : Maneuver::Other;
     if (kind == kRouteBoxDestination)
         return direction == 1 ? Maneuver::ArriveLeft : direction == 3 ? Maneuver::ArriveRight : Maneuver::Arrive;
     return Maneuver::Other;
@@ -227,6 +228,7 @@ Maneuver event_maneuver(const RouteBoxEvent &e)
     Maneuver m;
     m.kind = kind_of_event(e.kind, e.direction);
     if (m.kind == Maneuver::Roundabout) {
+        m.clockwise = e.direction == 1;
         if (e.exit_angle >= 1 && e.exit_angle <= 360)
             m.exit_deg = e.exit_angle > 180 ? e.exit_angle - 360 : e.exit_angle;
         else

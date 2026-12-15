@@ -12,12 +12,13 @@
  *
  *   Render control socket (RENDER_PATH)
  *     app  -> tool  {"cmd":"guide","hide":0|1}  BMW's turn box hidden while the map shows, or not
- *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"}
+ *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"|"hud_junctions"}
  *                    the map's settings (patchd saves them)
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
  *                    "hud_state","hud_width_pct","hud_x","hud_y","hud_keep_shown"}
- *                   (hud_keep_shown 0|1, absent from a tool before it)
+ *                   (hud_keep_shown 0|1, absent from a tool before it; hud_junctions 0|1 the same,
+ *                    and hud_standby 1 only while it hides the HUD map between junctions)
  *                   (unsupported: the head unit refuses the tool, which stays idle)
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
@@ -363,6 +364,9 @@ function renderCommands(s) {
     if (s.hud_keep_shown === 0 || s.hud_keep_shown === 1) {
         hud.hud_keep_shown = on(s.hud_keep_shown);
     }
+    if (s.hud_junctions === 0 || s.hud_junctions === 1) {
+        hud.hud_junctions = on(s.hud_junctions);
+    }
     return shows.map((d) => ({ cmd: d, on: on(s[d]) })).concat([hud]);
 }
 
@@ -370,7 +374,8 @@ function renderCommands(s) {
 function renderShows(rs, s) {
     return rs.cluster === s.cluster && rs.hud === s.hud && rs.hud_width_pct === s.hud_width_pct &&
         rs.hud_x === s.hud_offset_x && rs.hud_y === s.hud_offset_y &&
-        (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown);
+        (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown) &&
+        (!(s.hud_junctions === 0 || s.hud_junctions === 1) || rs.hud_junctions === undefined || rs.hud_junctions === s.hud_junctions);
 }
 
 /* After a zoom or turn-card value that waits for the next head-unit start. */
@@ -655,6 +660,9 @@ class WazeClusterControl extends EventEmitter {
         if (this.renderStatus && this.renderStatus.bmw_route) {
             return t('Hidden while BMW navigation guides');
         }
+        if (this.renderStatus && this.renderStatus.hud_standby) {
+            return t('Waiting for a junction');
+        }
         if (this.hudDisabled()) {
             return t('Disabled after errors');
         }
@@ -788,6 +796,28 @@ class WazeClusterControl extends EventEmitter {
         if (this.canKeepHud()) {
             const keep = !this.hudKeepShown();
             this._write([[{ cmd: 'hud', hud_keep_shown: keep ? '1' : '0' }, { cmd: 'hud-keep-shown', on: keep ? 1 : 0 }]]);
+        }
+    }
+
+    /* ---- the HUD map near junctions only ---- */
+    /* True while it shows only near roundabouts and exits, false while it
+     * shows whenever the map does; null while the render has not said. */
+    hudJunctions() {
+        if (this._loading()) {
+            return null;
+        }
+        const v = this.renderStatus && this.renderStatus.hud_junctions;
+        return v === 0 || v === 1 ? v === 1 : null;
+    }
+    /* Changes as the size and place do. */
+    canSetHudJunctions() {
+        return this.canChangeHudSize() && this.hudJunctions() !== null;
+    }
+    /* Flips it: the render at once, patchd saves it; the render's next status shows it. */
+    toggleHudJunctions() {
+        if (this.canSetHudJunctions()) {
+            const on = !this.hudJunctions();
+            this._write([[{ cmd: 'hud', hud_junctions: on ? '1' : '0' }, { cmd: 'hud-junctions', on: on ? 1 : 0 }]]);
         }
     }
 
@@ -1379,7 +1409,7 @@ class WazeClusterControl extends EventEmitter {
             this._noteCardAsked(msg);
             this._wake();
             this.emit('change');
-        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown)-reply$/.test(msg.ev)) {
+        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-junctions)-reply$/.test(msg.ev)) {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
             }

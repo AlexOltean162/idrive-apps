@@ -35,7 +35,7 @@ void MapFeeds::follow()
         fc.vpp_scale = false;   /* the HUD scales whole frames */
         fc.always_packed = false;   /* cluster map only */
         hud_.reset(new MapFeed(fc));
-        hud_->set_stream(live_, frozen_, picture_);
+        hud_->set_stream(live_, frozen_, hud_picture());
         hud_->changed(id_);
         log_info("hud: on, at most %u frames a second", hud_fps_);
     }
@@ -129,6 +129,34 @@ void MapFeeds::set_hud_keep_shown(bool keep)
         hud_->set_hud_keep_shown(keep);
 }
 
+void MapFeeds::set_hud_junctions(bool on)
+{
+    if (on == base_.hud_junctions)
+        return;
+    base_.hud_junctions = on;
+    log_info(on ? "hud: the map near junctions only, BMW's own guidance between them"
+                : "hud: the map whenever it shows");
+    if (hud_)
+        hud_->set_stream(live_, frozen_, hud_picture());
+}
+
+void MapFeeds::follow_gate(int64_t now_ms)
+{
+    gate_.update(maneuver_, now_ms);
+    const bool open = gate_.open(now_ms);
+    if (open == gate_open_)
+        return;
+    gate_open_ = open;
+    if (base_.hud_junctions) {
+        if (open)
+            log_info("hud: a junction close (%s): the map shows", maneuver_.distance.c_str());
+        else
+            log_info("hud: no junction close: BMW's own guidance on the HUD");
+    }
+    if (hud_)
+        hud_->set_stream(live_, frozen_, hud_picture());
+}
+
 void MapFeeds::set_turn_card(bool on, bool top)
 {
     card_on_ = on;
@@ -192,6 +220,7 @@ bool MapFeeds::scaling_busy() const
 
 void MapFeeds::poll(int64_t now_ms)
 {
+    follow_gate(now_ms);
     if (cluster_)
         cluster_->poll(now_ms);
     if (hud_)
@@ -201,6 +230,7 @@ void MapFeeds::poll(int64_t now_ms)
 
 bool MapFeeds::poll(int64_t now_ms, const std::vector<pollfd> &fds, size_t first)
 {
+    follow_gate(now_ms);
     bool renderer_ev = false;
     auto revents_for = [&](const MapFeed *f) -> short {
         const int fd = f->fd();
@@ -280,7 +310,7 @@ void MapFeeds::set_stream(bool live, bool frozen, Picture picture)
     if (cluster_)
         cluster_->set_stream(live, frozen, picture);
     if (hud_)
-        hud_->set_stream(live, frozen, picture);
+        hud_->set_stream(live, frozen, hud_picture());
     if (was != (live && !frozen && picture == Picture::Shown))
         send_card();   /* the card with the map */
 }
@@ -311,6 +341,8 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     }
     s.hud_width_pct = base_.hud_width_pct;
     s.hud_keep_shown = base_.hud_keep_shown;
+    s.hud_junctions = base_.hud_junctions;
+    s.hud_standby = hud_ && hud_standby() && live_ && !frozen_ && picture_ == Picture::Shown;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

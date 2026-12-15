@@ -109,6 +109,8 @@
     "Own settings for this driver": "このドライバー専用の設定",
     "Driver profile can't be read": "ドライバープロファイルを読み取れません",
     "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
+    "HUD map near junctions only": "HUDの地図は交差点付近のみ",
+    "Waiting for a junction": "交差点を待機中",
     "Instrument cluster › Central display area: Map view or Route preview": "メーターパネル › 中央表示領域：地図表示 または ルート情報"
   }
 }

@@ -87,6 +87,9 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            ",\"hud_width_pct\":" + std::to_string(s.hud_width_pct) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
+           ",\"hud_junctions\":" + (s.hud_junctions ? "1" : "0") +
+           /* only while near junctions only hides the HUD map between them */
+           (s.hud_standby ? ",\"hud_standby\":1" : "") +
            ",\"turn_card\":" + json_escape(turn_card) +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +
@@ -111,6 +114,7 @@ public:
         auto pct = msg.find("hud_width_pct");
         auto hx = msg.find("hud_x"), hy = msg.find("hud_y"), on = msg.find("on");
         auto keep = msg.find("hud_keep_shown");
+        auto junctions = msg.find("hud_junctions");
         if (cmd == "guide" && hide != msg.end() && guide_->set(hide->second)) {
             log_info("guide: BMW's turn box %s while the map shows", guide_->hide() ? "hidden" : "shown");
             feeds_->set_guide_hold(guide_->hide());
@@ -132,13 +136,15 @@ public:
                     m.road = msg.at("road");
                 if (msg.count("exit"))
                     m.exit_deg = (int)std::strtol(msg.at("exit").c_str(), nullptr, 10) % 360;
+                if (msg.count("clockwise"))   /* a roundabout where traffic keeps left */
+                    m.clockwise = msg.at("clockwise") == "1";
                 choice_.set_example(m, now_ms());
                 show_maneuver();
             }
         } else if (cmd == "cluster" && on != msg.end() && (on->second == "0" || on->second == "1")) {
             feeds_->set_cluster(on->second == "1");
         } else if (cmd == "hud" && (on != msg.end() || pct != msg.end() || hx != msg.end() || hy != msg.end() ||
-                                    keep != msg.end())) {
+                                    keep != msg.end() || junctions != msg.end())) {
             if (on != msg.end()) {
                 if (on->second == "0" || on->second == "1")
                     feeds_->set_hud(on->second == "1");
@@ -171,6 +177,13 @@ public:
                     feeds_->set_hud_keep_shown(keep->second == "1");
                 else
                     log_warn("hud: hud_keep_shown must be 0 or 1, not %s", keep->second.c_str());
+            }
+            /* and whether it shows near junctions only (hud_gate.h) */
+            if (junctions != msg.end()) {
+                if (junctions->second == "0" || junctions->second == "1")
+                    feeds_->set_hud_junctions(junctions->second == "1");
+                else
+                    log_warn("hud: hud_junctions must be 0 or 1, not %s", junctions->second.c_str());
             }
         } else {
             log_warn("control: unknown or malformed command %s", cmd.c_str());
@@ -269,7 +282,9 @@ int serve(Config cfg)
         {"cluster", 0, 1},          {"hud", 0, 1},                   {"hud_fps", 1, 30},
         {"hud_width_pct", 0, 100},  {"hud_offset_x", -800, 800},     {"hud_offset_y", -800, 800},
         {"hud_scale_down", 0, 1},   {"hud_round_corners", 0, 1},     {"hud_black_background", 0, 1},
-        {"hud_keep_shown", 0, 1},
+        {"hud_keep_shown", 0, 1},   {"hud_junctions", 0, 1},
+        {"hud_junction_roundabout_m", 0, 5000}, {"hud_junction_exit_m", 0, 5000},
+        {"hud_junction_turn_m", 0, 5000}, {"hud_junction_linger_ms", 0, 60000},
         {"freeze_ms", 0, 600000},   {"freeze_min_fps", 1, 60},       {"alt_screen_port", 0, 65535},
         {"idle_ms", 1000, 600000},  {"blank_ms", 1000, 600000},
         {"alt_screen_uid", 0, 4294967294L}, {"gpu_copy", 0, 1},   {"hosted_vpp_scale", 0, 1},
@@ -356,6 +371,15 @@ int serve(Config cfg)
     std::string err;
     VideoProducer producer(vc);
     MapFeeds feed(fc, cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
+    {
+        HudGateConfig gc;
+        gc.roundabout_m = (unsigned)cfg.num("hud_junction_roundabout_m");
+        gc.exit_m = (unsigned)cfg.num("hud_junction_exit_m");
+        gc.turn_m = (unsigned)cfg.num("hud_junction_turn_m");
+        gc.linger_ms = (unsigned)cfg.num("hud_junction_linger_ms");
+        feed.set_hud_gate(gc);
+        feed.set_hud_junctions(cfg.num("hud_junctions") == 1);
+    }
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
     feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
     Server server(&feed, &guide, &card);

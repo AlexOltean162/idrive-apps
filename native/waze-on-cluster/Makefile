@@ -75,7 +75,7 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/alt_screen_test $(BUILD)/host/packet_queue_test \
 		$(BUILD)/host/stream_health_test $(BUILD)/host/source_crop_test \
 		$(BUILD)/host/map_rect_test $(BUILD)/host/guide_setting_test $(BUILD)/host/turn_card_test $(BUILD)/host/route_box_test $(BUILD)/host/guidance_hook_test \
-		$(BUILD)/host/cluster_nav_view_test \
+		$(BUILD)/host/cluster_nav_view_test $(BUILD)/host/hud_gate_test \
 		$(BUILD)/host/arrival_test \
 		$(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/opt_in_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
@@ -294,6 +294,10 @@ $(BUILD)/host/guidance_hook_test: test/guidance_hook_test.cpp test/event_payload
 		src/route_box.h src/turn_card.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/guidance_hook_test.cpp src/guidance_hook.cpp src/route_box.cpp
+
+$(BUILD)/host/hud_gate_test: test/hud_gate_test.cpp src/hud_gate.h src/turn_card.h
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/hud_gate_test.cpp
 
 $(BUILD)/host/cluster_nav_view_test: test/cluster_nav_view_test.cpp src/cluster_nav_view.h
 	mkdir -p $(@D)

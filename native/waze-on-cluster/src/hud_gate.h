@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* The HUD map near junctions only (hud_junctions): the map shows on the HUD
+ * while a roundabout, a motorway exit or a fork (and, if asked, a turn) is
+ * close, and steps aside the rest of the time, so the HUD shows BMW's own
+ * guidance: its turn arrow, lane bar and exit symbols, drawn by the head
+ * unit itself from the same route guidance the phone sends.
+ *
+ * The manoeuvre is the turn card's (MapFeeds::set_maneuver: the
+ * navigation's, the phone's own guidance or the app's example), and its
+ * distance the one the card shows ("300 m", "1,5 km", "0.3 mi", "500 yd",
+ * "1000 ft"). A kind opens the gate once its distance is at or below its
+ * class's threshold:
+ *
+ *   roundabout_m  a roundabout, a U-turn, a manoeuvre the card has no arrow
+ *                 for (Maneuver::Other: motorway entries, ferries, ...)
+ *   exit_m        a motorway exit, a fork (keep left or right)
+ *   turn_m        any other turn; 0: turns never open it
+ *
+ * Straight on and the destination never do. The same manoeuvre (kind,
+ * exit, side and road) keeps it open while its distance is up to a quarter
+ * past the threshold (GPS jitter) or not shown (the navigation's "now").
+ * Once the manoeuvre is passed, or the route ends, it stays open linger_ms
+ * more, so the map shows the way out of the junction, then closes unless
+ * the next one is close too (two roundabouts in a row).
+ *
+ * Without a distance in a unit it knows, a manoeuvre never opens it: with an
+ * app that sends the car no route guidance (Waze before its beta with it),
+ * there is no junction to wait for and the HUD keeps BMW's content. */
+#ifndef WOC_HUD_GATE_H
+#define WOC_HUD_GATE_H
+
+#include <stdint.h>
+#include <stdlib.h>
+
+#include <string>
+
+#include "turn_card.h"
+
+namespace woc {
+
+struct HudGateConfig {
+    unsigned roundabout_m = 400;
+    unsigned exit_m = 800;
+    unsigned turn_m = 0;
+    unsigned linger_ms = 4000;
+};
+
+/* A distance as the card shows it, in metres; -1 without one, or in a unit
+ * not known. A comma is a decimal point ("1,5 km"). */
+inline int maneuver_metres(const std::string &d)
+{
+    size_t i = 0;
+    while (i < d.size() && d[i] == ' ')
+        i++;
+    std::string num;
+    while (i < d.size() && ((d[i] >= '0' && d[i] <= '9') || d[i] == ',' || d[i] == '.'))
+        num += d[i] == ',' ? '.' : d[i], i++;
+    if (num.empty() || num == ".")
+        return -1;
+    while (i < d.size() && d[i] == ' ')
+        i++;
+    const std::string unit = d.substr(i);
+    const double v = strtod(num.c_str(), nullptr);
+    double k;
+    if (unit == "m")
+        k = 1;
+    else if (unit == "km")
+        k = 1000;
+    else if (unit == "mi")
+        k = 1609.344;
+    else if (unit == "yd")
+        k = 0.9144;
+    else if (unit == "ft")
+        k = 0.3048;
+    else
+        return -1;
+    const double m = v * k;
+    return m > 1e7 ? -1 : (int)(m + 0.5);
+}
+
+class HudGate {
+public:
+    explicit HudGate(const HudGateConfig &c = HudGateConfig()) : cfg_(c) {}
+    void set_config(const HudGateConfig &c) { cfg_ = c; }
+    const HudGateConfig &config() const { return cfg_; }
+
+    /* The threshold for m's kind, in metres; 0: it never opens the gate. */
+    unsigned threshold(const Maneuver &m) const
+    {
+        switch (m.kind) {
+        case Maneuver::Roundabout:
+        case Maneuver::UTurn:
+        case Maneuver::UTurnRight:
+        case Maneuver::Other: return cfg_.roundabout_m;
+        case Maneuver::ExitLeft:
+        case Maneuver::ExitRight:
+        case Maneuver::KeepLeft:
+        case Maneuver::KeepRight: return cfg_.exit_m;
+        case Maneuver::SlightLeft:
+        case Maneuver::Left:
+        case Maneuver::SharpLeft:
+        case Maneuver::SlightRight:
+        case Maneuver::Right:
+        case Maneuver::SharpRight: return cfg_.turn_m;
+        default: return 0;
+        }
+    }
+
+    /* The manoeuvre shown at now (kind None: none). */
+    void update(const Maneuver &m, int64_t now)
+    {
+        const bool same = near_ && same_junction(m, at_);
+        const unsigned t = threshold(m);
+        const int d = maneuver_metres(m.distance);
+        bool near = false;
+        if (t) {
+            if (d >= 0)
+                near = (unsigned)d <= t || (same && (unsigned)d <= t + t / 4);
+            else
+                near = same;   /* "now": the distance no longer shown */
+        }
+        if (near) {
+            at_ = m;
+            until_ = -1;
+        } else if (near_) {
+            until_ = now + cfg_.linger_ms;   /* passed: the way out a while more */
+        }
+        near_ = near;
+    }
+
+    /* Whether the HUD map is wanted at now. */
+    bool open(int64_t now) const { return near_ || (until_ >= 0 && now < until_); }
+    /* A junction close now (not only lingering). */
+    bool near() const { return near_; }
+
+private:
+    static bool same_junction(const Maneuver &a, const Maneuver &b)
+    {
+        return a.kind == b.kind && a.exit_deg == b.exit_deg && a.clockwise == b.clockwise && a.road == b.road;
+    }
+
+    HudGateConfig cfg_;
+    bool near_ = false;
+    Maneuver at_;
+    int64_t until_ = -1;
+};
+
+}  // namespace woc
+
+#endif

@@ -44,6 +44,7 @@
 #include <string>
 #include <vector>
 
+#include "hud_gate.h"
 #include "map_feed.h"
 #include "turn_card.h"
 
@@ -78,6 +79,15 @@ public:
     void set_hud_keep_shown(bool keep);
     int hud_offset_x() const { return base_.hud_offset_x; }
     int hud_offset_y() const { return base_.hud_offset_y; }
+    /* The HUD map near junctions only (hud_gate.h): on, it shows only
+     * while the gate is open and is hidden otherwise, so the HUD shows
+     * BMW's own guidance; off, whenever the map shows. Kept for a HUD feed
+     * made later. */
+    void set_hud_junctions(bool on);
+    void set_hud_gate(const HudGateConfig &c) { gate_.set_config(c); }
+    bool hud_junctions() const { return base_.hud_junctions; }
+    /* While near junctions only: the map hidden on the HUD for now. */
+    bool hud_standby() const { return base_.hud_junctions && !gate_open_; }
     /* The cluster map layer's guide_hold. */
     void set_guide_hold(bool hold);
     /* The turn card over the cluster's map (turn_card.h): the manoeuvre it
@@ -136,6 +146,10 @@ private:
     void feed_hud(int64_t now_ms);
     /* The card the settings and the manoeuvre make, to the cluster's feed. */
     void send_card();
+    /* The gate followed at now: the HUD's layer shown or hidden to match. */
+    void follow_gate(int64_t now_ms);
+    /* The picture as the HUD's feed takes it: none while its gate is shut. */
+    Picture hud_picture() const { return base_.hud_junctions && !gate_open_ ? Picture::None : picture_; }
 
     FeedConfig base_;
     unsigned hud_fps_;
@@ -148,6 +162,8 @@ private:
     Picture picture_ = Picture::None;
     bool card_on_ = false, card_top_ = false;
     Maneuver maneuver_;
+    HudGate gate_;
+    bool gate_open_ = false;
     std::vector<uint8_t> card_;
 };
 

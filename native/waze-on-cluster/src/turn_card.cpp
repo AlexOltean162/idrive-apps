@@ -192,6 +192,8 @@ Icon icon_of(const Maneuver &m, bool *mirror)
     case Maneuver::ArriveLeft:
         *mirror = true;
         break;
+    /* clockwise, where traffic keeps left: the right-hand ring mirrored */
+    case Maneuver::Roundabout: *mirror = m.clockwise; break;
     default:
         break;
     }
@@ -216,7 +218,9 @@ Icon icon_of(const Maneuver &m, bool *mirror)
         ic.strokes.push_back({{{19, 47}, {19, 3}}, kHalf, true});
         arrow(&ic, {{19, 47}, {19, 30}, {29, 20}}, 9);
         break;
-    case Maneuver::Roundabout: roundabout(&ic, m.exit_deg); break;
+    /* mirrored, the exit at -exit_deg in the right-hand drawing lands at
+     * exit_deg (a U-turn round it, 180, is its own mirror) */
+    case Maneuver::Roundabout: roundabout(&ic, m.clockwise && m.exit_deg != 180 ? -m.exit_deg : m.exit_deg); break;
     case Maneuver::Arrive: flag(&ic, 15); break;
     /* the flag at the road's side: mirrored, on the left */
     case Maneuver::ArriveLeft:

@@ -109,6 +109,8 @@
     "Own settings for this driver": "הגדרות נפרדות לנהג זה",
     "Driver profile can't be read": "לא ניתן לקרוא את פרופיל הנהג",
     "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
+    "HUD map near junctions only": "מפת HUD רק ליד צמתים",
+    "Waiting for a junction": "ממתינה לצומת",
     "Instrument cluster › Central display area: Map view or Route preview": "לוח שעונים › אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
   }
 }

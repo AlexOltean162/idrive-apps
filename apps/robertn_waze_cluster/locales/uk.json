@@ -109,6 +109,8 @@
     "Own settings for this driver": "Власні налаштування для цього водія",
     "Driver profile can't be read": "Не вдається прочитати профіль водія",
     "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW",
+    "HUD map near junctions only": "Карта на HUD лише біля перехресть",
+    "Waiting for a junction": "Очікування перехрестя",
     "Instrument cluster › Central display area: Map view or Route preview": "Панель приладів › Центральна зона індикації: Вигляд мапи або Передпоказ маршр."
   }
 }

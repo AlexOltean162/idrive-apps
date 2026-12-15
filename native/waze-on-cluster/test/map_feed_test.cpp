@@ -2413,6 +2413,32 @@ int main()
            !layer_on(0) && shown(2) && feeds.hud_feed()->scaled_frames() == 1 && !hud_r8().empty());
         feeds.set_cluster(true);
         bpump(1500, &f6);
+
+        /* ---- the HUD map near junctions only (hud_gate.h) ---- */
+        feeds.set_hud_junctions(true);
+        bpump(1500, &f6);
+        ok("near junctions only, no junction: the HUD map hidden (BMW's own guidance), the cluster's shown",
+           !shown(2) && shown(0) && feeds.hud_standby() && feeds.status("decode").hud_standby);
+        Maneuver near;
+        near.kind = Maneuver::Roundabout;
+        near.clockwise = true;
+        near.distance = "300 m";
+        near.road = "R1";
+        feeds.set_maneuver(near);
+        bpump(1500, &f6);
+        ok("a roundabout at 300 m: the HUD map back, no longer standing by",
+           shown(2) && shown(0) && !feeds.status("decode").hud_standby);
+        feeds.set_maneuver(Maneuver());
+        bpump(2000, &f6);
+        ok("passed: still shown for the linger", shown(2));
+        bpump(3000, &f6);
+        ok("after the linger: hidden again", !shown(2) && shown(0) && feeds.hud_standby());
+        bpump(4000, &f6);
+        ok("and the HUD's slot let go, for BMW's own HUD content", !b.svc->slots().requested(2) && shown(0));
+        feeds.set_hud_junctions(false);
+        bpump(1500, &f6);
+        ok("near junctions only off: the HUD map shown again", shown(2) && !feeds.hud_standby() &&
+                                                                  !feeds.status("decode").hud_standby);
     }
 
     feeds.set_stream(false, false, Picture::None);

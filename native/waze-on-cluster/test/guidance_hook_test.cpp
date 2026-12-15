@@ -101,6 +101,17 @@ Maneuver::Kind kind_of(uint8_t type, uint8_t side = 0, int exit_angle = 0x7FFF, 
     return x.kind;
 }
 
+/* The whole manoeuvre, for its clockwise. */
+Maneuver carplay_maneuver_of(uint8_t type, uint8_t side, int exit_angle)
+{
+    int kind = 0;
+    CarPlayUpdate u;
+    CarPlayManeuver m;
+    SomeipCall c;
+    const Dgram d = maneuver(0, type, "R", "", 2, side, exit_angle);
+    return decode_hook(d.b.data(), d.b.size(), &kind, &u, &m, &c) ? carplay_maneuver(m) : Maneuver();
+}
+
 bool feed(PhoneGuidance *g, const Dgram &d, int pid = 100, int64_t now = 0)
 {
     return g->on_datagram(d.b.data(), d.b.size(), pid, now);
@@ -175,8 +186,10 @@ int main()
         const bool wrap = kind_of(46, 0, 270, &deg) == Maneuver::Roundabout && deg == -90;
         ok("a roundabout: its exit angle, a U-turn round it at 180, angles past 180 the other way",
            third && left && back && wrap);
-        ok("a roundabout without an angle, or where traffic keeps left: a plain mark",
-           kind_of(30) == Maneuver::Other && kind_of(30, 1, 90) == Maneuver::Other);
+        ok("a roundabout without an angle: a plain mark", kind_of(30) == Maneuver::Other);
+        ok("where traffic keeps left: the same angle, driven round clockwise",
+           kind_of(30, 1, 90, &deg) == Maneuver::Roundabout && deg == 90 &&
+               carplay_maneuver_of(30, 1, -90).clockwise && !carplay_maneuver_of(30, 0, -90).clockwise);
     }
     ok("ferries, motorway entries, a change of motorway, a type not known: a plain mark",
        kind_of(15) == Maneuver::Other && kind_of(9) == Maneuver::Other && kind_of(51) == Maneuver::Other &&

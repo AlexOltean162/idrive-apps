@@ -109,6 +109,8 @@
     "Own settings for this driver": "Omat asetukset tälle kuljettajalle",
     "Driver profile can't be read": "Kuljettajaprofiilia ei voi lukea",
     "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä",
+    "HUD map near junctions only": "HUD-kartta vain risteysten lähellä",
+    "Waiting for a junction": "Odottaa risteystä",
     "Instrument cluster › Central display area: Map view or Route preview": "Mittaristo › Näytön keskiosa: Karttanäkymä tai Reitin esikatselu"
   }
 }

@@ -109,6 +109,8 @@
     "Own settings for this driver": "Cài đặt riêng cho người lái này",
     "Driver profile can't be read": "Không thể đọc hồ sơ người lái",
     "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW",
+    "HUD map near junctions only": "Bản đồ HUD chỉ gần giao lộ",
+    "Waiting for a junction": "Đang chờ giao lộ",
     "Instrument cluster › Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị › Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường"
   }
 }

@@ -167,10 +167,10 @@ Maneuver carplay_maneuver(const CarPlayManeuver &c)
     case kArriveRight: m.kind = Maneuver::ArriveRight; break;
     default:
         if (c.type == kUTurnAtRoundabout || (c.type >= kRoundaboutExit1 && c.type <= kRoundaboutExit19)) {
-            /* drawn anticlockwise: where traffic keeps right only */
-            if (left_traffic) {
-                m.kind = Maneuver::Other;
-            } else if (c.fields & kHasExitAngle) {
+            /* anticlockwise where traffic keeps right, clockwise where it
+             * keeps left (Maneuver::clockwise) */
+            m.clockwise = left_traffic;
+            if (c.fields & kHasExitAngle) {
                 int a = c.exit_angle % 360;
                 a = a > 180 ? a - 360 : a <= -180 ? a + 360 : a;
                 m.kind = Maneuver::Roundabout;

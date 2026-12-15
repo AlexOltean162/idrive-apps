@@ -349,6 +349,32 @@
             }
           ]
         },
+        "65": {
+          "type": "checkBox",
+          "name": "wocHudJunctions",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "HUD map near junctions only",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
         "52": {
           "type": "slider",
           "name": "wocHudSize",

@@ -109,6 +109,8 @@
     "Own settings for this driver": "이 운전자 전용 설정",
     "Driver profile can't be read": "운전자 프로필을 읽을 수 없습니다",
     "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지",
+    "HUD map near junctions only": "교차로 근처에서만 HUD 지도",
+    "Waiting for a junction": "교차로 대기 중",
     "Instrument cluster › Central display area: Map view or Route preview": "계기판 › 중심 표시 영역: 지도 모드 또는 경로 미리보기"
   }
 }

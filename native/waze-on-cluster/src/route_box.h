@@ -35,8 +35,9 @@
  *   u16    exit angle     degrees clockwise from straight on, 1 to 360:
  *                         90 right, 180 back, 270 left, 360 straight on
  *   u8     exit           1 the first; 0 a U-turn round it
- *   u32    2              where traffic keeps right (carplay mirrors its
- *                         exits when it is not 2)
+ *   u32    2              where traffic keeps right, 1 where it keeps
+ *                         left (driven round clockwise: the UK, Ireland);
+ *                         the exit angle read the same way either side
  *   u32 4, u32 1, ...
  *
  * These are BMW's GuidingTypes that carplay converts CarPlay's manoeuvres
@@ -75,7 +76,7 @@ struct RouteBoxEvent {
     std::string distance;     /* "300"; blank when none is shown */
     uint32_t unit = 0;        /* 4 metres, 1 kilometres */
     std::string text;         /* the road, or an instruction */
-    uint32_t direction = 0;   /* a roundabout: the u32 after its exit (2); 0: not found */
+    uint32_t direction = 0;   /* a roundabout: the u32 after its exit (2 right-hand traffic, 1 left-hand); 0: not found */
     uint16_t exit_angle = 0;  /* a roundabout: 1 to 360 clockwise from straight on; 0: not found */
     uint8_t exit_number = 0;  /* a roundabout: 1 the first exit, 0 a U-turn round it */
 };

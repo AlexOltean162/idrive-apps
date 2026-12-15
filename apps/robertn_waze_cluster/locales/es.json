@@ -109,6 +109,8 @@
     "Own settings for this driver": "Ajustes propios para este conductor",
     "Driver profile can't be read": "No se puede leer el perfil del conductor",
     "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW",
+    "HUD map near junctions only": "Mapa en el HUD solo cerca de cruces",
+    "Waiting for a junction": "Esperando un cruce",
     "Instrument cluster › Central display area: Map view or Route preview": "Cuadro de instrumentos › Zona de indicación central: Vista del mapa o Vista previa de ruta"
   }
 }

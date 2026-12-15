@@ -415,6 +415,26 @@ int main()
     ok("left and right: mirrored arrows",
        white(left, 6, 4, 18, 52) > 20 && white(left, 42, 4, 54, 52) == 0 && white(right, 42, 4, 54, 52) > 20 &&
            white(right, 6, 4, 18, 52) == 0);
+    {
+        /* where traffic keeps left: the ring driven clockwise, the mirror of
+         * the right-hand one (the icon's 48x48 square at 6,4) */
+        Maneuver ccw, cw;
+        ccw.kind = cw.kind = Maneuver::Roundabout;
+        ccw.exit_deg = 90;    /* right-hand traffic: the third exit, to the right */
+        cw.exit_deg = -90;    /* left-hand traffic: the third exit, to the left */
+        cw.clockwise = true;
+        std::vector<uint8_t> a, b;
+        render_turn_card(ccw, &a);
+        render_turn_card(cw, &b);
+        int off = 0;
+        for (unsigned y = 4; y < 52; y++)
+            for (unsigned x = 6; x < 54; x++) {
+                const int d = (int)at(a, x, y)[0] - (int)at(b, 59 - x, y)[0];
+                off += d > 24 || d < -24;
+            }
+        ok("a roundabout where traffic keeps left: the right-hand one's mirror, its exit on the other side",
+           off < 12 && white(a, 6, 4, 54, 52) > 100 && white(b, 6, 4, 18, 52) > white(b, 42, 4, 54, 52));
+    }
     m.distance = "150 m";
     render_turn_card(m, &far);
     bool rows = true, changed = false;
