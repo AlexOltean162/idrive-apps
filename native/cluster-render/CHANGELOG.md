@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-Fixes the build: setting a layer's HUD navigation claim with `set` takes the current time (0.9.8 did not compile).
-
 ## 0.9.8
+
+Fixes the build: setting a layer's HUD navigation claim with `set` takes the current time (0.9.8 did not compile).
 
 Experimental iDrive 7 HUD navigation-only ownership: an actively renewed, drawable navigation layer can replace only the four documented roadbook scenes. Expiry or other HUD content yields immediately; generic stock takeover stays forbidden. Disable with `hud_replace_navigation = 0`.
 
