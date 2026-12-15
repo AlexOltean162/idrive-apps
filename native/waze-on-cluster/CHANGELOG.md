@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.9
+
 The HUD map's night background no longer breaks Apple Maps' parks into green
 dots: whether a part is green (and kept) is now decided over its
 neighbours, so a park keeps its whole shape and lone green specks on the

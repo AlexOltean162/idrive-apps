@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.4
+
 **HUD map zoom**: Zoom in and Zoom out under the HUD map's position
 buttons, 25 % a press from 100 % (the whole picture) to 400 %, saved per
 driver as the HUD's other settings.
