@@ -4,6 +4,24 @@
 
 The custom HUD arrow requests a short navigation-only ownership lease during live supported guidance. Preview, unknown or stale guidance does not claim the factory HUD; the lease is not replayed on reconnect. Update the renderer and Maps on cluster tool together.
 
+**A cleaner HUD**: the readouts and the route guidance are redrawn in
+Roboto Condensed Bold on shared baselines; the arrow is a single bold
+white stroke without the glow or grey side roads; the car ahead is a small
+car seen from behind with its distance and, under it, the closing speed
+with a chevron. Everything fades in and out and changes colour smoothly.
+
+**Car ahead**: the closing speed is fitted over the last 1.6 s of samples
+and no longer reset when the car's two radar signals take turns, and a car
+lost for a moment stays 1.5 s instead of blinking out.
+
+**Blind spot**: falls back to the mirror warning lamps (BDC read D347 over
+TASU) when the lane-change warning's signals aren't offered to the head
+unit, and reads the steering-wheel/mirror warning request too.
+
+**BMW's HUD guidance**: the app keeps the HUD for as long as the phone
+guides, whatever the manoeuvre and while the HUD map shows. The HUD map
+shows in the arrow's corner, and the readouts stay beside it.
+
 ## 0.7.5
 
 **Route guidance on the HUD, with the readouts**: while a route guides,

@@ -77,7 +77,8 @@
     "de.bmw.infotainment.drivingexcitement.FES": "*",
     "de.bmw.dass.GapVehicleAhead": "*",
     "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": "*",
-    "de.bmw.dass.driverassistanceapplications.AssistedDrivingViewLateralCollisionAvoidance": "*"
+    "de.bmw.dass.driverassistanceapplications.AssistedDrivingViewLateralCollisionAvoidance": "*",
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": "*"
   },
   "services": {
     "de.bmw.infotainment.telematic.oap.AppStatus": {

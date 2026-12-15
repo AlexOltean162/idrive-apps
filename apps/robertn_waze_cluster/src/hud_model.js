@@ -26,11 +26,19 @@ const CLOSE_AMBER_KMH = 5;
 const CLOSE_RED_KMH = 15;
 /* slower than this either way the gap counts as steady */
 const STEADY_KMH = 2;
-/* the gap's rate: smoothed over about RATE_TAU_MS; a sample more than RATE_JUMP_KMH from the last counts as
- * another car (the rate starts again); none is shown until RATE_MIN_MS of samples */
-const RATE_TAU_MS = 700;
-const RATE_JUMP_KMH = 100;
-const RATE_MIN_MS = 400;
+/* The gap's rate: a straight line fitted to the radar's samples of the last RATE_WINDOW_MS (the gap comes in
+ * 5 or 10 cm steps: one sample to the next says little), shown once RATE_MIN_MS of them and RATE_MIN_N samples
+ * are in, then smoothed over RATE_TAU_MS. A sample more than JUMP_M from the line's last counts as another car
+ * (the rate starts again). Samples only: the car's other signals changing don't count as a steady gap. */
+const RATE_WINDOW_MS = 1600;
+const RATE_MIN_MS = 500;
+const RATE_MIN_N = 3;
+const RATE_TAU_MS = 450;
+const JUMP_M = 4;
+/* no sample for this long with the car still there: the gap is steady (a car that sends only on change) */
+const QUIET_MS = 1500;
+/* the car ahead stays this long after the radar last had it: a short dropout doesn't blink the readout */
+const AHEAD_HOLD_MS = 1500;
 /* the rev band: full at REV_MAX rpm, red from REV_RED of it */
 const REV_MAX = 7000;
 const REV_RED = 0.86;
@@ -47,74 +55,118 @@ const isNum = (v) => typeof v === 'number' && isFinite(v);
 class HudModel {
     constructor() {
         this.car = null;
-        this._gap = null;   /* { id, m, at } the last sample */
-        this._rate = null;  /* smoothed m/s, positive: the gap grows */
-        this._rateMs = 0;   /* how long the rate has had samples */
+        this._id = undefined;   /* the car ahead's id the samples are of */
+        this._samples = [];     /* [{ t, m }] the gap's, newest last */
+        this._gapAt = null;     /* the car's gapAt of the last sample taken */
+        this._rate = null;      /* smoothed m/s, positive: the gap grows */
+        this._rateAt = 0;
+        this._last = null;      /* { m, at } the car ahead as last seen */
+        this._now = 0;
     }
 
     update(car, now) {
         this.car = car;
+        this._now = now;
         const m = car && isNum(car.gapM) ? car.gapM : null;
         if (m === null) {
-            this._gap = null;
+            this._samples = [];
             this._rate = null;
-            this._rateMs = 0;
+            this._id = undefined;
+            this._gapAt = null;
             return;
         }
+        this._last = { m: m, at: now };
         const id = car.aheadId;
-        const last = this._gap;
-        if (!last || last.id !== id) {
-            this._gap = { id: id, m: m, at: now };
+        /* a new sample only when the radar sent one (gapAt), not when another signal changed */
+        const at = isNum(car.gapAt) ? car.gapAt : now;
+        if (id !== this._id) {
+            this._id = id;
+            this._samples = [{ t: at, m: m }];
+            this._gapAt = at;
             this._rate = null;
-            this._rateMs = 0;
             return;
         }
-        const dt = now - last.at;
-        if (dt <= 0) {
-            this._gap = { id: id, m: m, at: last.at };
+        if (at === this._gapAt) {
+            this._decay(now);
             return;
         }
-        const rate = (m - last.m) / (dt / 1000);
-        this._gap = { id: id, m: m, at: now };
-        if (Math.abs(rate * 3.6) > RATE_JUMP_KMH) {
+        this._gapAt = at;
+        const prev = this._samples[this._samples.length - 1];
+        if (prev && Math.abs(m - prev.m) > JUMP_M && at - prev.t < 1000) {
             /* another car cut in, or the radar took another */
+            this._samples = [{ t: at, m: m }];
             this._rate = null;
-            this._rateMs = 0;
             return;
         }
+        this._samples.push({ t: at, m: m });
+        while (this._samples.length > 2 && at - this._samples[0].t > RATE_WINDOW_MS) this._samples.shift();
+        const fit = this._fit();
+        if (fit === null) return;
+        const dt = Math.max(1, now - this._rateAt);
         const k = this._rate === null ? 1 : 1 - Math.exp(-dt / RATE_TAU_MS);
-        this._rate = this._rate === null ? rate : this._rate + k * (rate - this._rate);
-        this._rateMs += dt;
+        this._rate = this._rate === null ? fit : this._rate + k * (fit - this._rate);
+        this._rateAt = now;
+    }
+
+    /* the samples' slope in m/s (least squares), null until there are enough */
+    _fit() {
+        const s = this._samples;
+        if (s.length < RATE_MIN_N || s[s.length - 1].t - s[0].t < RATE_MIN_MS) return null;
+        const t0 = s[0].t;
+        let st = 0, sm = 0, stt = 0, stm = 0;
+        s.forEach((p) => { const t = (p.t - t0) / 1000; st += t; sm += p.m; stt += t * t; stm += t * p.m; });
+        const n = s.length, den = n * stt - st * st;
+        return den > 1e-9 ? (n * stm - st * sm) / den : null;
+    }
+
+    /* no new sample for a while with the car still there: it holds its distance */
+    _decay(now) {
+        const s = this._samples;
+        if (this._rate === null || !s.length || now - s[s.length - 1].t < QUIET_MS) return;
+        const k = 1 - Math.exp(-Math.max(1, now - this._rateAt) / RATE_TAU_MS);
+        this._rate += k * (0 - this._rate);
+        this._rateAt = now;
     }
 
     /* km/h the gap closes at (negative: it grows), null until known */
     closingKmh() {
-        return this._rate === null || this._rateMs < RATE_MIN_MS ? null : -this._rate * 3.6;
+        return this._rate === null ? null : -this._rate * 3.6;
     }
 
+    /* The car ahead: its distance, how fast it closes and the tones. Kept AHEAD_HOLD_MS after the radar lost
+     * it. dir: 1 closing, -1 pulling away, 0 steady, null not known yet (the closing speed's arrow). */
     ahead() {
         const c = this.car;
-        if (!c || !isNum(c.gapM)) return null;
-        const close = this.closingKmh();
+        let m = c && isNum(c.gapM) ? c.gapM : null;
+        let held = false;
+        if (m === null) {
+            if (!this._last || this._now - this._last.at > AHEAD_HOLD_MS || (c && (c.stage === 'P' || c.stage === 'R'))) return null;
+            m = this._last.m;
+            held = true;
+        }
+        const close = held ? null : this.closingKmh();
         /* tone: the gap and the car's; relTone: the closing speed's, dim while the gap grows */
         let rel = '';
+        let dir = null;
         let tone = TONE.white;
-        let relTone = TONE.white;
+        let relTone = TONE.dim;
         if (close !== null) {
             const n = Math.round(Math.abs(close));
             if (close >= STEADY_KMH) {
-                rel = '▲ ' + n + ' km/h';
+                dir = 1;
+                rel = n + ' km/h';
                 tone = close >= CLOSE_RED_KMH ? TONE.red : close >= CLOSE_AMBER_KMH ? TONE.amber : TONE.white;
-                relTone = tone;
+                relTone = tone === TONE.white ? TONE.white : tone;
             } else if (close <= -STEADY_KMH) {
-                rel = '▼ ' + n + ' km/h';
-                relTone = TONE.dim;
+                dir = -1;
+                rel = n + ' km/h';
             } else {
-                rel = '=';
-                relTone = TONE.dim;
+                dir = 0;
+                rel = '0 km/h';
             }
         }
-        return { m: c.gapM, text: Math.round(c.gapM) + ' m', rel: rel, tone: tone, relTone: relTone };
+        const text = m < 10 ? m.toFixed(1).replace(/\.0$/, '') + ' m' : Math.round(m) + ' m';
+        return { m: m, text: text, rel: rel, dir: dir, tone: tone, relTone: relTone, held: held };
     }
 
     /* the gear: P, R, N; D with its gear in comfort (D4), the gear alone in Sport */
@@ -144,7 +196,7 @@ class HudModel {
             ? { text: label + ' ' + Math.round(t) + '°', tone: t >= hot ? TONE.red : cold !== null && t < cold ? TONE.amber : TONE.white }
             : { text: '', tone: TONE.white });
         v.oil = temp('OIL', c.oilC, OIL_COLD_C, OIL_HOT_C);
-        v.coolant = temp('H₂O', c.coolantC, null, COOLANT_HOT_C);
+        v.coolant = temp('H2O', c.coolantC, null, COOLANT_HOT_C);
         const gx = isNum(c.gLat) ? c.gLat : 0, gy = isNum(c.gLong) ? c.gLong : 0;
         const known = isNum(c.gLat) || isNum(c.gLong);
         v.g = { x: Math.max(-1, Math.min(1, gx / G_EDGE)), y: Math.max(-1, Math.min(1, gy / G_EDGE)),
@@ -153,4 +205,4 @@ class HudModel {
     }
 }
 
-module.exports = { HudModel, TONE, CLOSE_AMBER_KMH, CLOSE_RED_KMH, STEADY_KMH, REV_MAX, REV_RED, RATE_MIN_MS };
+module.exports = { HudModel, TONE, CLOSE_AMBER_KMH, CLOSE_RED_KMH, STEADY_KMH, REV_MAX, REV_RED, RATE_MIN_MS, AHEAD_HOLD_MS };

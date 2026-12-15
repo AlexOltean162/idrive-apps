@@ -216,7 +216,10 @@ const PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\n
 /* The arrow (see the header). Square, y up from the bottom; u_kind KINDS'
  * index, u_a the way out (radians clockwise from straight on), u_cw a
  * roundabout driven clockwise, u_r0 and u_r1 the other roads (NONE: none),
- * u_small the small arrow of the manoeuvre after (no glow, no sheen). */
+ * u_small the small arrow of the manoeuvre after, u_alpha its fade.
+ * Drawn as the phone's own guidance draws them: one thick white stroke with
+ * round ends and joins and a crisp head; a roundabout's ring, a fork's other
+ * branch and the motorway an exit leaves are the only roads shown, faint. */
 const NAV_FS = PREC + `varying vec2 v_uv;
 uniform float u_time;
 uniform float u_kind;
@@ -225,24 +228,25 @@ uniform float u_cw;
 uniform vec4 u_r0;
 uniform vec4 u_r1;
 uniform float u_small;
+uniform float u_alpha;
 const float PI = 3.14159265;
-const float W = 0.085;     /* the way to go, half its width */
-const float G = 0.055;     /* a road not taken */
+const float W = 0.105;     /* the way to go, half its width */
+const float G = 0.06;      /* a road not taken */
 vec2 dir(float a) { return vec2(sin(a), cos(a)); }
 float seg(vec2 p, vec2 a, vec2 b) {
     vec2 pa = p - a, ba = b - a;
     float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
     return length(pa - ba * h);
 }
-/* an arrowhead at t pointing along f: its signed distance */
+/* an arrowhead with its tip at t pointing along f: its signed distance */
 float head(vec2 p, vec2 t, vec2 f) {
     vec2 r = vec2(f.y, -f.x);
     vec2 q = vec2(abs(dot(p - t, r)), dot(p - t, f));
-    vec2 n = normalize(vec2(0.30, 0.22));
-    return max(dot(q, n), -(q.y + 0.30));
+    vec2 n = normalize(vec2(0.36, 0.25));
+    return max(dot(q, n), -(q.y + 0.34));
 }
 float isk(float k) { return 1.0 - step(0.5, abs(u_kind - k)); }
-/* a grey road from c out at angle a, when there is one */
+/* a road from c out at angle a, when there is one */
 float road(vec2 p, vec2 c, float a, float len) {
     return a > 50.0 ? 9.0 : seg(p, c, c + dir(a) * len) - G;
 }
@@ -254,7 +258,7 @@ float roads(vec2 p, vec2 c, float len) {
     d = min(d, road(p, c, u_r1.z, len)); d = min(d, road(p, c, u_r1.w, len));
     return d;
 }
-/* a destination pin at c, s its size: the pin and its hole */
+/* a destination pin at c, s its size, with its hole */
 float pin(vec2 p, vec2 c, float s) {
     vec2 q = (p - c) / s;
     float ball = length(q - vec2(0.0, 0.32)) - 0.34;
@@ -266,46 +270,50 @@ float pin(vec2 p, vec2 c, float s) {
 void main() {
     vec2 p = vec2(v_uv.x * 2.0 - 1.0, 1.0 - v_uv.y * 2.0);
     float way = 9.0, grey = 9.0, tipd = 9.0;
-    vec2 c = vec2(0.0, -0.08);
-    vec2 base = vec2(0.0, -0.98);
+    vec2 base = vec2(0.0, -0.94);
     if (u_kind < 6.5 || isk(17.0) > 0.5) {
-        /* straight on, the turns: the way in, out at u_a, the arrowhead */
+        /* straight on, the turns: in from the bottom, bent at the junction, out at u_a */
         vec2 f = dir(u_a);
-        vec2 t = c + f * 0.80;
-        way = min(seg(p, base, c), seg(p, c, t - f * 0.22)) - W;
-        tipd = head(p, t, f);
-        grey = roads(p, c, 0.80);
+        float turn = abs(u_a);
+        /* a sharper turn bends lower, so its head stays in the square */
+        vec2 c = vec2(-0.30 * sin(u_a) * smoothstep(0.3, 1.6, turn), mix(0.02, -0.30, smoothstep(0.5, 2.4, turn)));
+        float len = mix(0.88, 0.62, smoothstep(0.3, 2.4, turn));
+        vec2 t = c + f * len;
+        vec2 b0 = vec2(c.x, -0.94);
+        way = turn < 0.05 ? seg(p, base, vec2(0.0, 0.56)) - W : min(seg(p, b0, c), seg(p, c, t - f * 0.24)) - W;
+        if (turn < 0.05) t = vec2(0.0, 0.92);
+        tipd = head(p, t, turn < 0.05 ? vec2(0.0, 1.0) : f);
     } else if (u_kind < 8.5) {
         /* a U-turn: up, round over the left (or the right), back down */
         float s = isk(8.0) > 0.5 ? 1.0 : -1.0;
-        vec2 o = vec2(0.36 * s, 0.22);
+        vec2 o = vec2(0.30 * s, 0.30);
         vec2 q = p - o;
-        float arc = q.y >= 0.0 ? abs(length(q) - 0.36) : 9.0;
-        vec2 down = vec2(0.72 * s, 0.22);
-        vec2 t = vec2(0.72 * s, -0.62);
-        way = min(min(seg(p, vec2(0.0, -0.98), vec2(0.0, 0.22)), arc), seg(p, down, t + vec2(0.0, 0.22))) - W;
+        float arc = q.y >= 0.0 ? abs(length(q) - 0.30) : 9.0;
+        vec2 t = vec2(0.60 * s, -0.60);
+        way = min(min(seg(p, vec2(0.0, -0.94), vec2(0.0, 0.30)), arc), seg(p, vec2(0.60 * s, 0.30), t + vec2(0.0, 0.24))) - W;
         tipd = head(p, t, vec2(0.0, -1.0));
     } else if (u_kind < 10.5) {
-        /* a fork: the branch to take white, the other grey */
+        /* a fork: the branch to take white, the other faint */
         float s = isk(10.0) > 0.5 ? 1.0 : -1.0;
-        vec2 f = dir(0.42 * s), g = dir(-0.42 * s);
-        vec2 t = c + f * 0.86;
-        way = min(seg(p, base, c), seg(p, c, t - f * 0.22)) - W;
+        vec2 c = vec2(0.0, -0.20);
+        vec2 f = dir(0.46 * s), g = dir(-0.46 * s);
+        vec2 t = c + f * 0.98;
+        way = min(seg(p, base, c), seg(p, c, t - f * 0.24)) - W;
         tipd = head(p, t, f);
-        grey = seg(p, c, c + g * 0.86) - G;
+        grey = seg(p, c, c + g * 0.90) - G;
     } else if (u_kind < 12.5) {
-        /* off a motorway: the motorway on grey, the slip road out to the side */
+        /* off a motorway: the motorway on, faint, the slip road out to the side */
         float s = isk(12.0) > 0.5 ? 1.0 : -1.0;
-        vec2 split = vec2(0.0, -0.30);
+        vec2 split = vec2(-0.12 * s, -0.36);
         vec2 f = normalize(vec2(0.62 * s, 0.78));
-        vec2 t = split + f * 1.05;
-        way = min(seg(p, base, split), seg(p, split, t - f * 0.22)) - W;
+        vec2 t = split + f * 1.02;
+        way = min(seg(p, vec2(-0.12 * s, -0.94), split), seg(p, split, t - f * 0.24)) - W;
         tipd = head(p, t, f);
-        grey = seg(p, split, vec2(0.0, 0.98)) - G * 1.25;
+        grey = seg(p, split, vec2(-0.12 * s, 0.94)) - G;
     } else if (isk(13.0) > 0.5) {
-        /* a roundabout: the ring grey, its exits, the way round to the exit taken */
-        vec2 o = vec2(0.0, 0.06);
-        float R = 0.36;
+        /* a roundabout: the ring faint, the way round it to the exit taken white */
+        vec2 o = vec2(0.0, 0.04);
+        float R = 0.34;
         vec2 q = p - o;
         float th = atan(q.x, q.y);
         float ring = abs(length(q) - R);
@@ -314,50 +322,41 @@ void main() {
         /* anticlockwise from the bottom the angle falls to the exit, clockwise it rises */
         float on = u_cw > 0.5 ? (full || th <= e ? 1.0 : 0.0) : (full || th >= e ? 1.0 : 0.0);
         vec2 f = dir(e);
-        vec2 t = o + f * (R + 0.52);
-        way = min(min(seg(p, base, o + vec2(0.0, -R)), on > 0.5 ? ring : 9.0), seg(p, o + f * R, t - f * 0.22)) - W;
+        vec2 t = o + f * (R + 0.54);
+        way = min(min(seg(p, base, o + vec2(0.0, -R)), on > 0.5 ? ring : 9.0), seg(p, o + f * R, t - f * 0.24)) - W;
         tipd = head(p, t, f);
-        grey = min(ring - G * 0.8, max(roads(p, o, R + 0.46), R - length(q)));
+        grey = ring - G * 0.75;
     } else {
         /* arrival: ahead, or off the road on one side */
         float s = isk(15.0) > 0.5 ? -1.0 : isk(16.0) > 0.5 ? 1.0 : 0.0;
         if (s == 0.0) {
-            way = pin(p, vec2(0.0, 0.05), 1.15);
-            float pulse = fract(u_time * 0.6);
-            vec2 e = vec2(p.x, (p.y + 0.52) * 2.6);
-            grey = abs(length(e) - (0.18 + 0.55 * pulse)) - 0.035 * (1.0 - pulse);
+            way = pin(p, vec2(0.0, 0.08), 1.2);
         } else {
-            way = pin(p, vec2(0.48 * s, 0.10), 0.85);
-            grey = seg(p, vec2(-0.05 * s, -0.98), vec2(-0.05 * s, 0.98)) - G * 1.3;
-            grey = min(grey, seg(p, vec2(-0.05 * s, 0.10 - 0.36), vec2(0.38 * s, 0.10 - 0.36)) - 0.022);
+            way = pin(p, vec2(0.46 * s, 0.14), 0.9);
+            grey = seg(p, vec2(-0.12 * s, -0.94), vec2(-0.12 * s, 0.94)) - G;
         }
     }
     float d = min(way, tipd);
-    float aa = mix(1.6 / 96.0, 1.6 / 30.0, u_small);
+    float aa = mix(1.5 / 80.0, 1.5 / 24.0, u_small);
     float body = 1.0 - smoothstep(-aa, aa, d);
-    float side = (1.0 - smoothstep(-aa, aa, grey)) * 0.5;
-    /* white at the head, a cool white where you come from */
-    vec3 col = mix(vec3(0.62, 0.84, 1.0), vec3(1.0), smoothstep(-0.9, 0.5, p.y));
-    float big = 1.0 - u_small;
-    float sheen = big * 0.55 * (1.0 - smoothstep(0.0, 0.16, abs(fract(u_time * 0.35) * 3.6 - 1.3 - (p.y + 0.35 * p.x))));
-    col = mix(col, vec3(1.0), sheen);
-    float glow = big * 0.42 * exp(-max(d, 0.0) * 18.0) * (1.0 - body);
-    float a = max(body, max(side * (1.0 - body), glow));
-    vec3 rgb = body > 0.0 ? col : side > glow ? vec3(0.7) : vec3(0.55, 0.8, 1.0);
-    gl_FragColor = vec4(mix(rgb, col, body), a);
+    float side = (1.0 - smoothstep(-aa, aa, grey)) * (1.0 - body) * 0.32;
+    vec3 col = mix(vec3(1.0), vec3(0.86), u_small);
+    gl_FragColor = vec4(col, max(body * mix(1.0, 0.85, u_small), side) * u_alpha);
 }`;
 
-/* the countdown bar: a thin track, filled to u_fill, a bright end */
+/* the countdown bar: a hairline track, filled to u_fill as a capsule; u_aspect the layer's width over its height */
 const BAR_FS = PREC + `varying vec2 v_uv;
 uniform float u_fill;
+uniform float u_alpha;
+uniform float u_aspect;
 void main() {
-    vec2 p = vec2(v_uv.x, (v_uv.y - 0.5) * 2.0);
-    float track = 1.0 - smoothstep(0.55, 0.85, abs(p.y));
-    float filled = step(v_uv.x, u_fill);
-    float endGlow = exp(-abs(v_uv.x - u_fill) * 60.0) * step(0.001, u_fill);
-    vec3 col = mix(vec3(0.62, 0.84, 1.0), vec3(1.0), v_uv.x);
-    float a = track * (filled > 0.5 ? 0.95 : 0.22) + endGlow * 0.6;
-    gl_FragColor = vec4(filled > 0.5 ? col : vec3(0.75), min(a, 1.0));
+    /* in half-heights: y -1..1 across, x 0..2*aspect along */
+    float x = v_uv.x * u_aspect * 2.0, y = (v_uv.y - 0.5) * 2.0;
+    float len = u_fill * u_aspect * 2.0;
+    float track = 1.0 - smoothstep(0.3, 0.6, abs(y));
+    float cap = length(vec2(x - clamp(x, 1.0, max(1.0, len - 1.0)), y)) - 0.95;
+    float filled = (1.0 - smoothstep(-0.2, 0.2, cap)) * step(0.001, u_fill);
+    gl_FragColor = vec4(vec3(1.0), max(filled, track * 0.3) * u_alpha);
 }`;
 
 /* The lanes (see the header): a row of up to MAX_LANES lanes, against the
@@ -368,6 +367,7 @@ uniform float u_aspect;
 uniform float u_n;
 uniform vec4 u_ang[12];
 uniform vec4 u_meta[12];
+uniform float u_alpha;
 const float W = 0.11;
 float seg(vec2 p, vec2 a, vec2 b) {
     vec2 pa = p - a, ba = b - a;
@@ -419,7 +419,6 @@ void main() {
     }
     /* the lane's own square, its arrows kept inside it (narrower lanes drawn smaller) */
     vec2 q = vec2(p.x - x0 - (li + 0.5) * cw, p.y - 1.0) / (cw / 1.5);
-    float level = meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.8 : 0.6;
     float aa = 2.4 / 48.0;
     float lit = 0.0, all = 0.0, dmin = 9.0;
     for (int k = 0; k < 4; k++) {
@@ -436,12 +435,12 @@ void main() {
     /* the lane lines between the lanes, dashed */
     float edge = abs(p.x - x0 - li * cw);
     float dash = step(0.45, fract(p.y * 2.5)) * (1.0 - smoothstep(0.03, 0.07, edge)) * step(0.5, li);
-    float glow = meta.x > 1.5 ? 0.45 * exp(-max(dmin, 0.0) * 14.0) * (1.0 - all) : 0.0;
-    vec3 col = meta.x > 1.5 ? mix(vec3(0.62, 0.84, 1.0), vec3(1.0), smoothstep(-1.0, 0.4, q.y)) : vec3(level > 0.5 ? 1.0 : 0.75);
-    float body = all * level * mix(0.45, 1.0, lit / max(all, 0.001));
-    float alpha = max(max(body, glow), dash * 0.5);
-    vec3 rgb = all > 0.0 ? col : glow > dash * 0.5 ? vec3(0.55, 0.8, 1.0) : vec3(0.75);
-    gl_FragColor = vec4(rgb, alpha);
+    /* the lanes to be in white, the others faint grey: no glow, the HUD blurs it */
+    vec3 col = meta.x > 1.5 ? vec3(1.0) : vec3(0.8);
+    float body = all * (meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.55 : 0.3) * mix(0.5, 1.0, lit / max(all, 0.001));
+    float alpha = max(body, dash * 0.35);
+    vec3 rgb = all > 0.0 ? col : vec3(0.75);
+    gl_FragColor = vec4(rgb, alpha * u_alpha);
 }`;
 
 module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };

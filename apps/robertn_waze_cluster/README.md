@@ -143,15 +143,27 @@ BMW's arrows.
 
 - **Every drive mode but Sport:** the gear beside BMW's speed (`D4`, `P`,
   `R`, `N`), and the car ahead whenever the radar sees one, with or without
-  cruise control: its distance in metres and how fast the gap changes.
-  `▲ 7 km/h` is closing, amber from 5 km/h and red from 15 km/h, the car
-  symbol with it; `▼` is pulling away, `=` steady.
+  cruise control: a small car seen from behind, its distance (`35 m`, to
+  a tenth under 10 m) and, under it, how fast the gap changes: a chevron
+  up and `7 km/h` is closing, amber from 5 km/h and red from 15 km/h, the
+  car and the distance with it; a chevron down is pulling away, `=`
+  steady. The speed is fitted over the last 1.6 s of radar samples, so it
+  holds steady, and a car the radar loses for a moment stays 1.5 s
+  instead of blinking out.
 - **Sport:** a rev band across the top (to 7,000 rpm, red from 6,000),
   the gear big, rpm, a g-force circle with its value, the car ahead in one
   line, and oil and coolant temperatures (amber while the oil is under
   70 °C, red when hot).
-- **Blind spot:** a car in the blind spot glows red at that side of the
-  HUD, in every mode.
+- **Blind spot:** a car in the blind spot lights a red bar at that side
+  of the HUD, in every mode. It comes from the lane-change warning's
+  signals where the car offers them, and otherwise from the mirror
+  warning lamps themselves (the body controller's diagnostic read D347,
+  asked about three times a second, only while the engine runs), as
+  Raslin777's HUD Blindspot app does.
+- **Fades:** every readout fades in and out (about a quarter of a second)
+  and changes colour smoothly, instead of appearing and vanishing at once.
+- **Type:** Roboto Condensed Bold, laid out on shared baselines so the
+  gear, the distance and the route line up.
 - **While a route guides**, the readouts stay and the next manoeuvre
   shows above them (a preview, BMW's speed in grey:
   [docs/hud-route-guidance-preview.png](docs/hud-route-guidance-preview.png)): a white arrow with a soft glow, the distance to it in
@@ -167,9 +179,11 @@ BMW's arrows.
   way round for a U-turn; and arrival ahead, on the left or on the right.
   In Sport the guidance takes the rev band's place, smaller: the arrow,
   the distance and its bar (rpm stays as a number). BMW's own HUD arrows
-  and lane bar don't show meanwhile: the HUD has one place for both. At a
-  roundabout with **HUD map** on, the map has the HUD and the readouts
-  step aside until it goes.
+  and lane bar don't show meanwhile, for as long as the phone guides,
+  whatever the manoeuvre: the HUD has one place for both. At a roundabout
+  with **HUD map** on, the map shows in the arrow's corner (top right,
+  336x192 on the 800x480 HUD) and the gear and the car ahead stay beside
+  and under it.
 - **Lanes:** a row of lanes left of the arrow, above BMW's speed, each
   with its own arrows (straight on, slight, normal and sharp turns either
   way, U-turns, several to a lane): the lanes to be in bright with a glow,
@@ -356,7 +370,7 @@ Enter starts or stops a fake CarPlay stream.
 | `src/hud_readouts.js` | the HUD readouts drawn through cluster-render's `hud` target |
 | `src/hud_setting.js` | their switch and layout, kept in the app's folder |
 | `src/hud_layout.js` | the HUD layout page's elements, their moves, and the test's made-up values |
-| `src/hud_font_data.js` | their font, DejaVu Sans Bold baked by `tools/hud_font.py` (`LICENSE-DejaVu.txt`) |
+| `src/hud_font_data.js` | their font, Roboto Condensed Bold baked by `tools/hud_font.py` (`LICENSE-Roboto.txt`, Apache 2.0) |
 | `src/cluster_render_client.js`, `src/cluster_render_text.js` | copies of `native/cluster-render/js/` (`test_hud.js` checks they match) |
 | `tools/` | build, fakes, tests, icon |
 | `package/` | the package tree (manifest, RHMI UI, config, CHANGELOG) |

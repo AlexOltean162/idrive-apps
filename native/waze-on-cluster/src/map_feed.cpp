@@ -409,7 +409,9 @@ void MapFeed::remake_layer()
 
 /* Where the map goes on a target of tw x th: the kit's fitted rect, or on
  * the HUD with a size set (or the F Series HUD's 480x240), that width (the
- * picture's shape kept, at most the HUD's height), centred; on the HUD then
+ * picture's shape kept, at most the HUD's height), centred; on the 800x480
+ * HUD in the route guidance's corner, top right (kHudCornerRight,
+ * kHudCornerTop), kHudCornerWidth wide unless a size is set; on the HUD then
  * moved by the offset, held inside the scene. */
 crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
 {
@@ -417,8 +419,20 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
         return crk::map_quad(tw, th, cfg_.video.w, cfg_.video.h);
     crk::QuadRect q;
     const bool f_series = tw == kFSeriesHudWidth && th == kFSeriesHudHeight;
+    const bool g_series = tw == kGSeriesHudWidth && th == kGSeriesHudHeight;
     const unsigned pct = !cfg_.hud_width_pct && f_series ? kHudStandardPct : cfg_.hud_width_pct;
-    if (!pct) {
+    if (g_series) {
+        uint64_t w = pct ? (uint64_t)tw * (pct > kHudMaxPct ? kHudMaxPct : pct) / 100 : kHudCornerWidth;
+        uint64_t h = (w * cfg_.video.h + cfg_.video.w / 2) / cfg_.video.w;
+        const uint64_t hmax = pct ? th : kHudCornerHeight;
+        if (h > hmax) {
+            h = hmax;
+            w = (h * cfg_.video.w + cfg_.video.h / 2) / cfg_.video.h;
+        }
+        const uint64_t x = w < kHudCornerRight ? kHudCornerRight - w : 0;
+        const uint64_t y = kHudCornerTop + h <= th ? kHudCornerTop : th - h;
+        q = crk::QuadRect{(uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h};
+    } else if (!pct) {
         q = crk::map_quad(tw, th, cfg_.video.w, cfg_.video.h);
     } else {
         uint64_t w = (uint64_t)tw * (pct > kHudMaxPct ? kHudMaxPct : pct) / 100;

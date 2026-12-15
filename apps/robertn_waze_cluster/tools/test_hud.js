@@ -15,7 +15,7 @@ const os = require('os');
 const path = require('path');
 const sig = require('../src/hud_signals.js');
 const { HudModel, TONE, RATE_MIN_MS } = require('../src/hud_model.js');
-const { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT } = require('../src/hud_readouts.js');
+const { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, COLORS } = require('../src/hud_readouts.js');
 const nav = require('../src/hud_nav.js');
 const lay = require('../src/hud_layout.js');
 const { HudSetting } = require('../src/hud_setting.js');
@@ -124,9 +124,11 @@ test('signals: each field to the car\'s values; an interface the unit lacks is l
     f.subs.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 150 });
     assert.strictEqual(c.gapM, 30, 'DataFrontVehicle\'s gap first');
     f.subs.DataFrontVehicle({ frontVehicleObjectID: 253, frontVehicleGapX: 4093 });
-    assert.deepStrictEqual([c.aheadId, c.gapM], [null, null], 'no car ahead');
-    f.subs.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 150 });
-    assert.strictEqual(c.gapM, 15, 'GapVehicleDrivingAhead\'s gap without DataFrontVehicle\'s');
+    assert.deepStrictEqual([c.aheadId, c.gapM], [7, 15], 'DataFrontVehicle lost it, GapVehicleDrivingAhead still has it: the same car');
+    f.subs.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 140 });
+    assert.deepStrictEqual([c.aheadId, c.gapM], [7, 14], 'GapVehicleDrivingAhead\'s gap without DataFrontVehicle\'s, the car\'s id kept');
+    f.subs.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 255 });
+    assert.deepStrictEqual([c.aheadId, c.gapM], [null, null], 'neither has a car: none');
     assert(logs.some((l) => /AssistedDrivingViewLateralCollisionAvoidance unavailable \(not on this unit\); again in 5 s/.test(l)),
         logs.join('\n'));
     s.stop();
@@ -144,40 +146,126 @@ test('signals: the blind spot\'s field first; the view\'s event counts only with
     assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight, s.car.blindAt], [false, false, Infinity], 'the field holds; the event ignored');
 });
 
+test('signals: the two car ahead sources don\'t take turns; the blind spot from any source', () => {
+    let t = 0;
+    const s = new sig.HudSignals({ build: () => Promise.reject(new Error('x')), now: () => t });
+    const w = s.watches();
+    const gap = w.find((x) => /GapVehicleAhead$/.test(x[0]))[2];
+    gap.DataFrontVehicle({ frontVehicleObjectID: 4, frontVehicleGapX: 400 });
+    t = 100;
+    gap.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 255 });
+    assert.deepStrictEqual([s.car.aheadId, s.car.gapM], [4, 20], 'the other\'s "nothing" while the front has it: kept');
+    t = 1500;
+    gap.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 255 });
+    assert.deepStrictEqual([s.car.aheadId, s.car.gapM], [null, null], 'the front quiet too long, the other has none: gone');
+    /* the mirror request event and the mirror lamps */
+    const lca = w.find((x) => /\.LateralCollisionAvoidance$/.test(x[0]))[2];
+    lca.requestWarningSteeringWheelExteriorMirror({ requestExteriorMirrorDisplayWarningLeftHand: 2, requestExteriorMirrorDisplayWarningRightHand: 0 });
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight], [true, false], 'the mirror request');
+    t = 1500 + 6000;
+    s._blindMerge();
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight], [false, false], 'the request held a while, then gone');
+    s.lamps(false, true);
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight], [false, true], 'the lamps');
+    assert.deepStrictEqual(['WARNING_LEFT', 'NO_WARNING_LEFT', 'ACUTE_WARNING_RIGHT_AND_STEERING', 'INFORMATION', 'SIGNAL_INVALID', 'OFF',
+        1, 0, 255, 13, '2', ''].map(sig.warnOn), [true, false, true, true, false, false, true, false, false, false, true, false]);
+    /* driving: a gear in or the engine running (the lamps are read then only) */
+    Object.assign(s.car, { stage: 'P', gear: 0, rpm: 0 });
+    assert.strictEqual(s.driving(), false);
+    s.car.rpm = 800;
+    assert.strictEqual(s.driving(), true);
+});
+
+test('mirror lamps: D347 read over TASU only while driving; the lamps from its reply', async () => {
+    const { MirrorLamps, decodeD347, udsOf } = require('../src/hud_mirror.js');
+    assert.deepStrictEqual(decodeD347([0x62, 0xd3, 0x47, 1, 0]), { left: true, right: false, raw: [1, 0] });
+    assert.deepStrictEqual(decodeD347([0x62, 0xd3, 0x47, 0x0d, 0xff]), { left: false, right: false, raw: [0x0d, 0xff] }, 'fault, invalid: off');
+    assert.strictEqual(decodeD347([0x7f, 0x22, 0x31]), null);
+    assert.deepStrictEqual(udsOf([0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0x62, 0xd3, 0x47, 3, 0]), [0x62, 0xd3, 0x47, 3, 0]);
+    assert.strictEqual(udsOf([0, 0, 0, 0, 0, 0, 0x12, 0, 0, 0x62, 0xd3, 0x47, 3, 0]), null, 'another unit\'s');
+    const sent = [];
+    let onReply = null;
+    const proxy = {
+        init: () => Promise.resolve(),
+        waitUntilAvailable: () => Promise.resolve(),
+        sendTasuResponse: { subscribe: (cb) => { onReply = cb; return Promise.resolve(); } },
+        sendTasuRequest: (p) => { sent.push(p); return Promise.resolve({ TasuErrorEnum: 'NO_ERROR' }); },
+    };
+    const lamps = [];
+    const m = new MirrorLamps({ build: () => Promise.resolve(proxy), onChange: (l, r) => lamps.push([l, r]) });
+    m.start();
+    await until('ready', () => onReply !== null);
+    m._tick();
+    assert.strictEqual(sent.length, 0, 'parked: nothing sent');
+    m.setActive(true);
+    m._tick();
+    assert.strictEqual(sent.length, 1);
+    assert.deepStrictEqual([sent[0].targetAddress, sent[0].serviceID, Array.from(sent[0].udsData)], [0x40, 0x22, [0xd3, 0x47]]);
+    m._tick();
+    assert.strictEqual(sent.length, 1, 'one read at a time');
+    onReply({ udsResponse: [0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0x62, 0xd3, 0x47, 0, 2], errorCode: 0 });
+    assert.deepStrictEqual(lamps, [[false, true]]);
+    assert.deepStrictEqual([m.state().left, m.state().right, m.state().fresh], [false, true, true]);
+    m.setActive(false);
+    assert.deepStrictEqual(lamps[lamps.length - 1], [false, false], 'parked: off at once');
+    m.stop();
+});
+
 /* ---- the model ---- */
 function car(o) {
     return Object.assign({ rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null, mode: null,
         gapM: null, aheadId: null, blindLeft: false, blindRight: false }, o);
 }
-/* gaps fed a second apart from t0 */
+/* gaps fed a second apart from t0, as the radar sends them: ten samples a second in between */
 function feed(m, gaps, id, t0) {
-    gaps.forEach((g, i) => m.update(car({ gapM: g, aheadId: id === undefined ? 1 : id, stage: 'D', gear: 5 }), (t0 || 0) + i * 1000));
+    const at = (i) => (t0 || 0) + i * 1000;
+    gaps.forEach((g, i) => {
+        const next = i + 1 < gaps.length ? gaps[i + 1] : g;
+        const n = i + 1 < gaps.length ? 10 : 1;
+        for (let k = 0; k < n; k++) {
+            const t = at(i) + k * 100;
+            m.update(car({ gapM: g + (next - g) * k / 10, gapAt: t, aheadId: id === undefined ? 1 : id, stage: 'D', gear: 5 }), t);
+        }
+    });
 }
 
 test('model: the closing speed from the gap\'s rate; amber from 5 km/h, red from 15', () => {
     let m = new HudModel();
     feed(m, [40]);
     assert.strictEqual(m.closingKmh(), null, 'one sample: no rate');
-    assert.deepStrictEqual(m.view(false).ahead, { m: 40, text: '40 m', rel: '', tone: TONE.white, relTone: TONE.white });
+    assert.deepStrictEqual(m.view(false).ahead, { m: 40, text: '40 m', rel: '', dir: null, tone: TONE.white, relTone: TONE.dim, held: false });
     feed(m, [40, 39, 38, 37, 36]);
     let a = m.view(false).ahead;
-    assert(Math.abs(m.closingKmh() - 3.6) < 0.01, `${m.closingKmh()}`);
-    assert.deepStrictEqual([a.text, a.rel, a.tone], ['36 m', '▲ 4 km/h', TONE.white], 'closing slowly: white');
+    assert(Math.abs(m.closingKmh() - 3.6) < 0.05, `${m.closingKmh()}`);
+    assert.deepStrictEqual([a.text, a.rel, a.dir, a.tone], ['36 m', '4 km/h', 1, TONE.white], 'closing slowly: white');
     m = new HudModel();
     feed(m, [40, 38, 36, 34]);
     a = m.view(false).ahead;
-    assert.deepStrictEqual([a.rel, a.tone, a.relTone], ['▲ 7 km/h', TONE.amber, TONE.amber], 'closing at 7 km/h: amber');
+    assert.deepStrictEqual([a.rel, a.dir, a.tone, a.relTone], ['7 km/h', 1, TONE.amber, TONE.amber], 'closing at 7 km/h: amber');
     m = new HudModel();
     feed(m, [60, 55, 50, 45]);
     a = m.view(false).ahead;
-    assert.deepStrictEqual([a.rel, a.tone], ['▲ 18 km/h', TONE.red], 'closing at 18 km/h: red');
+    assert.deepStrictEqual([a.rel, a.tone], ['18 km/h', TONE.red], 'closing at 18 km/h: red');
     m = new HudModel();
     feed(m, [30, 32, 34]);
     a = m.view(false).ahead;
-    assert.deepStrictEqual([a.rel, a.tone, a.relTone], ['▼ 7 km/h', TONE.white, TONE.dim], 'pulling away: the speed dim');
+    assert.deepStrictEqual([a.rel, a.dir, a.tone, a.relTone], ['7 km/h', -1, TONE.white, TONE.dim], 'pulling away: the speed dim');
     m = new HudModel();
     feed(m, [30, 30.1, 30]);
-    assert.deepStrictEqual([m.view(false).ahead.rel, m.view(false).ahead.relTone], ['=', TONE.dim], 'steady');
+    assert.deepStrictEqual([m.view(false).ahead.rel, m.view(false).ahead.dir, m.view(false).ahead.relTone], ['0 km/h', 0, TONE.dim], 'steady');
+    /* in 5 cm steps, with the car's other signals changing in between (no new sample): still the right speed */
+    m = new HudModel();
+    for (let i = 0; i <= 30; i++) {
+        const t = i * 100, g = Math.round((40 - i * 0.1 * 20 / 3.6) / 0.05) * 0.05;
+        m.update(car({ gapM: g, gapAt: t, aheadId: 2, stage: 'D' }), t);
+        m.update(car({ gapM: g, gapAt: t, aheadId: 2, stage: 'D', rpm: 1500 + i }), t + 50);
+    }
+    assert(Math.abs(m.closingKmh() - 20) < 1, `20 km/h in 5 cm steps: ${m.closingKmh()}`);
+    /* the radar loses the car a moment: it stays, its speed blank, then goes */
+    m.update(car({ gapM: null, stage: 'D' }), 3100);
+    assert.deepStrictEqual([m.ahead().text, m.ahead().rel, m.ahead().held], [m.ahead().text, '', true], 'held');
+    m.update(car({ gapM: null, stage: 'D' }), 3100 + 1600);
+    assert.strictEqual(m.ahead(), null, 'gone after the hold');
 });
 
 test('model: another car, a jump or no car starts the rate again', () => {
@@ -186,11 +274,11 @@ test('model: another car, a jump or no car starts the rate again', () => {
     assert(m.closingKmh() !== null);
     m.update(car({ gapM: 20, aheadId: 2 }), 3000);
     assert.strictEqual(m.closingKmh(), null, 'another car');
-    m.update(car({ gapM: 19, aheadId: 2 }), 4000);
-    m.update(car({ gapM: 60, aheadId: 2 }), 4500);
-    assert.strictEqual(m.closingKmh(), null, 'a jump of 82 m/s');
+    m.update(car({ gapM: 19, aheadId: 2 }), 3100);
+    m.update(car({ gapM: 60, aheadId: 2 }), 3200);
+    assert.strictEqual(m.closingKmh(), null, 'a jump of 41 m');
     m.update(car({ gapM: null }), 5000);
-    assert.strictEqual(m.view(false).ahead, null, 'no car');
+    assert.strictEqual(m.view(false).ahead, null, 'no car (after the hold)');
     /* the rate needs RATE_MIN_MS of samples */
     m.update(car({ gapM: 30, aheadId: 3 }), 6000);
     m.update(car({ gapM: 29.9, aheadId: 3 }), 6000 + RATE_MIN_MS / 2);
@@ -218,7 +306,7 @@ test('model: Sport: rev band, rpm, g, oil and coolant with their warnings', () =
     assert.strictEqual(v.mode, 'sport');
     assert.deepStrictEqual([v.gear, v.rpm], ['3', '6030']);
     assert(Math.abs(v.rev - 6034 / 7000) < 1e-9);
-    assert.deepStrictEqual([v.oil, v.coolant], [{ text: 'OIL 60°', tone: TONE.amber }, { text: 'H₂O 90°', tone: TONE.white }],
+    assert.deepStrictEqual([v.oil, v.coolant], [{ text: 'OIL 60°', tone: TONE.amber }, { text: 'H2O 90°', tone: TONE.white }],
         'cold oil: amber');
     assert.deepStrictEqual([v.g.text, v.g.known], ['1.00 g', true]);
     assert(Math.abs(v.g.x - 0.5) < 1e-9 && Math.abs(v.g.y + 0.8 / 1.2) < 1e-9);
@@ -261,6 +349,10 @@ class FakeRender extends EventEmitter {
     drop(ref) { this.layers.delete(ref); this.calls.push(['drop', ref]); }
 }
 
+/* a layer's top on the 800x480 HUD: a text's baseline less its font's */
+const FONT_DATA = require('../src/hud_font_data.js');
+const ty = (n, r) => { r = r || LAYOUT[n]; return r.font ? r.base - FONT_DATA[r.font].base : r.y; };
+
 function rig(targets, status, layout) {
     const signals = new EventEmitter();
     signals.car = car({});
@@ -277,14 +369,14 @@ function rig(targets, status, layout) {
     return { r, signals, cr: () => cr, st, shown, send, layer: (n) => cr.layers.get(r._layers[n].ref), advance: (dt) => { t += dt; } };
 }
 
-test('drawing: every layer made once, hidden, on the hud target; four fonts; nothing shown without signals', async () => {
+test('drawing: every layer made once, hidden, on the hud target; five fonts; nothing shown without signals', async () => {
     const x = rig('map:1088x480,panel:1920x720,hud:800x480');
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
     const cr = x.cr();
     const kinds = {};
     cr.calls.filter((c) => ['font', 'text', 'effect'].indexOf(c[0]) >= 0).forEach((c) => { kinds[c[0]] = (kinds[c[0]] || 0) + 1; });
-    assert.deepStrictEqual(kinds, { font: 4, text: 11, effect: 9 });
+    assert.deepStrictEqual(kinds, { font: 5, text: 11, effect: 11 });
     [...cr.layers.values()].filter((l) => l.kind !== 'font').forEach((l) => {
         assert.strictEqual(l.target, 'hud');
         assert.strictEqual(l.klass, 'overlay');
@@ -299,7 +391,7 @@ test('drawing: every layer made once, hidden, on the hud target; four fonts; not
     /* the route's layers clear of the comfort view's, and in Sport of Sport's */
     const box = (n, sport) => {
         const r = Object.assign({}, LAYOUT[n], sport && LAYOUT[n].sport ? LAYOUT[n].sport : {});
-        return { x: r.x, y: r.y, w: r.w, h: r.font ? x.r._fonts[r.font].lineHeight : r.h };
+        return { x: r.x, y: ty(n, r), w: r.w, h: r.font ? x.r._fonts[r.font].lineHeight : r.h };
     };
     const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     NAV_PARTS.forEach((p) => {
@@ -321,20 +413,25 @@ test('drawing: comfort: the gear and the car ahead, its colour with the closing 
     x.r._draw();
     assert.deepStrictEqual(x.shown(), ['gear']);
     assert.strictEqual(x.layer('gear').text, 'D4');
-    [40, 38, 36, 34].forEach((g, i) => x.send({ gapM: g, aheadId: 3 }, i ? 1000 : 0));
+    /* closing at 2 m/s (7 km/h), as the radar sends it: ten samples a second */
+    for (let i = 0; i <= 30; i++) x.send({ gapM: 40 - i * 0.2, aheadId: 3 }, i ? 100 : 0);
     x.r._draw();
-    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'rel']);
-    assert.deepStrictEqual([x.layer('gap').text, x.layer('rel').text], ['34 m', '▲ 7 km/h']);
-    assert.deepStrictEqual(x.layer('gap').color, [1, 0.72, 0.1, 1], 'amber');
-    assert.deepStrictEqual(x.layer('car').u.u_color, [1, 0.72, 0.1, 1], 'the car amber too');
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'rel', 'relIcon']);
+    assert.deepStrictEqual([x.layer('gap').text, x.layer('rel').text], ['34 m', '7 km/h']);
+    assert.deepStrictEqual(x.layer('relIcon').u.u_dir, [1], 'closing: the chevron up');
+    assert.deepStrictEqual(x.layer('gap').color, COLORS[TONE.amber], 'amber');
+    assert.deepStrictEqual(x.layer('car').u.u_color, COLORS[TONE.amber], 'the car amber too');
     const before = x.cr().calls.length;
     x.r._draw();
     assert.strictEqual(x.cr().calls.length, before, 'nothing changed: nothing sent');
     x.send({ blindLeft: true });
-    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'glowL', 'rel'], 'the glow without waiting for the tick');
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'glowL', 'rel', 'relIcon'], 'the glow without waiting for the tick');
     assert.deepStrictEqual(x.layer('glowL').u.u_side, [0]);
     assert.deepStrictEqual(x.layer('glowR').u.u_side, [1]);
     x.send({ blindLeft: false, gapM: null, aheadId: null });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear'], 'the radar lost it a moment: held, its speed blank');
+    x.send({}, 1600);
     x.r._draw();
     assert.deepStrictEqual(x.shown(), ['gear']);
     x.r.setEnabled(false);
@@ -348,31 +445,32 @@ test('drawing: Sport: rev band, big gear, rpm, g, the car ahead, temperatures', 
     x.r._draw();
     assert.deepStrictEqual(x.shown(), SHOWS.sport.slice().sort());
     assert.deepStrictEqual([x.layer('big').text, x.layer('rpm').text, x.layer('gText').text, x.layer('sportGap').text, x.layer('temps').text],
-        ['3', '5000 rpm', '0.32 g', '25 m', 'OIL 100°   H₂O 92°']);
+        ['3', '5000 rpm', '0.32 g', '25 m', 'OIL 100°   H2O 92°']);
     assert(Math.abs(x.layer('rev').u.u_rev[0] - 5000 / 7000) < 1e-9);
     assert.deepStrictEqual(x.layer('rev').u.u_red, [0.86]);
     x.send({ oilC: 50 });
     x.r._draw();
-    assert.deepStrictEqual(x.layer('temps').color, [1, 0.72, 0.1, 1], 'cold oil: amber');
+    assert.deepStrictEqual(x.layer('temps').color, COLORS[TONE.amber], 'cold oil: amber');
     x.send({ mode: 'comfort' });
     x.r._draw();
     assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear'], 'back to comfort');
     x.r.setEnabled(false);
 });
 
-test('drawing: the HUD map on screen or a route guiding: everything but the blind spot steps aside', async () => {
+test('drawing: the HUD map beside the readouts; a route guiding BMW\'s arrows: everything but the blind spot steps aside', async () => {
     const x = rig('hud:800x480', { hud: 1, hud_state: 'showing' });
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
     x.send({ stage: 'D', gear: 2, gapM: 30, aheadId: 1, blindRight: true });
-    assert.deepStrictEqual(x.shown(), ['glowR']);
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'glowR'], 'the map in the guidance\'s place: the readouts stay');
     assert.strictEqual(hudMapShown({ hud: 1, hud_state: 'showing', hud_standby: 1 }), false, 'between junctions');
     assert.strictEqual(hudMapShown({ hud: 1, hud_state: 'showing', bmw_route: 1 }), false, 'BMW\'s route');
     assert.strictEqual(hudMapShown({ hud: 0, hud_state: 'showing' }), false, 'map not on the HUD');
     assert.strictEqual(hudMapShown(null), false, 'no waze-on-cluster');
     x.st.value = { hud: 1, hud_state: 'showing', hud_standby: 1, guiding: 1 };
-    await sleep(1300);
-    assert.deepStrictEqual(x.shown(), ['glowR'], 'between junctions while a route guides: BMW\'s arrows have the HUD');
+    await until('aside', () => x.shown().indexOf('gear') < 0, 2500);
+    assert.deepStrictEqual(x.shown(), ['glowR'], 'between junctions while a route guides with nothing to draw: BMW\'s arrows have the HUD');
     x.st.value = { hud: 1, hud_state: 'showing', hud_standby: 1 };
     await until('the route over', () => x.shown().indexOf('gear') >= 0, 2500);
     assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'glowR']);
@@ -382,8 +480,9 @@ test('drawing: the HUD map on screen or a route guiding: everything but the blin
         [true, true, false, false]);
     const n = { kind: 'right', dist: '300 m', road: 'Main St' };
     assert.deepStrictEqual([stepAside({ guiding: 1, nav: n }), stepAside({ bmw_route: 1, nav: n }),
-        stepAside({ guiding: 1, nav: n, hud: 1, hud_state: 'showing' }), stepAside({ guiding: 1, nav: { kind: 'warp' } })],
-    [false, false, true, true], 'with a manoeuvre to draw the readouts stay, but not over the junction map');
+        stepAside({ guiding: 1, nav: n, hud: 1, hud_state: 'showing' }), stepAside({ guiding: 1, nav: { kind: 'warp' } }),
+        stepAside({ guiding: 1, hud: 1, hud_state: 'showing' })],
+    [false, false, false, true, false], 'with a manoeuvre to draw, or the junction map, the readouts stay');
     x.r.setEnabled(false);
 });
 
@@ -474,10 +573,10 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     x.send({ mode: 'sport', gear: 3, rpm: 5000 });
     x.r._draw();
     assert.deepStrictEqual(x.shown(), ['big', 'navArrow', 'navBar', 'navDist', 'rpm', 'sportGap']);
-    assert.deepStrictEqual([x.layer('navArrow').x, x.layer('navArrow').w, x.layer('navBar').x], [360, 48, 580]);
+    assert.deepStrictEqual([x.layer('navArrow').x, x.layer('navArrow').w, x.layer('navBar').x], [362, 44, 590]);
     x.send({ mode: 'comfort' });
     x.r._draw();
-    assert.deepStrictEqual([x.layer('navArrow').w, x.layer('navBar').x], [80, 452], 'back in comfort, back in place');
+    assert.deepStrictEqual([x.layer('navArrow').w, x.layer('navBar').x], [68, 446], 'back in comfort, back in place');
     /* far off: no bar; no next turn known: none drawn */
     x.st.value = { guiding: 1, nav: { kind: 'keep_left', dist: '2.5 km', road: 'M50' } };
     await until('the next', () => x.layer('navDist').text === '2.5 km', 2500);
@@ -489,11 +588,12 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     await until('the lanes', () => x.shown().indexOf('navLanes') >= 0, 2500);
     assert.deepStrictEqual([x.layer('navLanes').u.u_n, x.layer('navLanes').u.u_ang.slice(0, 2), x.layer('navLanes').u.u_meta.slice(0, 2)],
         [[3], [-20, nav.NO_ANGLE], [2, -20]]);
-    assert(Math.abs(x.layer('navLanes').u.u_aspect[0] - 200 / 48) < 1e-9);
+    assert(Math.abs(x.layer('navLanes').u.u_aspect[0] - 200 / 46) < 1e-9);
     assert.deepStrictEqual([x.layer('navLanes').x, x.layer('navLanes').y], [LAYOUT.navLanes.x, LAYOUT.navLanes.y]);
-    /* the junction map on the HUD: it has the HUD */
+    /* the junction map on the HUD: it has the guidance's place, the readouts stay beside it */
     x.st.value = { guiding: 1, hud: 1, hud_state: 'showing', nav: st.nav };
-    await until('aside', () => x.shown().length === 0, 2500);
+    await until('the map', () => x.shown().indexOf('navArrow') < 0, 2500);
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear']);
     /* the route over */
     x.st.value = {};
     await until('the route over', () => x.shown().indexOf('gear') >= 0, 2500);
@@ -501,20 +601,70 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     x.r.setEnabled(false);
 });
 
-test('drawing: only live supported navigation renews HUD ownership, not previews or missing data', async () => {
+test('drawing: live navigation holds the HUD (BMW\'s arrows give way), with our arrow or the map; previews never', async () => {
     const x = rig('hud:800x480', { guiding: 1, nav_live: 1, nav: { kind: 'left', dist: '200 m' } });
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
     x.send({ stage: 'D', gear: 4, mode: 'comfort' });
-    await until('navigation claim', () => x.layer('navArrow').hud_nav_claim === 1, 2500);
+    await until('navigation claim', () => x.layer('navClaim').hud_nav_claim === 1, 2500);
+    assert.strictEqual(x.layer('navClaim').visible, 1);
     const count = () => x.cr().calls.filter((c) => c[0] === 'set' && c[2].hud_nav_claim === 1).length;
     const before = count();
     await until('lease renewed without a new manoeuvre', () => count() > before, 2500);
     x.st.value = { guiding: 1, nav_live: 0, nav: { kind: 'right', dist: '300 m' } };
-    await until('preview does not claim', () => x.layer('navArrow').hud_nav_claim === 0, 2500);
-    x.st.value = { guiding: 1, nav_live: 1, nav: { kind: 'other' } };
-    await until('unsupported manoeuvre yields', () => !x.shown().includes('navArrow'), 2500);
-    assert.strictEqual(x.layer('navArrow').hud_nav_claim, 0);
+    await until('preview does not claim', () => x.layer('navClaim').hud_nav_claim === 0, 2500);
+    assert(x.shown().includes('navArrow'), 'a preview still drawn');
+    x.st.value = { guiding: 1, nav_live: 1, nav: { kind: 'other', dist: '300 m' } };
+    await until('any manoeuvre claims', () => x.layer('navClaim').hud_nav_claim === 1, 2500);
+    assert(x.shown().includes('navArrow'), 'a manoeuvre without a shape of its own: drawn straight on');
+    x.st.value = { guiding: 1, nav_live: 1, hud: 1, hud_state: 'showing', nav: { kind: 'roundabout', dist: '120 m' } };
+    await until('the map', () => !x.shown().includes('navArrow'), 2500);
+    assert.strictEqual(x.layer('navClaim').hud_nav_claim, 1, 'the map shows the junction: the HUD still held');
+    x.st.value = { guiding: 1, nav_live: 1 };
+    await until('nothing to draw: let go', () => x.layer('navClaim').hud_nav_claim === 0, 2500);
+    x.r.setEnabled(false);
+});
+
+test('drawing: elements fade in and out; one shown again mid-fade comes back from where it was', async () => {
+    const x = rig('hud:800x480');
+    const anims = [];
+    x.r._fadeMs = 200;
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.cr().animate = (ref, o) => { anims.push(Object.assign({ ref: ref }, o)); return o.anim || anims.length; };
+    x.cr().curves = true;
+    x.send({ stage: 'D', gear: 4, mode: 'comfort' });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['gear']);
+    const a = anims.filter((m) => m.ref === x.r._layers.gear.ref);
+    assert.strictEqual(a.length, 1);
+    assert.deepStrictEqual([a[0].property, a[0].name, a[0].keys[0][4], a[0].keys[1][4], a[0].keys[1][0]], ['uniform', 'u_color', 0, 1, 200],
+        'the gear fades in');
+    x.advance(250);
+    x.send({ stage: 'P', gear: 0 });
+    x.send({ stage: null, gear: null });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['gear'], 'still shown while it fades out');
+    const out = anims.filter((m) => m.ref === x.r._layers.gear.ref).pop();
+    assert.deepStrictEqual([out.keys[0][4], out.keys[1][4]], [1, 0], 'fading out');
+    await sleep(300);
+    assert.deepStrictEqual(x.shown(), [], 'hidden once faded');
+    /* shown again halfway through a fade out: back up from where it was, over what is left */
+    x.send({ stage: 'D', gear: 3 });
+    x.r._draw();
+    x.advance(250);
+    x.send({ stage: null, gear: null });
+    x.r._draw();
+    x.advance(100);
+    x.send({ stage: 'D', gear: 3 });
+    x.r._draw();
+    const back = anims.filter((m) => m.ref === x.r._layers.gear.ref).pop();
+    assert.deepStrictEqual([back.keys[0][4], back.keys[1][4], back.keys[1][0]], [0.5, 1, 100]);
+    assert.deepStrictEqual(x.shown(), ['gear']);
+    /* the blind spot's glow, an effect: u_alpha */
+    x.send({ blindRight: true });
+    const g = anims.filter((m) => m.ref === x.r._layers.glowR.ref).pop();
+    assert.deepStrictEqual([g.name, g.keys[0][1], g.keys[1][1]], ['u_alpha', 0, 1]);
     x.r.setEnabled(false);
 });
 
@@ -525,8 +675,8 @@ test('drawing: the F Series HUD (480x240): the layout scaled; a hello without a 
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
     const g = x.layer('glowR');
-    assert.deepStrictEqual([g.x, g.y, g.w, g.h], [Math.round(632 * 0.6), 50, Math.round(56 * 0.6), 140]);
-    assert.strictEqual(x.layer('gap').h, Math.round(46 * 0.5), 'a text as high as its font\'s line, scaled');
+    assert.deepStrictEqual([g.x, g.y, g.w, g.h], [Math.round(640 * 0.6), 55, Math.round(48 * 0.6), 130]);
+    assert.strictEqual(x.layer('gap').h, Math.round(FONT_DATA.mid.line * 0.5), 'a text as high as its font\'s line, scaled');
     x.r.setEnabled(false);
     const y = rig('map:1088x480');
     y.r.setEnabled(true);
@@ -550,7 +700,9 @@ test('drawing: the baked fonts decode and fit their atlases', () => {
     const has = (name, s) => Array.from(s).every((c) => data[name].glyphs.some((g) => g[0] === c.codePointAt(0)));
     assert(has('mid', 'D4 P R N 123 m'));
     assert(has('big', '0123456789PRND'));
-    assert(has('small', '▲ 12 km/h ▼ = 6030 rpm 0.32 g OIL 100° H₂O 92° 25 m'));
+    assert(has('small', '12 km/h +− 6030 rpm 0.32 g OIL 100° H2O 92° 25 m 1.2 km 450 ft'));
+    assert(has('dist', '250 m 1.2 km 0,3 mi 500 ft 200 yd'));
+    Object.keys(data).forEach((name) => assert(data[name].base > 0 && data[name].base < data[name].line, `${name}: its baseline`));
 });
 
 test('drawing: the copies of cluster-render\'s client are the service\'s own', () => {
@@ -606,11 +758,11 @@ test('layout: the test\'s made-up car shows every state: closing amber and red, 
     for (let t = 0; t <= 24000; t += 100) {
         m.update(lay.fakeCar(t, 'comfort'), t);
         const a = m.view(false).ahead;
-        if (a && a.rel) { rels.add(a.rel[0]); tones.add(a.tone); }
+        if (a && a.rel) { rels.add(a.dir); tones.add(a.tone); }
         const v = m.view(false);
         assert(/^D[3-6]$/.test(v.gear), v.gear);
     }
-    assert(rels.has('▲') && rels.has('▼'), [...rels].join());
+    assert(rels.has(1) && rels.has(-1), [...rels].join());
     assert(tones.has(TONE.amber) && tones.has(TONE.red), 'amber and red');
     const s = new HudModel();
     let red = false, tempTones = new Set(), left = false, right = false;
@@ -633,16 +785,16 @@ test('drawing: the layers where the layout says, moved at once when it changes, 
     const x = rig('hud:800x480', null, lay.move(lay.normalize(null), 'gear', 30, -20));
     x.r.setEnabled(true);
     await until('ready', () => x.r.state() === 'waiting');
-    assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, LAYOUT.gear.y - 20], 'built where it was moved to');
-    assert.deepStrictEqual([x.layer('gap').x, x.layer('gap').y], [LAYOUT.gap.x, LAYOUT.gap.y]);
+    assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, ty('gear') - 20], 'built where it was moved to');
+    assert.deepStrictEqual([x.layer('gap').x, x.layer('gap').y], [LAYOUT.gap.x, ty('gap')]);
     const before = x.cr().calls.length;
     x.r.setOffsets(lay.move(lay.move(x.r.offsets(), 'ahead', -10, 6), 'blind', 8, 0));
     const sets = x.cr().calls.slice(before).filter((c) => c[0] === 'set' && c[2].x !== undefined);
     assert.deepStrictEqual(sets.map((c) => Object.keys(x.r._layers).find((n) => x.r._layers[n].ref === c[1])).sort(),
-        ['car', 'gap', 'glowL', 'glowR', 'rel'], 'only what moved is sent');
+        ['car', 'gap', 'glowL', 'glowR', 'rel', 'relIcon'], 'only what moved is sent');
     assert.deepStrictEqual([x.layer('car').x, x.layer('car').y], [LAYOUT.car.x - 10, LAYOUT.car.y + 6]);
     assert.deepStrictEqual([x.layer('glowL').x, x.layer('glowR').x], [LAYOUT.glowL.x - 8, LAYOUT.glowR.x + 8]);
-    assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, LAYOUT.gear.y - 20], 'the gear kept');
+    assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, ty('gear') - 20], 'the gear kept');
     const n = x.cr().calls.length;
     x.r.setOffsets(x.r.offsets());
     assert.strictEqual(x.cr().calls.length, n, 'the same layout again: nothing sent');
@@ -650,7 +802,7 @@ test('drawing: the layers where the layout says, moved at once when it changes, 
     const f = rig('hud:480x240', null, lay.move(lay.normalize(null), 'gear', 30, -20));
     f.r.setEnabled(true);
     await until('ready', () => f.r.state() === 'waiting');
-    assert.deepStrictEqual([f.layer('gear').x, f.layer('gear').y], [Math.round((LAYOUT.gear.x + 30) * 0.6), Math.round((LAYOUT.gear.y - 20) * 0.5)]);
+    assert.deepStrictEqual([f.layer('gear').x, f.layer('gear').y], [Math.round((LAYOUT.gear.x + 30) * 0.6), Math.round((ty('gear') - 20) * 0.5)]);
     f.r.setEnabled(false);
 });
 

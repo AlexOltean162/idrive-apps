@@ -103,6 +103,13 @@ const unsigned kHudMaxPct = 85;
  * fitted box. */
 const uint32_t kFSeriesHudWidth = 480, kFSeriesHudHeight = 240;
 const unsigned kHudStandardPct = 57;
+/* The G Series HUD's scene (800x480): the map sits in the corner where the
+ * HUD readouts draw the route's next turn (robertn_waze_cluster
+ * src/hud_readouts.js, its top right: x up to kHudCornerRight, y from
+ * kHudCornerTop), so the gear, the car ahead and BMW's own speed stay beside
+ * it. Its default size: kHudCornerWidth wide, at most kHudCornerHeight high. */
+const uint32_t kGSeriesHudWidth = 800, kGSeriesHudHeight = 480;
+const uint32_t kHudCornerRight = 688, kHudCornerTop = 100, kHudCornerWidth = 336, kHudCornerHeight = 192;
 /* The HUD map's zoom: 100 % (the whole picture) to this. */
 const unsigned kHudZoomMinPct = 100, kHudZoomMaxPct = 400;
 
@@ -113,11 +120,14 @@ struct FeedConfig {
     MapRect rect;             /* where in the target; unset: the map area */
     bool guide_hold = true;   /* the layer's guide_hold: BMW's turn box hidden while the map shows */
     /* On the HUD: the map's width in percent of the HUD's (its height follows
-     * the picture's shape, at most the HUD's), centred. 0: the kit's fitted
-     * box (about 57 %), or kHudStandardPct on the F Series HUD. */
+     * the picture's shape, at most the HUD's), centred; on the 800x480 HUD in
+     * its top right corner (kHudCornerRight, kHudCornerTop). 0: the kit's
+     * fitted box (about 57 %), kHudStandardPct on the F Series HUD, the
+     * corner's own size (kHudCornerWidth) on the 800x480 HUD. */
     unsigned hud_width_pct = 0;
-    /* On the HUD: the map moved from its centred place, in the HUD scene's
-     * pixels (+x right, +y down), held inside the HUD's scene. */
+    /* On the HUD: the map moved from its usual place (centred, or the 800x480
+     * HUD's corner), in the HUD scene's pixels (+x right, +y down), held
+     * inside the HUD's scene. */
     int hud_offset_x = 0, hud_offset_y = 0;
     /* On the HUD: kept shown over the stock HMI's pop-ups (the layer's
      * yield 0); else it gives way to them (cluster-render's hud_yield_slots). */

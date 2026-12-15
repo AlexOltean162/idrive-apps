@@ -19,14 +19,14 @@
 /* the elements, in the page's order: its layers, and the view the test shows it in */
 const ELEMENTS = [
     { id: 'gear', name: 'Gear', parts: ['gear'], view: 'comfort' },
-    { id: 'ahead', name: 'Car ahead', parts: ['car', 'gap', 'rel'], view: 'comfort' },
+    { id: 'ahead', name: 'Car ahead', parts: ['car', 'gap', 'relIcon', 'rel'], view: 'comfort' },
     { id: 'rev', name: 'Rev band', parts: ['rev'], view: 'sport' },
     { id: 'sportGear', name: 'Gear and rpm (Sport)', parts: ['big', 'rpm'], view: 'sport' },
     { id: 'g', name: 'G-forces', parts: ['g', 'gText'], view: 'sport' },
     { id: 'sportAhead', name: 'Car ahead (Sport)', parts: ['sportGap'], view: 'sport' },
     { id: 'temps', name: 'Oil and coolant', parts: ['temps'], view: 'sport' },
     { id: 'blind', name: 'Blind-spot glows', parts: ['glowL', 'glowR'], view: null },
-    { id: 'nav', name: 'Route guidance', parts: ['navArrow', 'navDist', 'navRoad', 'navBar', 'navThen', 'navThenDist', 'navLanes'], view: 'comfort' },
+    { id: 'nav', name: 'Route guidance', parts: ['navArrow', 'navDist', 'navRoad', 'navBar', 'navThen', 'navThenDist', 'navLanes', 'navClaim'], view: 'comfort' },
 ];
 /* how far an element may go from where it starts */
 const MAX_X = 300, MAX_Y = 200;

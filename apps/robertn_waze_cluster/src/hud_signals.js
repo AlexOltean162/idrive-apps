@@ -40,6 +40,13 @@ const GAP_FRONT_M = 0.05;
 const GAP2_M = 0.1;
 /* an event-only warning (the assisted driving view's) counts this long */
 const BLIND_EVENT_MS = 2000;
+/* the mirror warning request event, sent on change: held this long after its last sample */
+const MIRROR_EVENT_MS = 5000;
+/* a car ahead source counts this long after its last sample: the other one's "nothing" meanwhile is not taken,
+ * so the two don't take turns (the readout blinking, the closing speed starting again each time) */
+const AHEAD_SOURCE_MS = 1200;
+/* the engine above this (rpm), or a gear in: the car drives (the mirror lamps are read) */
+const DRIVING_RPM = 350;
 /* a proxy that failed to set up is tried again after this, doubling up to RETRY_MAX_MS */
 const RETRY_MS = 5000;
 const RETRY_MAX_MS = 120000;
@@ -47,7 +54,7 @@ const RETRY_MAX_MS = 120000;
 const AVAILABLE_MS = 30000;
 /* the first RAW_LOGS different messages of these go to the log as they came, to check their scaling on a car */
 const RAW_LOGGED = ['DataFrontVehicle', 'GapVehicleDrivingAhead', 'lateralCollisionAvoidanceQualifiers',
-    'assistedDrivingViewLcaInput', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2'];
+    'assistedDrivingViewLcaInput', 'requestWarningSteeringWheelExteriorMirror', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2'];
 const RAW_LOGS = 8;
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
@@ -99,10 +106,16 @@ function driveModeOf(raw) {
     return null;
 }
 
-/* a lane change warning side: a number above 0, or a name with WARNING that is not NO_... */
+/* a lane change warning side: a number 1-12 (0 none, 13 a display fault, 255 invalid), or a name that is not
+ * a "no warning", "off", "invalid" or the like: WARNING_LEFT, ACUTE_WARNING_RIGHT_AND_STEERING, PREWARNING,
+ * INFORMATION, LEVEL_1, ON... */
+const WARN_OFF = /(^|_)(NO|NONE|OFF|INACTIVE|INVALID|UNKNOWN|NOT|IDLE|STANDBY|FAULT|ERROR|UNAVAILABLE|DEACTIVATED|SNA|RESERVED)(_|$)/i;
 function warnOn(v) {
-    if (isNum(v)) return v > 0;
-    return typeof v === 'string' && /WARNING/.test(v) && !/^NO_/.test(v);
+    if (isNum(v)) return v >= 1 && v <= 12;
+    if (typeof v === 'boolean') return v;
+    if (typeof v !== 'string' || !v.trim()) return false;
+    if (/^\d+$/.test(v.trim())) return warnOn(Number(v.trim()));
+    return !WARN_OFF.test(v.trim());
 }
 
 /* the lane change warning's struct, as the field or the view's event carries it -> { left, right } or null */
@@ -112,6 +125,15 @@ function laneChangeOf(msg) {
     const sides = data.statusLaneChangeWarning;
     if (!sides || typeof sides !== 'object') return null;
     return { left: warnOn(sides.statusLaneChangeWarningLeft), right: warnOn(sides.statusLaneChangeWarningRight) };
+}
+
+/* LateralCollisionAvoidance's requestWarningSteeringWheelExteriorMirror: the mirror lamps asked for -> { left, right } */
+function mirrorRequestOf(msg) {
+    const d = msg && typeof msg === 'object' ? (msg.requestWarningSteeringWheelExteriorMirror || msg) : null;
+    if (!d || typeof d !== 'object') return null;
+    const l = d.requestExteriorMirrorDisplayWarningLeftHand, r = d.requestExteriorMirrorDisplayWarningRightHand;
+    if (l === undefined && r === undefined) return null;
+    return { left: warnOn(l), right: warnOn(r) };
 }
 
 /* DataFrontVehicle -> { id, gapM } (id null: no car ahead) */
@@ -130,7 +152,7 @@ function gapAheadOf(msg) {
 }
 
 class HudSignals extends EventEmitter {
-    /* o.build(iface, instance) -> Promise of a typed proxy; o.log; o.now */
+    /* o.build(iface, instance) -> Promise of a typed proxy; o.log; o.now; o.lamps */
     constructor(o) {
         super();
         this._build = o.build;
@@ -138,8 +160,13 @@ class HudSignals extends EventEmitter {
         this._now = o.now || Date.now;
         this.car = { rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null,
             mode: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0 };
-        this._front = null;     /* DataFrontVehicle's, while it has a car */
+        this._src = { front: null, gap2: null };   /* each car ahead source's last { id, m, at } (m null: none) */
         this._blindField = false;   /* the field (state) has given a warning; the event's expire */
+        this._blindSome = { left: false, right: false };    /* SOME/IP's */
+        this._blindMirror = { left: false, right: false, at: 0 };   /* the mirror request event's */
+        this._blindLamps = { left: false, right: false };   /* the mirror lamps' (hud_mirror.js) */
+        /* o.lamps(onChange) -> the mirror lamps' reader (hud_mirror.js MirrorLamps), optional */
+        this._lamps = o.lamps ? o.lamps((l, r) => this.lamps(l, r)) : null;
         this._proxies = [];
         this._timers = [];
         this._stopped = true;
@@ -196,19 +223,18 @@ class HudSignals extends EventEmitter {
                 DataFrontVehicle: (v) => {
                     const f = frontVehicleOf(v);
                     if (!f) return;
-                    this._front = f.id === null ? null : f;
-                    if (this._front) this._ahead(f.id, f.gapM);
-                    else this._ahead(null, null);
+                    this._source('front', f.id, f.gapM);
                 },
-                GapVehicleDrivingAhead: (v) => {
-                    /* DataFrontVehicle's gap first, while it has one */
-                    if (this._front && this._front.gapM !== null) return;
-                    const m = gapAheadOf(v);
-                    this._ahead(m === null ? null : (this.car.aheadId === null ? 0 : this.car.aheadId), m);
-                },
+                GapVehicleDrivingAhead: (v) => this._source('gap2', 'g', gapAheadOf(v)),
             }],
             ['de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance', '1', {
                 lateralCollisionAvoidanceQualifiers: (v) => this._blind(laneChangeOf(v), true),
+                requestWarningSteeringWheelExteriorMirror: (v) => {
+                    const m = mirrorRequestOf(v);
+                    if (!m) return;
+                    this._blindMirror = { left: m.left, right: m.right, at: this._now() };
+                    this._blindMerge();
+                },
             }],
             ['de.bmw.dass.driverassistanceapplications.AssistedDrivingViewLateralCollisionAvoidance', '1', {
                 assistedDrivingViewLcaInput: (v) => this._blind(laneChangeOf(v), false),
@@ -216,10 +242,32 @@ class HudSignals extends EventEmitter {
         ];
     }
 
-    _ahead(id, gapM) {
-        this.car.aheadId = gapM === null ? null : id;
-        this.car.gapM = gapM;
-        this.car.gapAt = this._now();
+    /* a car ahead source's sample (m null: it sees none). DataFrontVehicle's first: GapVehicleDrivingAhead's
+     * only while DataFrontVehicle has had no car for AHEAD_SOURCE_MS; a source's "none" clears the car only
+     * once the other has had none for as long. */
+    _source(name, id, m) {
+        const now = this._now();
+        this._src[name] = { id: m === null ? null : id, m: m, at: now };
+        const fresh = (s) => s && now - s.at <= AHEAD_SOURCE_MS;
+        const f = this._src.front, g = this._src.gap2;
+        let use = null;
+        if (f && f.m !== null && fresh(f)) use = f;
+        else if (g && g.m !== null && fresh(g) && !(f && f.m !== null && fresh(f))) {
+            /* the car the front source had is still the one the other measures: its id kept */
+            use = { id: this.car.aheadId !== null ? this.car.aheadId : g.id, m: g.m };
+        }
+        if (use) {
+            this.car.aheadId = use.id;
+            this.car.gapM = use.m;
+            this.car.gapAt = now;
+            return;
+        }
+        /* this source has none: the car goes once neither has seen it lately */
+        const other = name === 'front' ? g : f;
+        if (other && other.m !== null && fresh(other)) return;
+        this.car.aheadId = null;
+        this.car.gapM = null;
+        this.car.gapAt = now;
     }
 
     _blind(lc, field) {
@@ -227,29 +275,58 @@ class HudSignals extends EventEmitter {
         /* the field is state: once it has spoken, the event's samples are second */
         if (!field && this._blindField) return;
         if (field) this._blindField = true;
-        this.car.blindLeft = lc.left;
-        this.car.blindRight = lc.right;
+        this._blindSome = { left: lc.left, right: lc.right };
         this.car.blindAt = field ? Infinity : this._now();
+        this._blindMerge();
+    }
+
+    /* the mirror lamps (hud_mirror.js) */
+    lamps(left, right) {
+        this._blindLamps = { left: !!left, right: !!right };
+        this._blindMerge();
+        if (!this._stopped) this.emit('change', this.car);
+    }
+
+    /* a car in the blind spot by any source */
+    _blindMerge() {
+        const m = this._blindMirror;
+        const mirror = m.at && this._now() - m.at <= MIRROR_EVENT_MS;
+        this.car.blindLeft = !!(this._blindSome.left || this._blindLamps.left || (mirror && m.left));
+        this.car.blindRight = !!(this._blindSome.right || this._blindLamps.right || (mirror && m.right));
+    }
+
+    /* the car drives: a gear in, or the engine running */
+    driving() {
+        const c = this.car;
+        return c.stage === 'D' || c.stage === 'R' || (isNum(c.gear) && c.gear !== 0) || (isNum(c.rpm) && c.rpm > DRIVING_RPM);
     }
 
     start() {
         if (!this._stopped) return;
         this._stopped = false;
         this.watches().forEach((w) => this._watch(w[0], w[1], w[2], RETRY_MS));
+        if (this._lamps) this._lamps.start();
         /* an event's warning goes when its samples stop */
         this._expire = setInterval(() => {
             const c = this.car;
-            if ((c.blindLeft || c.blindRight) && c.blindAt !== Infinity && this._now() - c.blindAt > BLIND_EVENT_MS) {
-                c.blindLeft = false;
-                c.blindRight = false;
-                this.emit('change', c);
+            const now = this._now();
+            let changed = false;
+            if ((this._blindSome.left || this._blindSome.right) && c.blindAt !== Infinity && now - c.blindAt > BLIND_EVENT_MS) {
+                this._blindSome = { left: false, right: false };
+                changed = true;
             }
-        }, 500);
+            const was = (c.blindLeft ? 1 : 0) + (c.blindRight ? 2 : 0);
+            this._blindMerge();
+            if (was !== (c.blindLeft ? 1 : 0) + (c.blindRight ? 2 : 0)) changed = true;
+            if (this._lamps) this._lamps.setActive(this.driving());
+            if (changed) this.emit('change', c);
+        }, 250);
     }
 
     stop() {
         this._stopped = true;
         clearInterval(this._expire);
+        if (this._lamps) this._lamps.stop();
         this._timers.forEach(clearTimeout);
         this._timers = [];
         this._proxies.forEach((p) => { try { if (p.shutdown) p.shutdown(); } catch (e) { /* gone */ } });
@@ -309,4 +386,4 @@ class HudSignals extends EventEmitter {
 }
 
 module.exports = { HudSignals, scaled, gearOf, stageOf, selectionOf, driveModeOf, laneChangeOf, frontVehicleOf,
-    gapAheadOf, BLIND_EVENT_MS };
+    gapAheadOf, mirrorRequestOf, warnOn, BLIND_EVENT_MS, AHEAD_SOURCE_MS };

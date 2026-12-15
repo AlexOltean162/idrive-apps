@@ -1411,8 +1411,8 @@ static void renderer_hud_resized()
     run();
     unsigned right = 0, bottom = 0;
     const bool first = extent(r.layer_op(), &right, &bottom);
-    ok("HUD resized: the layer first made for 800x480, the kit's fitted box (452x200 at 173,140)",
-       first && right == 625 && bottom == 340);
+    ok("HUD resized: the layer first made for 800x480, in the guidance's corner (its right at 688, from 100 down, at most 192 high)",
+       first && right == 688 && bottom > 100 && bottom <= 292);
     r.targets = "map:1088x480,panel:1920x720,hud:480x240";
     r.hang_up();
     run();
@@ -1440,8 +1440,8 @@ static void renderer_hud_resized()
     r.targets = "map:1088x480,panel:1920x720,hud:800x480";
     r.hang_up();
     run();
-    ok("HUD resized back to 800x480: the kit's fitted box as before (452x200 at 173,140)",
-       extent(r.layer_op(), &right, &bottom) && right == 625 && bottom == 340);
+    ok("HUD resized back to 800x480: in the guidance's corner as before",
+       extent(r.layer_op(), &right, &bottom) && right == 688 && bottom > 100 && bottom <= 292);
     r.targets = "map:1088x480,panel:1920x720,hud:353x203";
     r.hang_up();
     run();
@@ -2193,18 +2193,19 @@ int main()
     /* ---- the HUD map's size ---- */
     const crs::Layer *hl = layer_on(2);
     const unsigned default_w = hl ? hl->params.rect.w : 0;
-    ok("the default HUD map is the kit's fitted box, narrower than the HUD", hl && default_w > 0 && default_w < 800);
+    ok("the default HUD map is the corner's, 336 wide at most, top right (its right at 688, its top at 100)",
+       hl && default_w > 0 && default_w <= 336 && hl->params.rect.x + default_w == 688 && hl->params.rect.y == 100);
     feeds.set_hud_width(100);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("100 %: held to the widest, 85 % (680x300), the picture's shape kept, centred",
-       hl && hl->params.rect.w == 680 && hl->params.rect.h == 300 && hl->params.rect.x == 60 && hl->params.rect.y == 90 &&
+    ok("100 %: held to the widest, 85 % (680x300), the picture's shape kept, in the corner (8,100)",
+       hl && hl->params.rect.w == 680 && hl->params.rect.h == 300 && hl->params.rect.x == 8 && hl->params.rect.y == 100 &&
            feeds.status("decode").hud_width_pct == 85);
     feeds.set_hud_width(40);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("40 %: resized live, centred", hl && hl->params.rect.w == 320 && hl->params.rect.h == 140 &&
-                                      hl->params.rect.x == 240 && hl->params.rect.y == 169);
+    ok("40 %: resized live, in the corner", hl && hl->params.rect.w == 320 && hl->params.rect.h == 140 &&
+                                           hl->params.rect.x == 368 && hl->params.rect.y == 100);
     /* the frame goes at the size it is shown: 320x140, 67,200 B instead of 783,360 */
     crs::FakeGraph *g40 = b.gpu.graph("hud");
     bool small = false;
@@ -2231,7 +2232,7 @@ int main()
     feeds.set_hud_offset(100, -50);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("moved: 100 right, 50 up from the centre (240,169 -> 340,119)", hl && hl->params.rect.x == 340 && hl->params.rect.y == 119 &&
+    ok("moved: 100 right, 50 up from the corner (368,100 -> 468,50)", hl && hl->params.rect.x == 468 && hl->params.rect.y == 50 &&
                                                                           hl->params.rect.w == 320 && hl->params.rect.h == 140);
     ok("moved: the same layer, only its place changed (no new texture)", hl && hl->id() == ref40);
     ok("moved: the status carries the offset", feeds.status("decode").hud_offset_x == 100 && feeds.status("decode").hud_offset_y == -50);
@@ -2240,8 +2241,8 @@ int main()
     hl = layer_on(2);
     ok("moved too far: held inside the HUD (its bottom right corner)",
        hl && hl->params.rect.x + hl->params.rect.w == 800 && hl->params.rect.y + hl->params.rect.h >= 479 && hl->params.rect.y + hl->params.rect.h <= 480);
-    ok("moved too far: the offset reported as far as it goes (240,170 for 320x140)",
-       feeds.status("decode").hud_offset_x == 240 && feeds.status("decode").hud_offset_y == 170);
+    ok("moved too far: the offset reported as far as it goes (112,239 for 320x141 from 368,100)",
+       feeds.status("decode").hud_offset_x == 112 && feeds.status("decode").hud_offset_y == 239);
     feeds.set_hud_offset(-800, -800);
     bpump(300, &f2);
     hl = layer_on(2);
@@ -2250,16 +2251,16 @@ int main()
     feeds.set_hud_width(60);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("resized while moved: the new size, still moved (60 %: 480x211 centred at 160,134, so 130,154)",
-       hl && hl->params.rect.w == 480 && hl->params.rect.x == 130 && hl->params.rect.y == 154);
-    feeds.set_hud_offset(200, 0);
+    ok("resized while moved: the new size, still moved (60 %: 480 wide in the corner at 208,100, so 178,120)",
+       hl && hl->params.rect.w == 480 && hl->params.rect.x == 178 && hl->params.rect.y == 120);
+    feeds.set_hud_offset(-200, 0);
     feeds.set_hud_width(85);
     bpump(300, &f2);
     feeds.set_hud_width(40);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("moved, made larger (held to 60 px) and smaller again: back where it was asked (240+200 = 440)",
-       hl && hl->params.rect.x == 440 && feeds.status("decode").hud_offset_x == 200);
+    ok("moved, made larger (held to the left edge) and smaller again: back where it was asked (368-200 = 168)",
+       hl && hl->params.rect.x == 168 && feeds.status("decode").hud_offset_x == -200);
     feeds.set_hud_offset(-30, 20);
     feeds.set_hud_width(60);
     bpump(300, &f2);

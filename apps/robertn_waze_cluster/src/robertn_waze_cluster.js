@@ -83,6 +83,7 @@ const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 const { ClusterRender } = require('./cluster_render_client.js');
 const { HudSignals } = require('./hud_signals.js');
+const { MirrorLamps } = require('./hud_mirror.js');
 const { HudReadouts } = require('./hud_readouts.js');
 const { HudSetting } = require('./hud_setting.js');
 const hudLayout = require('./hud_layout.js');
@@ -214,7 +215,9 @@ class WazeClusterApp extends OnlineApp {
         this._hudSetting = new HudSetting({ log: logger });
         this._readouts = new HudReadouts({
             log: logger,
-            signals: new HudSignals({ build: (iface, instance) => someipBuilders.buildTypedProxy(iface, instance), log: logger }),
+            signals: new HudSignals({ build: (iface, instance) => someipBuilders.buildTypedProxy(iface, instance), log: logger,
+                lamps: (onChange) => new MirrorLamps({ build: (iface, instance) => someipBuilders.buildTypedProxy(iface, instance),
+                    log: logger, onChange: onChange }) }),
             render: () => new ClusterRender('robertn_waze_cluster_hud'),
             layout: this._hudSetting.layout,
         });

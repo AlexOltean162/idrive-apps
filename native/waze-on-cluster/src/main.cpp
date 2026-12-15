@@ -620,6 +620,11 @@ int serve(Config cfg)
         const bool status_write_due = last_status_write < 0 || now - last_status_write >= 1000;
         const bool status_due = last_status_report < 0 || now - last_status_report >= 500 ||
                                 control_ev || renderer_ev || stream_changed || status_write_due;
+        /* Live guidance, whose turns the HUD draws in place of BMW's own: the
+         * navigation guiding, or not saying (a phone's manoeuvre still coming)
+         * while it isn't BMW's own route; never the app's example. */
+        const bool nav_live = guided && !server.example_active() && feed.maneuver().kind != Maneuver::None &&
+                              (guidance.guiding() == 1 || (guidance.guiding() < 0 && !guidance.bmw_route()));
         if (status_due) {
             const FeedStatus fs = feed.status(producer.decode_status(), producer.stream_reason());
             active = live || control.owner_fd() >= 0 || fs.state != "idle" ||
@@ -629,7 +634,7 @@ int serve(Config cfg)
                                                        feed.card_has_map(),
                                                    guidance.guiding(), guidance.nav_view()),
                                  nav_json(feed.maneuver()),
-                                 guided && guidance.guiding() == 1 && !server.example_active());
+                                 nav_live);
             /* The frame rate changes the status every second; the log keeps
              * to its state, reason and target, so the app's last lines are not
              * all status. */
@@ -677,7 +682,7 @@ int serve(Config cfg)
             const bool status_changed = status != last_status_json;
             // The HUD uses the status file's mtime as a heartbeat, including
             // while a maneuver is unchanged. Older clients ignore this refresh.
-            if (status_changed || (guided && guidance.guiding() == 1))
+            if (status_changed || (guided && guidance.guiding() == 1) || nav_live)
                 write_sibling_file(cfg.str("fifo_path"), "status.json", status);
             last_status_json = status;
             /* The framing probe and the renderer's own status (targets, the
