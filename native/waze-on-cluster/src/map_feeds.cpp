@@ -129,6 +129,14 @@ void MapFeeds::set_hud_keep_shown(bool keep)
         hud_->set_hud_keep_shown(keep);
 }
 
+void MapFeeds::set_hud_zoom(unsigned pct)
+{
+    pct = pct < kHudZoomMinPct ? kHudZoomMinPct : pct > kHudZoomMaxPct ? kHudZoomMaxPct : pct;
+    base_.hud_zoom_pct = pct;
+    if (hud_)
+        hud_->set_hud_zoom(pct);
+}
+
 void MapFeeds::set_hud_junctions(bool on)
 {
     if (on == base_.hud_junctions)
@@ -164,6 +172,14 @@ void MapFeeds::set_turn_card(bool on, bool top)
     send_card();
 }
 
+void MapFeeds::set_turn_card_place(int dx, int dy, unsigned scale_pct)
+{
+    card_dx_ = dx;
+    card_dy_ = dy;
+    card_scale_ = scale_pct;
+    send_card();
+}
+
 void MapFeeds::set_maneuver(const Maneuver &m)
 {
     if (m == maneuver_)
@@ -185,8 +201,9 @@ void MapFeeds::send_card()
      * (turn_card.h) */
     const bool compact = !card_top_;
     render_turn_card(maneuver_, &card_, compact);
-    cluster_->set_card(&card_, kTurnCardW, compact ? kTurnCardCompactH : kTurnCardH, kTurnCardX,
-                       card_top_ ? kTurnCardTopY : kTurnCardBottomY);
+    cluster_->set_card_scale(card_scale_);
+    cluster_->set_card(&card_, kTurnCardW, compact ? kTurnCardCompactH : kTurnCardH, kTurnCardX + card_dx_,
+                       (card_top_ ? kTurnCardTopY : kTurnCardBottomY) + card_dy_);
 }
 
 void MapFeeds::set_guide_hold(bool hold)
@@ -342,6 +359,10 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     s.hud_width_pct = base_.hud_width_pct;
     s.hud_keep_shown = base_.hud_keep_shown;
     s.hud_junctions = base_.hud_junctions;
+    s.hud_zoom_pct = base_.hud_zoom_pct;
+    s.card_x = card_dx_;
+    s.card_y = card_dy_;
+    s.card_scale_pct = card_scale_;
     s.hud_standby = hud_ && hud_standby() && live_ && !frozen_ && picture_ == Picture::Shown;
     s.guiding = maneuver_.kind != Maneuver::None;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;

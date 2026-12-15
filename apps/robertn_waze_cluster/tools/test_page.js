@@ -287,9 +287,13 @@ async function main() {
     const main = xmlIds('1').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: \u2014', 'wocTurnCardShow Show an example', 'wocTurnCardHint ', 'wocLogs Logs',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: \u2014', 'wocTurnCardShow Show an example',
+        'wocCardPos Turn card position: \u2014', 'wocCardLeft Move left', 'wocCardRight Move right', 'wocCardUp Move up', 'wocCardDown Move down',
+        'wocCardSize Turn card size: \u2014', 'wocCardSmaller Smaller', 'wocCardBigger Bigger', 'wocCardReset Reset turn card',
+        'wocTurnCardHint ', 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudJunctions HUD map near junctions only', 'wocHudReadouts Gear, car ahead and Sport gauges on the HUD', 'wocHudLayout HUD layout', 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
+        'wocHudZoom HUD map zoom: \u2014', 'wocHudZoomOut Zoom out', 'wocHudZoomIn Zoom in',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
         'wocAaZoom Zoom: —', 'wocAaZoomOut Zoom out', 'wocAaZoomIn Zoom in', "wocAaCard Hide phone's turn card",
@@ -372,8 +376,10 @@ async function main() {
         await until('page shows the map', () => byName.wocMap.text === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}` && status.text === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture',
+            'wocCardBigger', 'wocCardDown', 'wocCardLeft', 'wocCardReset', 'wocCardRight', 'wocCardSmaller', 'wocCardUp', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudJunctions', 'wocHudKeep', 'wocHudLayout', 'wocHudLeft', 'wocHudReadouts', 'wocHudRight', 'wocHudUp',
+            'wocHudZoomIn', 'wocHudZoomOut',
             'wocLayoutDown', 'wocLayoutFine', 'wocLayoutLeft', 'wocLayoutReset', 'wocLayoutResetAll', 'wocLayoutRight', 'wocLayoutTest', 'wocLayoutUp',
             'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
@@ -451,6 +457,35 @@ async function main() {
             await sleep(450);
             card.press();
             await until('at the top again', () => render.turnCard === 'top' && card.text === 'Turn card: At the top' && show.enabled === true);
+            /* where it is and how big: each step to the render, which saves it, and the example shows where it lands */
+            const cardPos = byName.wocCardPos, cardSize = byName.wocCardSize;
+            await until('the card at its usual place, its own size', () => cardPos.text === 'Turn card position: Standard' &&
+                cardSize.text === 'Turn card size: 100 %' && byName.wocCardLeft.enabled === true && byName.wocCardReset.enabled === false);
+            await sleep(450);
+            byName.wocCardDown.press();
+            await until('moved down', () => render.cardPlace.y === 10 && cardPos.text === 'Turn card position: 10 px down');
+            assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'turn_card').slice(-1),
+                [{ cmd: 'turn_card', x: '0', y: '10', scale_pct: '100' }], 'the place to the render, the mode left as it is');
+            assert(OnlineApp.instance._control._turnCardExample !== null && render.maneuvers.slice(-1)[0].kind === 'left',
+                'the example shows where it lands');
+            await sleep(450);
+            byName.wocCardBigger.press();
+            await until('bigger', () => render.cardPlace.scale === 110 && cardSize.text === 'Turn card size: 110 %' && byName.wocCardReset.enabled === true);
+            await sleep(450);
+            byName.wocCardLeft.press();
+            await until('moved left', () => render.cardPlace.x === -10 && cardPos.text === 'Turn card position: 10 px left, 10 px down');
+            await sleep(450);
+            byName.wocCardReset.press();
+            await until('reset', () => render.cardPlace.x === 0 && render.cardPlace.y === 0 && render.cardPlace.scale === 100 &&
+                cardPos.text === 'Turn card position: Standard' && byName.wocCardReset.enabled === false);
+            render.cardPlace = null;   /* a render without the place */
+            render.announce(render.state, render.reason);
+            await until('a render without it: greyed', () => cardPos.text === 'Turn card position: \u2014' && byName.wocCardLeft.enabled === false &&
+                byName.wocCardBigger.enabled === false);
+            render.cardPlace = { x: 0, y: 0, scale: 100 };
+            render.announce(render.state, render.reason);
+            await sleep(450);
+            console.log('ok   the turn card\'s place and size: moved and sized a step at a time, the example showing it, reset; greyed with a render without them');
             render.received = render.received.filter((m) => m.cmd !== 'turn_card' && m.cmd !== 'maneuver');
             console.log('ok   the turn card: At the top as shipped, then Off, Below the arrow, At the top in turn as the render says; Show an example sends one, greyed while off');
 
@@ -621,6 +656,19 @@ async function main() {
         await until('whenever the map shows again', () => render.hudJunctions === 0 && junctions.selected === false &&
             patch.map.hud_junctions === 0);
         await sleep(450);
+        /* the HUD map's zoom: a step in or out, the render at once, patchd saves it */
+        const zoom = byName.wocHudZoom, zoomIn = byName.wocHudZoomIn, zoomOut = byName.wocHudZoomOut;
+        await until('the whole picture', () => zoom.text === 'HUD map zoom: 100 %' && zoomIn.enabled === true && zoomOut.enabled === false);
+        render.received.length = 0;
+        zoomIn.press();
+        await until('zoomed in', () => render.hudZoom === 125 && zoom.text === 'HUD map zoom: 125 %' && zoomOut.enabled === true);
+        assert.deepStrictEqual(render.received, [{ cmd: 'hud', hud_zoom_pct: '125' }], 'zoom: one command to the render');
+        await until('zoom saved', () => patch.received.some((m) => m.cmd === 'hud-zoom' && m.hud_zoom_pct === 125) && patch.map.hud_zoom_pct === 125);
+        await sleep(450);
+        zoomOut.press();
+        await until('the whole picture again', () => render.hudZoom === 100 && patch.map.hud_zoom_pct === 100 && zoomOut.enabled === false);
+        await sleep(450);
+        console.log('ok   the HUD map zoom: in and out a step, the render at once, patchd saves it');
         /* the HUD readouts: on by default, kept in the app's folder, each press switches them */
         const readouts = byName.wocHudReadouts;
         const readoutsFile = path.join(process.env.HOME, 'hud_readouts.json');

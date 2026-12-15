@@ -620,6 +620,36 @@ int main()
         ok("the app's off", s.set("off") && s.mode() == TurnCardSetting::Off);
     }
     ok("after a restart: off, over the configuration's top", TurnCardSetting("top", path).mode() == TurnCardSetting::Off);
+    {
+        /* where the app moved the card and how big: saved with the mode */
+        TurnCardSetting s("top", path);
+        ok("the card's place: out of range refused, nothing changed",
+           !s.set_place(801, 0, 100) && !s.set_place(0, 0, 49) && !s.set_place(0, 0, 201) && s.x() == 0 && s.scale_pct() == 100);
+        ok("the card's place: taken", s.set_place(-40, 12, 130) && s.x() == -40 && s.y() == 12 && s.scale_pct() == 130);
+    }
+    {
+        TurnCardSetting s("top", path);
+        ok("after a restart: the place and size, the mode still off",
+           s.x() == -40 && s.y() == 12 && s.scale_pct() == 130 && s.mode() == TurnCardSetting::Off);
+        s.set("bottom");
+    }
+    ok("a new mode keeps the place", TurnCardSetting("top", path).scale_pct() == 130 &&
+                                         TurnCardSetting("top", path).mode() == TurnCardSetting::Bottom);
+    unlink(path.c_str());
+    {
+        TurnCardSetting s("top", path);
+        s.set_place(0, 30, 100);
+    }
+    ok("the place alone saved: the mode not saved (the configuration's, off over Android Auto's)",
+       TurnCardSetting("top", path).mode() == TurnCardSetting::Top && TurnCardSetting("top", path).y() == 30);
+    {
+        TurnCardSetting s("top", path);
+        s.set_place(0, 0, 100);
+    }
+    ok("the place back to its usual, no mode: no file", access(path.c_str(), F_OK) != 0);
+    std::ofstream(path) << "turn_card_x = 9000\nturn_card_scale_pct = 120\n";
+    ok("a place out of range in the file: left out, the rest taken",
+       TurnCardSetting("top", path).x() == 0 && TurnCardSetting("top", path).scale_pct() == 120);
     std::ofstream(path) << "turn_card = sideways\n";
     ok("a saved value that is none of them: off", TurnCardSetting("top", path).mode() == TurnCardSetting::Off);
     std::ofstream(path) << "garbage\n";

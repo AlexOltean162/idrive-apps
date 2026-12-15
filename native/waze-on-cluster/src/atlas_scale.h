@@ -88,6 +88,9 @@ private:
     std::vector<uint16_t> rows_;   /* ring buffer of horizontal-pass rows, scaled 256 */
     std::vector<uint32_t> acc_;    /* one output row's vertical sums (scalar fallback) */
     uint32_t radius_ = 0;
+    /* green_mask(): per 2 x 2 block (dw/2 x dh/2), 0xff where it is green */
+    std::vector<uint8_t> green_, green_raw_, green_grow_;
+    void green_mask(const uint8_t *u, const uint8_t *v);
     bool black_bg_ = false;
     int bg_ = -1;   /* the background's Y, x 16 (smoothed) */
     bool key_background(uint8_t *d, const uint8_t *rlut);
@@ -111,6 +114,11 @@ struct ScaleShape {
     }
     bool operator!=(const ScaleShape &o) const { return !(*this == o); }
 };
+
+/* The part of the picture a zoom of pct % shows, centred, in shape's crop:
+ * w and h divided by pct / 100, even, never smaller than dw x dh (the
+ * zoom held to that), and no crop at all at 100 % or less. */
+void hud_zoom_crop(ScaleShape *shape, unsigned pct);
 
 /* Scales one frame at a time on a thread of its own, at a low priority, so
  * the thread offering frames does a swap and nothing more: the cluster's

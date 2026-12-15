@@ -76,6 +76,11 @@ The app is in the head unit's display language.
   its own, so ours shows over it only once you choose a place.
 - **Show an example:** an example turn card on the cluster for 10 seconds,
   to see where it sits.
+- **Turn card position**, **Move left / Move right / Move up / Move down:**
+  moves the turn card on the cluster 10 px a press from its usual place
+  (held inside the map); **Turn card size**, **Smaller / Bigger:** 10 % a
+  press, 50 to 200 %; **Reset turn card** puts it back. Each press shows the
+  example card where it lands.
 - While the turn card is on and the navigation guides with the map on the
   cluster, the cluster's central display area set to Off or Assisted
   Driving View leaves the card without manoeuvres; a line under these then
@@ -107,6 +112,10 @@ The app is in the head unit's display language.
 - **Size:** how wide the map is on the HUD.
 - **Move left / Move right / Move up / Move down** and **Centre:** where the
   map sits on the HUD.
+- **HUD map zoom**, **Zoom out / Zoom in:** 25 % a press, from 100 % (the
+  whole picture from the phone) to 400 %: the middle of the picture, shown
+  bigger. Held where the part shown would be smaller than the map on the
+  HUD.
 
 **CarPlay** and **Android Auto**
 

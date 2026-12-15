@@ -88,7 +88,7 @@ function ask(obj) {
             buf.split('\n').forEach(function (l) {
                 var m = null;
                 try { m = JSON.parse(l); } catch (e) {}
-                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-junctions)-reply$/.test(m.ev)) { s.end(); resolve(m); }
+                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-junctions|hud-zoom)-reply$/.test(m.ev)) { s.end(); resolve(m); }
             });
         });
         s.on('error', reject);
@@ -159,6 +159,16 @@ function ok(name, cond) {
     state = fs.readFileSync(STATE, 'utf8');
     r = await ask({ cmd: 'hud-junctions', on: 'yes' });
     ok('a near-junctions value that is not 0 or 1 is refused, nothing written', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
+    r = await ask({ cmd: 'hud-zoom', hud_zoom_pct: 175 });
+    ok('the HUD map zoom is saved next to them', r.ok && r.hud_zoom_pct === 175 &&
+        /\nhud_zoom_pct = 175\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    state = fs.readFileSync(STATE, 'utf8');
+    r = await ask({ cmd: 'hud-zoom', hud_zoom_pct: 99 });
+    var r2 = await ask({ cmd: 'hud-zoom', hud_zoom_pct: 150.5 });
+    ok('a zoom out of range or not whole is refused, nothing written', !r.ok && !r2.ok && fs.readFileSync(STATE, 'utf8') === state);
+    r = await ask({ cmd: 'hud-zoom', hud_zoom_pct: 100 });
+    ok('the whole picture again replaces it', r.ok && /\nhud_zoom_pct = 100\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    await sleep(100);   /* patchd's log line of that save, on its own pipe, before the burst counts them */
     ok('the local conf untouched by every setting', fs.readFileSync(CONF, 'utf8') === conf);
     /* A burst: one write SAVE_MS after the last change, every reply after it. */
     var saves = function () { return out.split('(saved for the next start)').length - 1; };

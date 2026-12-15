@@ -142,6 +142,16 @@ const HUD_SIZE_NAME = 'wocHudSize';
 const HUD_POS_NAME = 'wocHudPos';
 const HUD_MOVE_NAMES = { left: 'wocHudLeft', right: 'wocHudRight', up: 'wocHudUp', down: 'wocHudDown' };
 const HUD_CENTRE_NAME = 'wocHudCentre';
+const HUD_ZOOM_NAME = 'wocHudZoom';
+const HUD_ZOOM_OUT_NAME = 'wocHudZoomOut';
+const HUD_ZOOM_IN_NAME = 'wocHudZoomIn';
+/* the turn card's place and size on the cluster */
+const CARD_POS_NAME = 'wocCardPos';
+const CARD_MOVE_NAMES = { left: 'wocCardLeft', right: 'wocCardRight', up: 'wocCardUp', down: 'wocCardDown' };
+const CARD_SIZE_NAME = 'wocCardSize';
+const CARD_SMALLER_NAME = 'wocCardSmaller';
+const CARD_BIGGER_NAME = 'wocCardBigger';
+const CARD_RESET_NAME = 'wocCardReset';
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
 const LOGS_NAME = 'wocLogs';
@@ -275,7 +285,8 @@ class WazeClusterApp extends OnlineApp {
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_JUNCTIONS_NAME, HUD_READOUTS_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
-            .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
+            .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, HUD_ZOOM_NAME, HUD_ZOOM_OUT_NAME, HUD_ZOOM_IN_NAME, CARD_POS_NAME],
+                Object.values(CARD_MOVE_NAMES), [CARD_SIZE_NAME, CARD_SMALLER_NAME, CARD_BIGGER_NAME, CARD_RESET_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES, LAYOUT_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
@@ -375,6 +386,12 @@ class WazeClusterApp extends OnlineApp {
         });
         Object.keys(HUD_MOVE_NAMES).forEach((dir) => this._bind(HUD_MOVE_NAMES[dir], () => this._control.moveHud(dir)));
         this._bind(HUD_CENTRE_NAME, () => this._control.centreHud());
+        this._bind(HUD_ZOOM_OUT_NAME, () => this._control.zoomHud(-1));
+        this._bind(HUD_ZOOM_IN_NAME, () => this._control.zoomHud(1));
+        Object.keys(CARD_MOVE_NAMES).forEach((dir) => this._bind(CARD_MOVE_NAMES[dir], () => this._control.moveCard(dir)));
+        this._bind(CARD_SMALLER_NAME, () => this._control.sizeCard(-1));
+        this._bind(CARD_BIGGER_NAME, () => this._control.sizeCard(1));
+        this._bind(CARD_RESET_NAME, () => this._control.resetCard());
         this._bind(CAPTURE_NAME, () => this._control.capture());
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
@@ -670,6 +687,10 @@ class WazeClusterApp extends OnlineApp {
             [HEAD_HUD_NAME, t('HUD')],
             [HUD_MOVE_NAMES.left, t('Move left')], [HUD_MOVE_NAMES.right, t('Move right')], [HUD_MOVE_NAMES.up, t('Move up')],
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
+            [HUD_ZOOM_OUT_NAME, t('Zoom out')], [HUD_ZOOM_IN_NAME, t('Zoom in')],
+            [CARD_MOVE_NAMES.left, t('Move left')], [CARD_MOVE_NAMES.right, t('Move right')], [CARD_MOVE_NAMES.up, t('Move up')],
+            [CARD_MOVE_NAMES.down, t('Move down')], [CARD_SMALLER_NAME, t('Smaller')], [CARD_BIGGER_NAME, t('Bigger')],
+            [CARD_RESET_NAME, t('Reset turn card')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
         this._write(MAP_NAME, c.mapText());
@@ -717,6 +738,13 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
+        /* the card's place and size: each step shows the example where it lands */
+        this._write(CARD_POS_NAME, c.cardPositionText());
+        this._write(CARD_SIZE_NAME, c.cardSizeText());
+        Object.values(CARD_MOVE_NAMES).forEach((n) => this._setEnabled(n, c.canPlaceCard()));
+        this._setEnabled(CARD_SMALLER_NAME, c.canSizeCard(-1));
+        this._setEnabled(CARD_BIGGER_NAME, c.canSizeCard(1));
+        this._setEnabled(CARD_RESET_NAME, c.canResetCard());
         const cardHint = c.turnCardHint();
         this._write(TURN_CARD_HINT_NAME, cardHint);
         this._setVisibleComp(TURN_CARD_HINT_NAME, cardHint !== '');
@@ -741,6 +769,9 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_POS_NAME, c.hudPositionText());
         Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
+        this._write(HUD_ZOOM_NAME, c.hudZoomText());
+        this._setEnabled(HUD_ZOOM_OUT_NAME, c.canZoomHud(-1));
+        this._setEnabled(HUD_ZOOM_IN_NAME, c.canZoomHud(1));
     }
 
     _layoutElement() {

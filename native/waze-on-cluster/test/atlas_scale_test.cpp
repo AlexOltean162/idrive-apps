@@ -165,6 +165,51 @@ int main()
         km.set_black_background(true);
         km.scale(parks.data(), &out);
         ok("black background: a frame mostly park keeps the park (not taken for the field)", out[50 * 452 + 200] == 62 && km.background() / 16 == 40);
+        /* Apple Maps' night parks: a green at the edge of the test, block by
+         * block a little over or under it, comes out whole, not as dots on
+         * black; and green specks of a few pixels on the field go black */
+        {
+            std::vector<uint8_t> apple = night;
+            uint32_t seed = 12345;
+            auto rnd = [&]() { seed = seed * 1103515245u + 12345u; return (seed >> 16) % 100; };
+            for (uint32_t r = 40; r < 200; r++)
+                for (uint32_t c = 100; c < 500; c++) apple[r * 1088 + c] = 62;
+            for (uint32_t br = 20; br < 100; br += 4)
+                for (uint32_t bc = 50; bc < 250; bc += 4) {
+                    const bool over = rnd() < 35;   /* a third of the blocks just fail the test */
+                    for (uint32_t r = br; r < br + 4; r++)
+                        for (uint32_t c = bc; c < bc + 4; c++) {
+                            apple[1088 * 480 + r * 1088 + c] = over ? 127 : 124;
+                            apple[1088 * 480 + r * 1088 + 544 + c] = over ? 125 : 119;
+                        }
+                }
+            /* specks: 2 x 2 chroma blocks of strong green, well apart, on the field */
+            for (uint32_t br = 130; br < 230; br += 24)
+                for (uint32_t bc = 300; bc < 520; bc += 24)
+                    for (uint32_t r = br; r < br + 2; r++)
+                        for (uint32_t c = bc; c < bc + 2; c++) {
+                            apple[1088 * 480 + r * 1088 + c] = 120;
+                            apple[1088 * 480 + r * 1088 + 544 + c] = 110;
+                        }
+            AtlasScaler ka;
+            ka.configure(1088, 480, 452, 200, 0);
+            ka.set_black_background(true);
+            ka.scale(apple.data(), &out);
+            const uint8_t *ay = out.data();
+            unsigned kept = 0, all = 0, specks = 0;
+            for (uint32_t r = 20; r < 80; r++)          /* inside the park, away from its edges */
+                for (uint32_t c = 50; c < 200; c++) {
+                    all++;
+                    kept += ay[r * 452 + c] != 16;
+                }
+            for (uint32_t r = 110; r < 195; r++)         /* the field with the specks, under the park */
+                for (uint32_t c = 260; c < 440; c++)
+                    if (r < 83 || r > 100)               /* not the road */
+                        specks += ay[r * 452 + c] != 16;
+            std::printf("     park kept %u of %u, specks %u\n", kept, all, specks);
+            ok("black background: a park at the edge of the green test kept whole, not dotted", kept == all);
+            ok("black background: green specks on the field go black", specks == 0);
+        }
         std::vector<uint8_t> day(1088 * 720, 200);
         for (size_t i = 1088 * 480; i < day.size(); i++) day[i] = 128;
         AtlasScaler kd;
@@ -183,6 +228,27 @@ int main()
         for (uint8_t b : out) all_rounded = all_rounded && (b % 4 == 0 || b == 255);
         ok("black background + corners + level_bits: every byte rounded and corners black",
            all_rounded && out[0] == 16 && out[150 * 452 + 300] == 16 && out[91 * 452 + 100] == 120);
+    }
+
+    {
+        /* the HUD map's zoom: the centred part, even, held to the map's own size */
+        ScaleShape z;
+        z.w = 1088; z.h = 480; z.dw = 452; z.dh = 200;
+        hud_zoom_crop(&z, 100);
+        ok("zoom 100 %: no crop", z.crop_w == 0);
+        hud_zoom_crop(&z, 200);
+        ok("zoom 200 %: the middle 544x240", z.crop_w == 544 && z.crop_h == 240 && z.crop_x == 272 && z.crop_y == 120);
+        hud_zoom_crop(&z, 400);
+        ok("zoom 400 %: held so the part is no smaller than 452x200 (240 % at most)",
+           z.crop_w >= 452 && z.crop_h >= 200 && z.crop_w % 2 == 0 && z.crop_x % 2 == 0 && z.crop_y % 2 == 0 &&
+           z.crop_x + z.crop_w <= 1088 && z.crop_y + z.crop_h <= 480);
+        AtlasScaler zs;
+        ok("zoom 400 %: the scaler takes the part",
+           zs.configure(z.w, z.h, z.dw, z.dh, 2, z.crop_x, z.crop_y, z.crop_w, z.crop_h));
+        ScaleShape big;
+        big.w = 1088; big.h = 480; big.dw = 1088; big.dh = 480;
+        hud_zoom_crop(&big, 300);
+        ok("zoom of a map as big as the picture: none", big.crop_w == 0);
     }
 
     {
@@ -291,13 +357,45 @@ int main()
             const size_t n = (size_t)dw * dh;
             const uint32_t half_w = dw >> 1;
             const uint8_t *cu = d + n;
+            /* green by a 3 x 3 vote of the blocks around (5 of 9, the edges' blocks inside) */
+            const uint32_t cw = half_w, ch = dh / 2;
+            auto raw = [&](uint32_t bx, uint32_t by) {
+                const uint8_t u = cu[(size_t)by * dw + bx], v = cu[(size_t)by * dw + half_w + bx];
+                return v - 128 <= -6 && u - 128 <= 2;
+            };
+            auto near = [&](uint32_t bx, uint32_t by) {
+                const uint8_t u = cu[(size_t)by * dw + bx], v = cu[(size_t)by * dw + half_w + bx];
+                return v <= 125 && u <= 131;
+            };
+            std::vector<bool> green((size_t)cw * ch);
+            for (uint32_t by = 0; by < ch; by++)
+                for (uint32_t bx = 0; bx < cw; bx++) {
+                    int strong = 0, close = 0, all = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++) {
+                            const int xx = (int)bx + dx, yy = (int)by + dy;
+                            if (xx < 0 || yy < 0 || xx >= (int)cw || yy >= (int)ch) continue;
+                            all++;
+                            strong += raw((uint32_t)xx, (uint32_t)yy);
+                            close += raw((uint32_t)xx, (uint32_t)yy) || near((uint32_t)xx, (uint32_t)yy);
+                        }
+                    green[(size_t)by * cw + bx] = close * 9 >= all * 5 && strong >= 2;
+                }
+            /* grown into the near green beside it, up to 3 blocks */
+            for (int pass = 0; pass < 3; pass++) {
+                const std::vector<bool> was = green;
+                for (uint32_t by = 0; by < ch; by++)
+                    for (uint32_t bx = 0; bx < cw; bx++) {
+                        const size_t i = (size_t)by * cw + bx;
+                        if (was[i] || !(raw(bx, by) || near(bx, by))) continue;
+                        if ((bx && was[i - 1]) || (bx + 1 < cw && was[i + 1]) || (by && was[i - cw]) || (by + 1 < ch && was[i + cw]))
+                            green[i] = true;
+                    }
+            }
             uint32_t hist[256] = {0};
             for (uint32_t y = 0; y < dh; y++)
-                for (uint32_t x = 0; x < dw; x += 3) {
-                    const uint32_t cx = x >> 1;
-                    const uint8_t u = cu[(size_t)(y >> 1) * dw + cx], v = cu[(size_t)(y >> 1) * dw + half_w + cx];
-                    if (!(v - 128 <= -6 && u - 128 <= 2)) hist[d[(size_t)y * dw + x]]++;
-                }
+                for (uint32_t x = 0; x < dw; x += 3)
+                    if (!green[(size_t)(y >> 1) * cw + (x >> 1)]) hist[d[(size_t)y * dw + x]]++;
             int mode = 0;
             for (int v = 1; v < 256; v++) if (hist[v] > hist[mode]) mode = v;
             const int bg = mode;
@@ -316,7 +414,7 @@ int main()
                 uint8_t *ur = u + (size_t)(y >> 1) * dw, *vr = v + (size_t)(y >> 1) * dw;
                 for (uint32_t x = 0, cx = 0; x < dw; x += 2, cx++) {
                     const uint8_t uc = ur[cx], vc = vr[cx];
-                    if (vc - 128 <= -6 && uc - 128 <= 2) {
+                    if (green[(size_t)(y >> 1) * cw + cx]) {
                         if (bits) {
                             p0[x] = rlut[p0[x]]; p0[x + 1] = rlut[p0[x + 1]];
                             p1[x] = rlut[p1[x]]; p1[x + 1] = rlut[p1[x + 1]];

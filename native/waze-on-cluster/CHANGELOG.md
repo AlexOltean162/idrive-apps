@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The HUD map's night background no longer breaks Apple Maps' parks into green
+dots: whether a part is green (and kept) is now decided over its
+neighbours, so a park keeps its whole shape and lone green specks on the
+background turn black (see-through on the HUD).
+
+The HUD map can be zoomed in: `hud_zoom_pct` (100-400, saved through
+patchd as the app's other HUD settings, per driver profile), and the
+control socket's `{"cmd":"hud","hud_zoom_pct":"..."}`; the status has
+`hud_zoom_pct`.
+
+The turn card on the cluster can be moved by pixels and resized:
+`{"cmd":"turn_card","x","y","scale_pct"}` on the control socket, kept in
+the turn card's state file with its place; the status has `turn_card_x`,
+`turn_card_y` and `turn_card_scale_pct`.
+
 ## 0.16.8
 
 The status (and `status.json`) has `"guiding":1` while the navigation guides

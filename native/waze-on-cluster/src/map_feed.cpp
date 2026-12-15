@@ -207,6 +207,10 @@ void MapFeed::make_layer()
         shape_.level_bits = cfg_.scaled_level_bits;
         shape_.radius = cfg_.hud_round_corners ? (sh / 12 > 6 ? sh / 12 : 6) : 0;
         shape_.black = cfg_.hud_black_background;
+        hud_zoom_crop(&shape_, cfg_.hud_zoom_pct);
+        if (shape_.crop_w)
+            log_info("render: HUD map zoomed in: the picture's middle %ux%u at %u,%u", shape_.crop_w, shape_.crop_h,
+                     shape_.crop_x, shape_.crop_y);
     }
     /* a VPP-made picture is of no use to a layer of another part, or none */
     if (held_part_.set() && held_part_ != part_) {
@@ -299,6 +303,19 @@ void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h,
     sync_card();
 }
 
+void MapFeed::set_card_scale(unsigned scale_pct)
+{
+    if (scale_pct == card_scale_)
+        return;
+    card_scale_ = scale_pct;
+    /* sampled another way: a new layer */
+    if (card_layer_) {
+        client_.drop(card_layer_);
+        card_layer_ = 0;
+    }
+    sync_card();
+}
+
 void MapFeed::sync_card()
 {
     /* only over a map shown at its picture's size on a cluster target of
@@ -326,15 +343,21 @@ void MapFeed::sync_card()
     lo.contend = false;
     lo.guide_hold = true;
     lo.yield = true;
-    lo.x = lo_.x + card_x_;
-    lo.y = lo_.y + card_y_;
-    lo.w = card_w_;
-    lo.h = card_h_;
+    /* scaled about its centre, then held inside the map */
+    const unsigned sw = (card_w_ * card_scale_ + 50) / 100, sh = (card_h_ * card_scale_ + 50) / 100;
+    int cx = card_x_ - ((int)sw - (int)card_w_) / 2, cy = card_y_ - ((int)sh - (int)card_h_) / 2;
+    cx = std::max(0, std::min(cx, (int)lo_.w - (int)sw));
+    cy = std::max(0, std::min(cy, (int)lo_.h - (int)sh));
+    lo.x = lo_.x + cx;
+    lo.y = lo_.y + cy;
+    lo.w = sw;
+    lo.h = sh;
     if (!card_layer_) {
         cr::ImageOptions io;
         io.w = card_w_;
         io.h = card_h_;
         io.fps = 5;
+        io.bilinear = card_scale_ != 100;
         card_layer_ = client_.image(lo, io);
         if (!card_layer_) {
             card_refused_ = true;
@@ -442,6 +465,19 @@ void MapFeed::set_hud_keep_shown(bool keep)
         client_.set(layer_, lo_);
         log_info("render: HUD map %s", keep ? "kept shown over BMW's pop-ups" : "gives way to BMW's pop-ups");
     }
+}
+
+void MapFeed::set_hud_zoom(unsigned pct)
+{
+    pct = pct < kHudZoomMinPct ? kHudZoomMinPct : pct > kHudZoomMaxPct ? kHudZoomMaxPct : pct;
+    if (pct == cfg_.hud_zoom_pct)
+        return;
+    cfg_.hud_zoom_pct = pct;
+    if (cfg_.target != "hud" || !layer_ || hosted() || !scaling_)
+        return;
+    /* the picture scaled from another part: a new layer for it */
+    log_info("render: HUD map zoomed %u%%", pct);
+    remake_layer();
 }
 
 void MapFeed::set_hud_width(unsigned pct)
@@ -823,6 +859,7 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_offset_x = placed_x_;
     s.hud_keep_shown = cfg_.hud_keep_shown;
+    s.hud_zoom_pct = cfg_.hud_zoom_pct;
     s.hud_offset_y = placed_y_;
     s.upload_cap_kb = cap_kb_;
     s.upload_reason = budget_reason_;

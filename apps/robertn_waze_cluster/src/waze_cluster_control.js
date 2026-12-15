@@ -12,7 +12,8 @@
  *
  *   Render control socket (RENDER_PATH)
  *     app  -> tool  {"cmd":"guide","hide":0|1}  BMW's turn box hidden while the map shows, or not
- *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"|"hud_junctions"}
+ *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"|"hud_junctions"|"hud_zoom_pct"}
+ *                   {"cmd":"turn_card","mode"} and {"cmd":"turn_card","x","y","scale_pct"} (the tool saves these)
  *                    the map's settings (patchd saves them)
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
@@ -24,6 +25,8 @@
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
  *                    renderer keeps BMW's turn box shown whatever the switch)
  *                   (guiding 1: only while the navigation guides, a manoeuvre to show)
+ *                   (hud_zoom_pct 100-400, turn_card_x, turn_card_y and turn_card_scale_pct:
+ *                    absent from a tool before them)
  *                   (bmw_route 1: only while BMW's own route guides and the map is off
  *                    on the cluster and the HUD for it)
  *                   (turn_card_blocked "off"|"assisted_driving_view": only while the
@@ -124,6 +127,10 @@ const SHOWN_ON = ['cluster', 'hud', 'both', 'off'];
  * HUD and reports the offset as far as it went. An asked size or place shows until the render's status has it,
  * HUD_ASKED_MS has passed, the render reconnects or patchd fails to save the size; then the render's own. */
 const HUD_MOVE_PX = 10, HUD_MOVE_MAX = 400, HUD_ASKED_MS = 300;
+/* The HUD map's zoom, %: 100 the whole picture. */
+const HUD_ZOOM_MIN = 100, HUD_ZOOM_MAX = 400, HUD_ZOOM_STEP = 25;
+/* The turn card moved from its usual place (pixels) and sized (%). */
+const CARD_MOVE_PX = 10, CARD_MOVE_MAX = 600, CARD_SCALE_MIN = 50, CARD_SCALE_MAX = 200, CARD_SCALE_STEP = 10;
 /* how long a load waits for the render to show the stored settings */
 const STORED_MS = 1000;
 const MOVES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -368,6 +375,9 @@ function renderCommands(s) {
     if (s.hud_junctions === 0 || s.hud_junctions === 1) {
         hud.hud_junctions = on(s.hud_junctions);
     }
+    if (Number.isInteger(s.hud_zoom_pct)) {
+        hud.hud_zoom_pct = String(s.hud_zoom_pct);
+    }
     return shows.map((d) => ({ cmd: d, on: on(s[d]) })).concat([hud]);
 }
 
@@ -376,7 +386,18 @@ function renderShows(rs, s) {
     return rs.cluster === s.cluster && rs.hud === s.hud && rs.hud_width_pct === s.hud_width_pct &&
         rs.hud_x === s.hud_offset_x && rs.hud_y === s.hud_offset_y &&
         (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown) &&
-        (!(s.hud_junctions === 0 || s.hud_junctions === 1) || rs.hud_junctions === undefined || rs.hud_junctions === s.hud_junctions);
+        (!(s.hud_junctions === 0 || s.hud_junctions === 1) || rs.hud_junctions === undefined || rs.hud_junctions === s.hud_junctions) &&
+        (!Number.isInteger(s.hud_zoom_pct) || rs.hud_zoom_pct === undefined || rs.hud_zoom_pct === s.hud_zoom_pct);
+}
+
+/* An offset in pixels in words: none (at 0, 0), or so many right or left and up or down. */
+function offsetWords(x, y, none) {
+    if (!x && !y) {
+        return none;
+    }
+    const h = x > 0 ? t('{0} px right', x) : x < 0 ? t('{0} px left', -x) : '';
+    const v = y > 0 ? t('{0} px down', y) : y < 0 ? t('{0} px up', -y) : '';
+    return h && v ? t('{0}, {1}', h, v) : h || v;
 }
 
 /* After a zoom or turn-card value that waits for the next head-unit start. */
@@ -476,6 +497,8 @@ class WazeClusterControl extends EventEmitter {
         this._clearAskedHud();
         clearTimeout(this._askedPosTimer);
         this._askedPos = null;
+        clearTimeout(this._askedZoomTimer);
+        this._askedZoom = null;
     }
 
     /* The render to the map settings stored for the driver profile in
@@ -520,7 +543,7 @@ class WazeClusterControl extends EventEmitter {
         }
         this._stored = null;
         const s = st.settings;
-        const asked = !!this._askedShownOn || this._askedHud != null || !!this._askedPos;
+        const asked = !!this._askedShownOn || this._askedHud != null || !!this._askedPos || this._askedZoom != null;
         if (asked && !st.moved) {
             this._storedShown(null, true);
             return;
@@ -543,6 +566,10 @@ class WazeClusterControl extends EventEmitter {
     /* Close both; the tools keep running. */
     close() {
         clearTimeout(this._askedPosTimer);
+        clearTimeout(this._askedZoomTimer);
+        this._askedZoom = null;
+        clearTimeout(this._askedCardTimer);
+        this._askedCard = null;
         clearTimeout(this._turnCardExample);
         this._turnCardExample = null;
         this._askedPos = null;
@@ -822,18 +849,119 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
+    /* ---- how far the HUD map is zoomed in ---- */
+    /* The zoom, %, as asked or as the render last said; null while it has
+     * not (a tool before the zoom). */
+    hudZoom() {
+        if (this._loading()) {
+            return null;
+        }
+        if (this._askedZoom != null) {
+            return this._askedZoom;
+        }
+        const v = this.renderStatus && this.renderStatus.hud_zoom_pct;
+        return Number.isInteger(v) ? v : null;
+    }
+    /* A step in (+1) or out (-1) is possible: the zoom known, the HUD map adjustable, not at the end. */
+    canZoomHud(dir) {
+        const z = this.hudZoom();
+        return this.canChangeHudSize() && z !== null && (dir > 0 ? z < HUD_ZOOM_MAX : z > HUD_ZOOM_MIN);
+    }
+    /* A step in or out: the render at once, patchd saves it. */
+    zoomHud(dir) {
+        if (!this.canZoomHud(dir)) {
+            return;
+        }
+        const z = Math.max(HUD_ZOOM_MIN, Math.min(HUD_ZOOM_MAX, this.hudZoom() + (dir > 0 ? HUD_ZOOM_STEP : -HUD_ZOOM_STEP)));
+        this._askedZoom = z;
+        clearTimeout(this._askedZoomTimer);
+        this._askedZoomTimer = setTimeout(() => {
+            this._askedZoom = null;
+            this.emit('change');
+        }, HUD_ASKED_MS);
+        this._write([[{ cmd: 'hud', hud_zoom_pct: String(z) }, { cmd: 'hud-zoom', hud_zoom_pct: z }]]);
+        this.emit('change');
+    }
+    hudZoomText() {
+        const z = this.hudZoom();
+        return t('HUD map zoom: {0}', z === null ? '\u2014' : t('{0} %', z));
+    }
+
+    /* ---- where the turn card is on the cluster, and how big ---- */
+    /* {x, y, scale}: moved from its usual place (pixels) and its size (%),
+     * as asked or as the render last said; null while it has not. */
+    cardPlace() {
+        if (this._askedCard) {
+            return this._askedCard;
+        }
+        const s = this.renderStatus;
+        return s && Number.isInteger(s.turn_card_x) && Number.isInteger(s.turn_card_y) && Number.isInteger(s.turn_card_scale_pct)
+            ? { x: s.turn_card_x, y: s.turn_card_y, scale: s.turn_card_scale_pct } : null;
+    }
+    /* While the card shows and the render says where it is. */
+    canPlaceCard() {
+        return this.canShowTurnCardExample() && this.cardPlace() !== null;
+    }
+    /* A step left, right, up or down. */
+    moveCard(dir) {
+        const d = MOVES[dir], at = this.cardPlace();
+        if (!d || !this.canPlaceCard()) {
+            return;
+        }
+        const clamp = (v) => Math.max(-CARD_MOVE_MAX, Math.min(CARD_MOVE_MAX, v));
+        this._setCard({ x: clamp(at.x + d[0] * CARD_MOVE_PX), y: clamp(at.y + d[1] * CARD_MOVE_PX), scale: at.scale });
+    }
+    canSizeCard(dir) {
+        const at = this.cardPlace();
+        return this.canPlaceCard() && (dir > 0 ? at.scale < CARD_SCALE_MAX : at.scale > CARD_SCALE_MIN);
+    }
+    /* A step bigger (+1) or smaller (-1). */
+    sizeCard(dir) {
+        if (!this.canSizeCard(dir)) {
+            return;
+        }
+        const at = this.cardPlace();
+        const scale = Math.max(CARD_SCALE_MIN, Math.min(CARD_SCALE_MAX, at.scale + (dir > 0 ? CARD_SCALE_STEP : -CARD_SCALE_STEP)));
+        this._setCard({ x: at.x, y: at.y, scale });
+    }
+    canResetCard() {
+        const at = this.cardPlace();
+        return this.canPlaceCard() && (at.x !== 0 || at.y !== 0 || at.scale !== 100);
+    }
+    resetCard() {
+        if (this.canResetCard()) {
+            this._setCard({ x: 0, y: 0, scale: 100 });
+        }
+    }
+    /* The render moves it at once and saves it; the example shows while it is placed. */
+    _setCard(at) {
+        this._askedCard = at;
+        clearTimeout(this._askedCardTimer);
+        this._askedCardTimer = setTimeout(() => {
+            this._askedCard = null;
+            this.emit('change');
+        }, HUD_ASKED_MS);
+        this.render.send({ cmd: 'turn_card', x: String(at.x), y: String(at.y), scale_pct: String(at.scale) });
+        if (!this._turnCardExample) {
+            this.showTurnCardExample();
+        }
+        this.emit('change');
+    }
+    cardPositionText() {
+        const at = this.cardPlace();
+        return t('Turn card position: {0}', !at ? '\u2014' : offsetWords(at.x, at.y, t('Standard')));
+    }
+    cardSizeText() {
+        const at = this.cardPlace();
+        return t('Turn card size: {0}', !at ? '\u2014' : t('{0} %', at.scale));
+    }
+
     hudPositionText() {
         const at = this.hudOffset();
         if (!at) {
             return t('Position: {0}', '—');
         }
-        const [x, y] = at;
-        if (!x && !y) {
-            return t('Position: {0}', t('Centre'));
-        }
-        const h = x > 0 ? t('{0} px right', x) : x < 0 ? t('{0} px left', -x) : '';
-        const v = y > 0 ? t('{0} px down', y) : y < 0 ? t('{0} px up', -y) : '';
-        return t('Position: {0}', h && v ? t('{0}, {1}', h, v) : h || v);
+        return t('Position: {0}', offsetWords(at[0], at[1], t('Centre')));
     }
 
     /* CarPlay's Patch button is offered for an original (never patched, or reverted), an

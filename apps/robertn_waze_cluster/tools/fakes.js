@@ -147,6 +147,10 @@ class FakeRender extends LineServer {
         this.hudKeep = 0;
         /* the HUD map near junctions only (null: a tool without the field) */
         this.hudJunctions = 0;
+        /* the HUD map's zoom, % (null: a tool without the field) */
+        this.hudZoom = 100;
+        /* where the turn card is moved to and its size (null: a tool without the fields) */
+        this.cardPlace = { x: 0, y: 0, scale: 100 };
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
         this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
@@ -175,10 +179,14 @@ class FakeRender extends LineServer {
                 hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
             if (this.hudJunctions !== null) s.hud_junctions = this.hudJunctions;
+            if (this.hudZoom !== null) s.hud_zoom_pct = this.hudZoom;
             if (this.standby) s.hud_standby = 1;
         }
         /* turnCard null: a tool without the turn card */
         if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
+        if (this.turnCard && this.cardPlace) {
+            Object.assign(s, { turn_card_x: this.cardPlace.x, turn_card_y: this.cardPlace.y, turn_card_scale_pct: this.cardPlace.scale });
+        }
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         /* BMW's own route guides: the tool's feeds off, the settings kept */
         if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
@@ -228,6 +236,11 @@ class FakeRender extends LineServer {
             this.turnCard = msg.mode;
             this._broadcast(this._status());
         }
+        if (msg.cmd === 'turn_card' && msg.mode === undefined && this.cardPlace) {
+            const n = (k, now) => (msg[k] !== undefined ? Number(msg[k]) : now);
+            this.cardPlace = { x: n('x', this.cardPlace.x), y: n('y', this.cardPlace.y), scale: n('scale_pct', this.cardPlace.scale) };
+            this._broadcast(this._status());
+        }
         if (msg.cmd === 'maneuver') {
             this.maneuvers = (this.maneuvers || []).concat([msg]);
         }
@@ -240,6 +253,7 @@ class FakeRender extends LineServer {
             if (msg.hud_y !== undefined) this.hudY = Number(msg.hud_y);
             if (msg.hud_keep_shown !== undefined && this.hudKeep !== null) this.hudKeep = Number(msg.hud_keep_shown);
             if (msg.hud_junctions !== undefined && this.hudJunctions !== null) this.hudJunctions = Number(msg.hud_junctions);
+            if (msg.hud_zoom_pct !== undefined && this.hudZoom !== null) this.hudZoom = Number(msg.hud_zoom_pct);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }
     }
@@ -389,7 +403,7 @@ class FakePatch extends LineServer {
             return;
         }
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],
-            'hud-keep-shown': ['hud_keep_shown'], 'hud-junctions': ['hud_junctions'] };
+            'hud-keep-shown': ['hud_keep_shown'], 'hud-junctions': ['hud_junctions'], 'hud-zoom': ['hud_zoom_pct'] };
         if (MAP[msg.cmd]) {
             if (!('profile' in msg) ? this._ownSettings() : this.current === undefined || msg.profile !== this.current ||
                     (msg.own === 1) !== !!(msg.profile && this.own[msg.profile])) {
@@ -397,7 +411,8 @@ class FakePatch extends LineServer {
                     settings: this.map, own_settings: this._ownSettings() });
                 return;
             }
-            const v = msg.cmd === 'hud-pos' ? [msg.hud_x, msg.hud_y] : [msg.cmd === 'hud-size' ? msg.hud_width_pct : msg.on];
+            const v = msg.cmd === 'hud-pos' ? [msg.hud_x, msg.hud_y]
+                : [msg.cmd === 'hud-size' ? msg.hud_width_pct : msg.cmd === 'hud-zoom' ? msg.hud_zoom_pct : msg.on];
             this.map = Object.assign({}, this.map);
             MAP[msg.cmd].forEach((k, i) => { this.map[k] = v[i]; });
             /* answered once saved, with the settings in effect */

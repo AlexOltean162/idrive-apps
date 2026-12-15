@@ -77,6 +77,9 @@ public:
     /* The HUD map kept shown over the stock HMI's pop-ups or not, kept for a
      * HUD feed made later. */
     void set_hud_keep_shown(bool keep);
+    /* The HUD map's zoom (FeedConfig::hud_zoom_pct), kept for a HUD feed
+     * made later. */
+    void set_hud_zoom(unsigned pct);
     int hud_offset_x() const { return base_.hud_offset_x; }
     int hud_offset_y() const { return base_.hud_offset_y; }
     /* The HUD map near junctions only (hud_gate.h): on, it shows only
@@ -95,6 +98,9 @@ public:
      * below the phone's position arrow), or no card at all while !on. Kept
      * for a cluster feed made later. */
     void set_turn_card(bool on, bool top);
+    /* And moved from its usual place (pixels, +x right, +y down) and
+     * scale_pct % of its size (TurnCardSetting). */
+    void set_turn_card_place(int dx, int dy, unsigned scale_pct);
     void set_maneuver(const Maneuver &m);
     const Maneuver &maneuver() const { return maneuver_; }
 
@@ -161,6 +167,8 @@ private:
     bool live_ = false, frozen_ = false;
     Picture picture_ = Picture::None;
     bool card_on_ = false, card_top_ = false;
+    int card_dx_ = 0, card_dy_ = 0;
+    unsigned card_scale_ = 100;
     Maneuver maneuver_;
     HudGate gate_;
     bool gate_open_ = false;

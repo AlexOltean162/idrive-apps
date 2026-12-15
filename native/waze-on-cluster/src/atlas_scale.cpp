@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Robert Nisipeanu
 #include "atlas_scale.h"
 
+#include <algorithm>
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
@@ -102,6 +103,28 @@ void AtlasScaler::Axis::build(uint32_t src, uint32_t dst)
             simd_end++;
         simd_end &= ~3u;
     }
+}
+
+void hud_zoom_crop(ScaleShape *s, unsigned pct)
+{
+    s->crop_x = s->crop_y = s->crop_w = s->crop_h = 0;
+    if (pct <= 100 || !s->w || !s->h || !s->dw || !s->dh)
+        return;
+    /* held so neither side of the part is under the map's own */
+    const uint64_t most = std::min((uint64_t)s->w * 100 / s->dw, (uint64_t)s->h * 100 / s->dh);
+    if (pct > most)
+        pct = (unsigned)most;
+    if (pct <= 100)
+        return;
+    uint32_t cw = (uint32_t)((uint64_t)s->w * 100 / pct) & ~1u, ch = (uint32_t)((uint64_t)s->h * 100 / pct) & ~1u;
+    cw = std::max(cw, (s->dw + 1) & ~1u);
+    ch = std::max(ch, (s->dh + 1) & ~1u);
+    if (cw >= s->w && ch >= s->h)
+        return;
+    s->crop_w = std::min(cw, s->w);
+    s->crop_h = std::min(ch, s->h);
+    s->crop_x = ((s->w - s->crop_w) / 2) & ~1u;
+    s->crop_y = ((s->h - s->crop_h) / 2) & ~1u;
 }
 
 bool AtlasScaler::configure(uint32_t w, uint32_t h, uint32_t dw, uint32_t dh, unsigned level_bits, uint32_t crop_x,
@@ -326,22 +349,82 @@ static inline bool is_green(int u, int v)
 {
     return v <= 122 && u <= 130;
 }
+/* near it: a green a little paler or bluer, which counts only beside green */
+static inline bool near_green(int u, int v)
+{
+    return v <= 125 && u <= 131;
+}
+
+/* Which 2 x 2 blocks are green, as a 3 x 3 vote of their neighbours: a
+ * block is green when at least 5 of the 9 blocks around it (itself among
+ * them) are near green and at least 2 are green. A dark night green near
+ * the test's edge (Apple Maps' parks) passes in some blocks and fails in
+ * the next, which keyed one by one left green dots on black; the vote
+ * keeps a park whole and drops the stray blocks of the field. Edges count
+ * the blocks inside. */
+void AtlasScaler::green_mask(const uint8_t *u, const uint8_t *v)
+{
+    const uint32_t cw = dw_ >> 1, ch = dh_ >> 1;
+    green_raw_.resize((size_t)cw * ch);
+    green_.resize((size_t)cw * ch);
+    for (uint32_t y = 0; y < ch; y++) {
+        const uint8_t *ur = u + (size_t)y * dw_, *vr = v + (size_t)y * dw_;
+        uint8_t *g = &green_raw_[(size_t)y * cw];
+        for (uint32_t x = 0; x < cw; x++)
+            g[x] = is_green(ur[x], vr[x]) ? 0x11 : near_green(ur[x], vr[x]) ? 0x01 : 0;
+    }
+    for (uint32_t y = 0; y < ch; y++) {
+        const uint32_t y0 = y ? y - 1 : 0, y1 = y + 1 < ch ? y + 1 : y;
+        uint8_t *out = &green_[(size_t)y * cw];
+        for (uint32_t x = 0; x < cw; x++) {
+            const uint32_t x0 = x ? x - 1 : 0, x1 = x + 1 < cw ? x + 1 : x;
+            unsigned n = 0, all = 0;
+            for (uint32_t yy = y0; yy <= y1; yy++)
+                for (uint32_t xx = x0; xx <= x1; xx++) {
+                    n += green_raw_[(size_t)yy * cw + xx];
+                    all++;
+                }
+            /* the low nibble counts the near green, the high the green */
+            out[x] = (n & 0x0f) * 9 >= all * 5 && (n >> 4) >= 2 ? 0xff : 0;
+        }
+    }
+    /* then green grows into the near green beside it, kGrow blocks at
+     * most: a few blocks of a park just past the test, where the vote had
+     * too few green, are filled; the field, not near green, never is */
+    static const int kGrow = 3;
+    for (int pass = 0; pass < kGrow; pass++) {
+        green_grow_ = green_;
+        bool grew = false;
+        for (uint32_t y = 0; y < ch; y++)
+            for (uint32_t x = 0; x < cw; x++) {
+                const size_t i = (size_t)y * cw + x;
+                if (green_grow_[i] || !(green_raw_[i] & 0x01))
+                    continue;
+                if ((x && green_grow_[i - 1]) || (x + 1 < cw && green_grow_[i + 1]) || (y && green_grow_[i - cw]) ||
+                    (y + 1 < ch && green_grow_[i + cw])) {
+                    green_[i] = 0xff;
+                    grew = true;
+                }
+            }
+        if (!grew)
+            break;
+    }
+}
+
 bool AtlasScaler::key_background(uint8_t *d, const uint8_t *rlut)
 {
     static const int kKeyLo = 8, kKeyRamp = 28, kKeyMaxBg = 150;   /* Waze's night field is grey-blue, a day map's near white */
     const size_t n = (size_t)dw_ * dh_;
     const uint32_t half_w = dw_ >> 1;
     const uint8_t *cu = d + n;
+    green_mask(cu, cu + half_w);
     uint32_t hist[256] = {0};
     for (uint32_t y = 0; y < dh_; y++) {
         const uint8_t *yp = d + (size_t)y * dw_;
-        const uint8_t *up = cu + (size_t)(y >> 1) * dw_;
-        const uint8_t *vp = up + half_w;
-        for (uint32_t x = 0; x < dw_; x += 3) {
-            const uint32_t cx = x >> 1;
-            if (!is_green(up[cx], vp[cx]))
+        const uint8_t *gp = &green_[(size_t)(y >> 1) * half_w];
+        for (uint32_t x = 0; x < dw_; x += 3)
+            if (!gp[x >> 1])
                 hist[yp[x]]++;
-        }
     }
     int mode = 0;
     for (int v = 1; v < 256; v++)
@@ -364,8 +447,6 @@ bool AtlasScaler::key_background(uint8_t *d, const uint8_t *rlut)
 #if defined(__SSE2__)
     const __m128i zero = _mm_setzero_si128();
     const __m128i all1 = _mm_set1_epi8(-1);
-    const __m128i c130 = _mm_set1_epi8((char)130);
-    const __m128i c122 = _mm_set1_epi8((char)122);
     const __m128i vlo = _mm_set1_epi8((char)(bg + kKeyLo));
     const __m128i vhi = _mm_set1_epi8((char)(bg + kKeyLo + kKeyRamp));
     const __m128i v16 = _mm_set1_epi8(16);
@@ -380,6 +461,7 @@ bool AtlasScaler::key_background(uint8_t *d, const uint8_t *rlut)
         uint8_t *p1 = p0 + dw_;
         uint8_t *ur = u + (size_t)(y >> 1) * dw_;
         uint8_t *vr = v + (size_t)(y >> 1) * dw_;
+        const uint8_t *gr = &green_[(size_t)(y >> 1) * half_w];
         uint32_t x = 0, cx = 0;
 #if defined(__SSE2__)
         auto process_luma = [&](uint8_t *row, __m128i yv, __m128i green16) {
@@ -407,8 +489,7 @@ bool AtlasScaler::key_background(uint8_t *d, const uint8_t *rlut)
         for (; x + 16 <= dw_; x += 16, cx += 8) {
             const __m128i u8 = _mm_loadl_epi64(reinterpret_cast<const __m128i *>(ur + cx));
             const __m128i v8 = _mm_loadl_epi64(reinterpret_cast<const __m128i *>(vr + cx));
-            const __m128i green8 = _mm_and_si128(_mm_cmpeq_epi8(_mm_subs_epu8(u8, c130), zero),
-                                                 _mm_cmpeq_epi8(_mm_subs_epu8(v8, c122), zero));
+            const __m128i green8 = _mm_loadl_epi64(reinterpret_cast<const __m128i *>(gr + cx));
             const int gmask = _mm_movemask_epi8(green8) & 0xff;
             const __m128i y0 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(p0 + x));
             const __m128i y1 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(p1 + x));
@@ -461,7 +542,7 @@ bool AtlasScaler::key_background(uint8_t *d, const uint8_t *rlut)
 #endif
         for (; x < dw_; x += 2, cx++) {
             const uint8_t uc = ur[cx], vc = vr[cx];
-            if (is_green(uc, vc)) {
+            if (gr[cx]) {
                 if (rlut) {
                     p0[x] = rlut[p0[x]];
                     p0[x + 1] = rlut[p0[x + 1]];

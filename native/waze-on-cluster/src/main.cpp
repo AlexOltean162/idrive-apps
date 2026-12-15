@@ -88,11 +88,14 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
            ",\"hud_junctions\":" + (s.hud_junctions ? "1" : "0") +
+           ",\"hud_zoom_pct\":" + std::to_string(s.hud_zoom_pct) +
            /* only while near junctions only hides the HUD map between them */
            (s.hud_standby ? ",\"hud_standby\":1" : "") +
            /* only while the navigation guides: the app's HUD readouts give BMW's guidance the HUD */
            (s.guiding ? ",\"guiding\":1" : "") +
            ",\"turn_card\":" + json_escape(turn_card) +
+           ",\"turn_card_x\":" + std::to_string(s.card_x) + ",\"turn_card_y\":" + std::to_string(s.card_y) +
+           ",\"turn_card_scale_pct\":" + std::to_string(s.card_scale_pct) +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +
            /* only while BMW's own route keeps the map away */
@@ -117,6 +120,7 @@ public:
         auto hx = msg.find("hud_x"), hy = msg.find("hud_y"), on = msg.find("on");
         auto keep = msg.find("hud_keep_shown");
         auto junctions = msg.find("hud_junctions");
+        auto zoom = msg.find("hud_zoom_pct");
         if (cmd == "guide" && hide != msg.end() && guide_->set(hide->second)) {
             log_info("guide: BMW's turn box %s while the map shows", guide_->hide() ? "hidden" : "shown");
             feeds_->set_guide_hold(guide_->hide());
@@ -124,6 +128,28 @@ public:
             /* the turn card over the map off, or where it goes (turn_card_setting.h) */
             log_info("turn card: %s", card_->name());
             feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top);
+        } else if (cmd == "turn_card" && !msg.count("mode") && (msg.count("x") || msg.count("y") || msg.count("scale_pct"))) {
+            /* and moved from its usual place, and how big (turn_card_setting.h) */
+            auto num = [&](const char *k, long now, long *out) {
+                if (!msg.count(k)) {
+                    *out = now;
+                    return true;
+                }
+                char *end = nullptr;
+                const std::string &v = msg.at(k);
+                *out = std::strtol(v.c_str(), &end, 10);
+                return !v.empty() && !*end;
+            };
+            long x, y, scale;
+            if (num("x", card_->x(), &x) && num("y", card_->y(), &y) && num("scale_pct", card_->scale_pct(), &scale) &&
+                card_->set_place((int)x, (int)y, (unsigned)scale)) {
+                log_info("turn card: moved %+ld,%+ld, %ld%% of its size", x, y, scale);
+                feeds_->set_turn_card_place(card_->x(), card_->y(), card_->scale_pct());
+            } else {
+                log_warn("turn card: place out of range (x, y -%d..%d; scale_pct %u-%u)", TurnCardSetting::kTurnCardMaxMove,
+                         TurnCardSetting::kTurnCardMaxMove, TurnCardSetting::kTurnCardMinScale,
+                         TurnCardSetting::kTurnCardMaxScale);
+            }
         } else if (cmd == "maneuver" && msg.count("kind")) {
             /* a manoeuvre for the turn card, the app's example: shown over
              * the navigation's until kind none comes, or for
@@ -146,7 +172,7 @@ public:
         } else if (cmd == "cluster" && on != msg.end() && (on->second == "0" || on->second == "1")) {
             feeds_->set_cluster(on->second == "1");
         } else if (cmd == "hud" && (on != msg.end() || pct != msg.end() || hx != msg.end() || hy != msg.end() ||
-                                    keep != msg.end() || junctions != msg.end())) {
+                                    keep != msg.end() || junctions != msg.end() || zoom != msg.end())) {
             if (on != msg.end()) {
                 if (on->second == "0" || on->second == "1")
                     feeds_->set_hud(on->second == "1");
@@ -186,6 +212,18 @@ public:
                     feeds_->set_hud_junctions(junctions->second == "1");
                 else
                     log_warn("hud: hud_junctions must be 0 or 1, not %s", junctions->second.c_str());
+            }
+            /* and how far the map is zoomed in */
+            if (zoom != msg.end()) {
+                char *end = nullptr;
+                const long v = std::strtol(zoom->second.c_str(), &end, 10);
+                if (!zoom->second.empty() && !*end && v >= (long)kHudZoomMinPct && v <= (long)kHudZoomMaxPct) {
+                    log_info("hud: map zoomed %ld%%", v);
+                    feeds_->set_hud_zoom((unsigned)v);
+                } else {
+                    log_warn("hud: hud_zoom_pct %s out of range (%u-%u)", zoom->second.c_str(), kHudZoomMinPct,
+                             kHudZoomMaxPct);
+                }
             }
         } else {
             log_warn("control: unknown or malformed command %s", cmd.c_str());
@@ -284,7 +322,7 @@ int serve(Config cfg)
         {"cluster", 0, 1},          {"hud", 0, 1},                   {"hud_fps", 1, 30},
         {"hud_width_pct", 0, 100},  {"hud_offset_x", -800, 800},     {"hud_offset_y", -800, 800},
         {"hud_scale_down", 0, 1},   {"hud_round_corners", 0, 1},     {"hud_black_background", 0, 1},
-        {"hud_keep_shown", 0, 1},   {"hud_junctions", 0, 1},
+        {"hud_keep_shown", 0, 1},   {"hud_junctions", 0, 1},     {"hud_zoom_pct", kHudZoomMinPct, kHudZoomMaxPct},
         {"hud_junction_roundabout_m", 0, 5000}, {"hud_junction_exit_m", 0, 5000},
         {"hud_junction_turn_m", 0, 5000}, {"hud_junction_linger_ms", 0, 60000},
         {"freeze_ms", 0, 600000},   {"freeze_min_fps", 1, 60},       {"alt_screen_port", 0, 65535},
@@ -337,6 +375,7 @@ int serve(Config cfg)
     fc.hud_offset_x = (int)cfg.num("hud_offset_x");
     fc.hud_offset_y = (int)cfg.num("hud_offset_y");
     fc.hud_keep_shown = cfg.num("hud_keep_shown") != 0;
+    fc.hud_zoom_pct = (unsigned)cfg.num("hud_zoom_pct");
     fc.scale_down = cfg.num("hud_scale_down") != 0;
     fc.hud_round_corners = cfg.num("hud_round_corners") != 0;
     fc.hud_black_background = cfg.num("hud_black_background") != 0;
@@ -384,6 +423,7 @@ int serve(Config cfg)
     }
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
     feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+    feed.set_turn_card_place(card.x(), card.y(), card.scale_pct());
     Server server(&feed, &guide, &card);
     Control control(&server);
     server.set_control(&control);

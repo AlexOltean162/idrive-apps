@@ -1733,6 +1733,22 @@ static void turn_card()
     r.pump(300, &f);
     c = card_layer(&r);
     ok("turn card: moved to the top", c && c->params.rect.y == kTurnCardTopY && c->params.visible);
+    /* the app's size: scaled about its centre, a new layer; held inside the map */
+    r.feed->set_card_scale(150);
+    r.pump(300, &f);
+    c = card_layer(&r);
+    ok("turn card: 150 % of its size, about its centre, shown",
+       c && c->params.rect.w == 540 && c->params.rect.h == 84 && c->params.rect.x == (int)kTurnCardX - 90 &&
+           c->params.rect.y == 2 && c->params.visible);
+    r.feed->set_card(&next, kTurnCardW, kTurnCardH, kTurnCardX + 800, kTurnCardTopY - 100);
+    r.pump(300, &f);
+    c = card_layer(&r);
+    ok("turn card: moved past the map's edge: held inside it", c && c->params.rect.x == 1088 - 540 && c->params.rect.y == 0);
+    r.feed->set_card_scale(100);
+    r.feed->set_card(&next, kTurnCardW, kTurnCardH, kTurnCardX, kTurnCardTopY);
+    r.pump(300, &f);
+    c = card_layer(&r);
+    ok("turn card: its own size again", c && c->params.rect.w == 360 && c->params.rect.x == (int)kTurnCardX);
     /* below the arrow the compact one: another shape, a new layer */
     std::vector<uint8_t> low;
     render_turn_card(m, &low, true);
@@ -2279,6 +2295,20 @@ int main()
     b.port.stock_unmap(0x322, 0x01000251);
     bpump(2500, &f2);
     ok("the list gone: the HUD map shown again", b.svc->slots().status(2).state == crs::TargetState::Shown);
+    {
+        /* the HUD map zoomed in: a new layer of the same size, the status says so */
+        const uint32_t before = layer_on(2) ? layer_on(2)->id() : 0;
+        const auto size_before = layer_on(2) ? layer_on(2)->params.rect.w : 0u;
+        feeds.set_hud_zoom(200);
+        bpump(2500, &f2);
+        ok("zoomed 200 %: a new HUD layer, as big, shown; the status says 200",
+           layer_on(2) && layer_on(2)->id() != before && layer_on(2)->params.rect.w == size_before &&
+               b.svc->slots().status(2).state == crs::TargetState::Shown && feeds.status("decode").hud_zoom_pct == 200);
+        feeds.set_hud_zoom(50);
+        ok("a zoom under 100 %: 100 %", feeds.status("decode").hud_zoom_pct == 100);
+        feeds.set_hud_zoom(100);
+        bpump(2500, &f2);
+    }
 
     /* ---- where the map shows: the cluster, the HUD, both, neither ---- */
     {

@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <cstdlib>
 #include <fstream>
 
 #include "log.h"
@@ -53,9 +54,38 @@ TurnCardSetting::TurnCardSetting(const std::string &conf, const std::string &sta
     }
     std::string line, value = "(none)";
     const std::string prefix = std::string(kKey) + " = ";
-    while (std::getline(f, line))
-        if (line.compare(0, prefix.size(), prefix) == 0)
+    bool mode_line = false, place_line = false;
+    auto number = [&](const std::string &key, long lo, long hi, long *out) {
+        const std::string p = key + " = ";
+        if (line.compare(0, p.size(), p) != 0)
+            return;
+        place_line = true;
+        const std::string v = line.substr(p.size());
+        char *end = nullptr;
+        const long n = std::strtol(v.c_str(), &end, 10);
+        if (v.empty() || *end || n < lo || n > hi)
+            log_warn("%s: %s must be from %ld to %ld, not \"%s\": left out", path_.c_str(), key.c_str(), lo, hi, v.c_str());
+        else
+            *out = n;
+    };
+    long x = 0, y = 0, scale = 100;
+    while (std::getline(f, line)) {
+        if (line.compare(0, prefix.size(), prefix) == 0) {
             value = line.substr(prefix.size());
+            mode_line = true;
+        }
+        number("turn_card_x", -kTurnCardMaxMove, kTurnCardMaxMove, &x);
+        number("turn_card_y", -kTurnCardMaxMove, kTurnCardMaxMove, &y);
+        number("turn_card_scale_pct", kTurnCardMinScale, kTurnCardMaxScale, &scale);
+    }
+    x_ = (int)x;
+    y_ = (int)y;
+    scale_ = (unsigned)scale;
+    /* the place alone: the mode as if no choice were saved */
+    if (!mode_line && place_line) {
+        saved_ = false;
+        return;
+    }
     saved_mode_ = parse(value, path_);
 }
 
@@ -79,7 +109,34 @@ bool TurnCardSetting::set(const std::string &value)
         return false;
     saved_ = true;
     saved_mode_ = m;
-    const std::string text = std::string(kKey) + " = " + value + "\n", tmp = path_ + ".tmp";
+    save();
+    return true;
+}
+
+bool TurnCardSetting::set_place(int x, int y, unsigned scale_pct)
+{
+    if (x < -kTurnCardMaxMove || x > kTurnCardMaxMove || y < -kTurnCardMaxMove || y > kTurnCardMaxMove ||
+        scale_pct < kTurnCardMinScale || scale_pct > kTurnCardMaxScale)
+        return false;
+    x_ = x;
+    y_ = y;
+    scale_ = scale_pct;
+    save();
+    return true;
+}
+
+void TurnCardSetting::save()
+{
+    std::string text = saved_ ? std::string(kKey) + " = " + name() + "\n" : std::string();
+    if (x_ || y_ || scale_ != 100)
+        text += "turn_card_x = " + std::to_string(x_) + "\nturn_card_y = " + std::to_string(y_) +
+                "\nturn_card_scale_pct = " + std::to_string(scale_) + "\n";
+    /* nothing to keep: no file, which an empty one would not be (no mode: off) */
+    if (text.empty()) {
+        unlink(path_.c_str());
+        return;
+    }
+    const std::string tmp = path_ + ".tmp";
     const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     const bool whole = fd >= 0 && write(fd, text.data(), text.size()) == (ssize_t)text.size() && fsync(fd) == 0;
     if (fd >= 0)
@@ -88,7 +145,6 @@ bool TurnCardSetting::set(const std::string &value)
         unlink(tmp.c_str());
         log_warn("turn card: cannot write %s; the choice (%s) lasts until the service stops", path_.c_str(), name());
     }
-    return true;
 }
 
 }  // namespace woc

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+**HUD map zoom**: Zoom in and Zoom out under the HUD map's position
+buttons, 25 % a press from 100 % (the whole picture) to 400 %, saved per
+driver as the HUD's other settings.
+
+**Turn card position and size**: under Show an example, Move left, right,
+up and down move the turn card on the cluster 10 px a press, Smaller and
+Bigger size it 10 % a press (50-200 %), and Reset turn card puts it back;
+each press shows the example card where it lands. Needs waze-on-cluster
+with these settings; with an older one the rows stay greyed.
+
+The HUD map's night background shows Apple Maps' parks whole instead of as
+green dots (waze-on-cluster).
+
 **HUD layout**: a new page, opened from the app's page, moves each HUD
 readout (the gear, the car ahead, the rev band, Sport's gear and rpm,
 g-forces, Sport's car ahead, oil and coolant, the blind-spot glows) left,

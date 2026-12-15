@@ -9,8 +9,11 @@
  *                  {"cmd":"hud","hud_x":"-800".."800","hud_y":...}  where it is, from the centre
  *                  {"cmd":"hud","hud_keep_shown":"0"|"1"}  kept shown over BMW's pop-ups, or not
  *                  {"cmd":"hud","hud_junctions":"0"|"1"}  shown near junctions only (hud_gate.h), or always
+ *                  {"cmd":"hud","hud_zoom_pct":"100".."400"}  the HUD map zoomed in (its picture's middle)
  *                  {"cmd":"guide","hide":0|1}  BMW's turn box hidden or not (guide_setting.h)
  *                  {"cmd":"turn_card","mode":"off"|"bottom"|"top"}  the turn card over the map (turn_card_setting.h)
+ *                  {"cmd":"turn_card","x":"-800".."800","y":...,"scale_pct":"50".."200"}  and moved from
+ *                  its usual place (pixels) and how big; each one left out kept
  *                  {"cmd":"maneuver","kind":...,"distance":...,"road":...,"exit":...}  what the card shows
  *                  (turn_card.h's kinds; "exit": a roundabout's, in degrees; "clockwise":"1" one
  *                  driven round clockwise, where traffic keeps left); kind "none": nothing
@@ -18,7 +21,8 @@
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
  *                   "hud_width_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,
  *                   "hud_junctions":0|1,["hud_standby":1 while hidden between junctions,]
- *                   "turn_card":"off"|"bottom"|"top"}
+ *                   "hud_zoom_pct":100..400,"turn_card":"off"|"bottom"|"top",
+ *                   "turn_card_x":...,"turn_card_y":...,"turn_card_scale_pct":...}
  *                  {"ev":"log","line":...}
  *
  * One connection is the owner; a second one is told "busy" and closed. */

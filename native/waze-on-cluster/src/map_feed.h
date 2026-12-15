@@ -103,6 +103,8 @@ const unsigned kHudMaxPct = 85;
  * fitted box. */
 const uint32_t kFSeriesHudWidth = 480, kFSeriesHudHeight = 240;
 const unsigned kHudStandardPct = 57;
+/* The HUD map's zoom: 100 % (the whole picture) to this. */
+const unsigned kHudZoomMinPct = 100, kHudZoomMaxPct = 400;
 
 struct FeedConfig {
     std::string socket = "/dev/shm/cluster-render/render.sock";
@@ -122,6 +124,11 @@ struct FeedConfig {
     bool hud_keep_shown = false;
     /* the HUD map near junctions only (hud_gate.h, MapFeeds) */
     bool hud_junctions = false;
+    /* On the HUD: the map zoomed in, % (100: the whole picture; 200: its
+     * middle half, as wide and high, twice as big). Held to what the HUD
+     * map's size leaves: the part shown is never smaller than the map on
+     * the HUD (kHudZoomMaxPct at most). */
+    unsigned hud_zoom_pct = 100;
     /* A target shown smaller than the decoded frame (the HUD) gets the frame
      * scaled on the head unit to the size it is shown at (atlas_scale.h), on
      * a worker thread, at most video.fps a second, rounded to these level
@@ -165,8 +172,11 @@ struct FeedStatus {
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     bool hud_junctions = false;    /* the HUD map near junctions only (hud_gate.h) */
+    unsigned hud_zoom_pct = 100;   /* the HUD map's zoom setting */
     bool hud_standby = false;      /* and hidden now: no junction close, BMW's own guidance shows */
     bool guiding = false;          /* a manoeuvre to show: the navigation guides (or the app's example) */
+    int card_x = 0, card_y = 0;    /* the turn card moved from its usual place (MapFeeds) */
+    unsigned card_scale_pct = 100; /* and its size */
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -215,6 +225,9 @@ public:
      * the HUD); that layer never asks for or holds the slot or BMW's turn
      * box. Pixels that differ from the last card's go as one rectangle. */
     void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y);
+    /* The card drawn scale_pct % of its size, about its centre (bilinear),
+     * and held inside the map. */
+    void set_card_scale(unsigned scale_pct);
     /* The card has a layer (for the tests and the status). */
     bool card_drawn() const { return card_layer_ != 0; }
     const std::string &target() const { return cfg_.target; }
@@ -231,6 +244,9 @@ public:
     /* The HUD map kept shown over the stock HMI's pop-ups or not
      * (FeedConfig::hud_keep_shown), at once. */
     void set_hud_keep_shown(bool keep);
+    /* The HUD map's zoom (FeedConfig::hud_zoom_pct), applied at once to a
+     * map on the HUD. */
+    void set_hud_zoom(unsigned pct);
     /* A layer to take frames: made, and not reported disabled by
      * cluster-render. */
     bool takes_frames() const { return layer_ && !disabled(); }
@@ -361,6 +377,7 @@ private:
     std::vector<uint8_t> card_px_;
     unsigned card_w_ = 0, card_h_ = 0;
     int card_x_ = 0, card_y_ = 0;
+    unsigned card_scale_ = 100;
     bool card_refused_ = false;   /* the renderer refused its layer: none until the card is set again */
     uint32_t card_layer_ = 0;
     cr::LayerOptions card_lo_;

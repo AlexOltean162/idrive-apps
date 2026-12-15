@@ -8,7 +8,13 @@
  * Another value in either, or a state file that does not read, counts as
  * off, with a warning. The state file is written whole and renamed into
  * place; one that cannot be written leaves the choice in effect until the
- * service stops, with a warning. */
+ * service stops, with a warning.
+ *
+ * The same file keeps where the app moved the card and how big it made it
+ * ({"cmd":"turn_card","x","y","scale_pct"}): turn_card_x and turn_card_y,
+ * pixels from its usual place (+x right, +y down, kTurnCardMaxMove at most
+ * each way), and turn_card_scale_pct (kTurnCardMinScale-kTurnCardMaxScale,
+ * 100 its own size). A file with only these keeps the mode unsaved. */
 #ifndef WOC_TURN_CARD_SETTING_H
 #define WOC_TURN_CARD_SETTING_H
 
@@ -32,7 +38,19 @@ public:
      * changes mode(). */
     bool set_android_auto(bool aa);
 
+    static const int kTurnCardMaxMove = 800;
+    static const unsigned kTurnCardMinScale = 50, kTurnCardMaxScale = 200;
+    int x() const { return x_; }
+    int y() const { return y_; }
+    unsigned scale_pct() const { return scale_; }
+    /* Where the card goes and how big, saved; false for a value out of
+     * range, nothing changed. */
+    bool set_place(int x, int y, unsigned scale_pct);
+
 private:
+    void save();
+    int x_ = 0, y_ = 0;
+    unsigned scale_ = 100;
     std::string path_;
     Mode conf_mode_ = Off, saved_mode_ = Off;
     bool saved_ = false;   /* the app's choice is saved */
