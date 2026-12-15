@@ -314,7 +314,7 @@ public:
     /* Whether CarPlay's cluster stream is live, whether it is frozen and
      * what it has to show: the layer is visible only while it is live, not
      * frozen and shows a picture. */
-    void set_stream(bool live, bool frozen, Picture picture);
+    void set_stream(bool live, bool frozen, Picture picture, bool gentle = false);
 
     /* The status for the app, with decode the capture and decode part of
      * the line and stream why the picture is not whole (empty: it is). */
@@ -356,6 +356,9 @@ private:
     void send_newest();
     /* Makes the layer visible once the newest frame has gone. */
     void show_when_sent();
+    void begin_hud_fade(float target);
+    void tick_hud_fade(int64_t now_ms);
+    void hide_hud_map();
     void follow_seen(int64_t now_ms);
     /* The newest picture at hand to the layer, as a frame. */
     void send_at_hand();
@@ -392,6 +395,9 @@ private:
     uint32_t card_layer_ = 0;
     cr::LayerOptions card_lo_;
     bool show_due_ = false;   /* visible once the frame waiting has gone */
+    bool hud_fading_ = false;
+    float hud_fade_from_ = 1.0f, hud_fade_target_ = 1.0f;
+    int64_t hud_fade_start_ = -1, hud_fade_step_ = -1;
     /* The newest frame, while held_new_; on a layer that scales, once there
      * is one, unless another feed or the worker has it. */
     std::vector<uint8_t> held_;

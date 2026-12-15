@@ -116,6 +116,31 @@ inline bool hud_route_supported(const Maneuver &m)
     }
 }
 
+/* Match the app's initial quiet-guidance thresholds. With junction-only
+ * enabled, its closer map gate still decides when to show. A short existing
+ * junction linger is preserved. Unknown distances are not deemed far. */
+inline bool hud_guidance_far(const Maneuver &m, bool was_near = false)
+{
+    if (m.kind == Maneuver::None || !hud_route_supported(m)) return false;
+    const int d = maneuver_metres(m.distance);
+    if (d < 0) return false;
+    int threshold = 1500;
+    switch (m.kind) {
+    case Maneuver::Straight: threshold = 800; break;
+    case Maneuver::KeepLeft:
+    case Maneuver::KeepRight:
+    case Maneuver::ExitLeft:
+    case Maneuver::ExitRight:
+    case Maneuver::OnRamp:
+    case Maneuver::HighwayChange:
+    case Maneuver::FerryEnter:
+    case Maneuver::FerryExit:
+    case Maneuver::FerryChange: threshold = 3000; break;
+    default: break;
+    }
+    return d > threshold * (was_near ? 1.15 : 1.0);
+}
+
 class HudGate {
 public:
     explicit HudGate(const HudGateConfig &c = HudGateConfig()) : cfg_(c) {}

@@ -66,20 +66,16 @@ const PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\n
 const BOX = 'float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; ' +
     'return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }\n';
 
-/* Seamless-rail concept: solid rear silhouette with transparent window and
- * lamp cutouts. Shape remains readable at HUD size; no decorative details. */
+/* Original, restrained rear-view glyph: one continuous rounded outline,
+ * no grille, lamp, wheel, bumper or other decoration. */
 const CAR_FS = PREC + 'varying vec2 v_uv;\nuniform vec4 u_color;\nuniform float u_alpha;\n' + BOX + `
 void main() {
-    vec2 p = vec2(v_uv.x * 40.0, v_uv.y * 38.0);
-    float cabin = max(max(6.5 - p.y, p.y - 21.0), abs(p.x - 20.0) - (6.8 + 0.39 * (p.y - 6.5)));
-    float body = box(p - vec2(20.0, 23.8), vec2(17.6, 6.4), 3.3);
-    float wheels = box(vec2(abs(p.x - 20.0) - 13.8, p.y - 29.5), vec2(3.2, 3.0), 1.2);
-    float window = max(max(10.2 - p.y, p.y - 17.9), abs(p.x - 20.0) - (6.0 + 0.40 * (p.y - 10.2)));
-    float lamp = box(vec2(abs(p.x - 20.0) - 10.8, p.y - 23.1), vec2(3.5, 1.6), 1.4);
-    float silhouette = min(min(cabin, body), wheels);
-    float d = max(silhouette, -min(window, lamp));
-    float a = 1.0 - smoothstep(-0.65, 0.65, d);
-    gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * a);
+    vec2 p = vec2(v_uv.x * 40.0, v_uv.y * 40.0);
+    float roof = max(max(9.0 - p.y, p.y - 23.0), abs(p.x - 20.0) - (8.5 + 0.34 * (p.y - 9.0)));
+    float body = box(p - vec2(20.0, 25.0), vec2(16.0, 8.0), 4.0);
+    float silhouette = min(roof, body);
+    float ink = 1.0 - smoothstep(0.9, 2.1, abs(silhouette));
+    gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * ink);
 }`;
 
 /* A visible, solid 3-pixel continuation of the OEM speed rail. The gear
@@ -200,7 +196,7 @@ const SHOWS = {
     aside: [],
 };
 /* layers shown or hidden at once: the lease's */
-const NO_FADE = ['navClaim', 'navArrow', 'navDist', 'navRoad', 'navLanes', 'glowL', 'glowR'];
+const NO_FADE = ['navClaim', 'navLanes', 'glowL', 'glowR'];
 const MAP_REPLACED = ['navArrow', 'navDist', 'navRoad'];
 
 /* the baked fonts (src/hud_font_data.js) as Font tables, made once */
@@ -292,6 +288,10 @@ class HudReadouts extends EventEmitter {
         this._aside = false;
         this._nav = null;       /* the route's next manoeuvre (hud_nav.js navOf), null while none */
         this._navKey = '';
+        this._navVisualKey = '';
+        this._navNear = false;
+        this._navHardHide = false;
+        this._lastNavMap = false;
         this._navClaim = false;
         this._statusPending = false;
         this._lastStatusAt = null;
@@ -482,6 +482,10 @@ class HudReadouts extends EventEmitter {
         this._sent = {};
         this._nav = null;
         this._navKey = '';
+        this._navVisualKey = '';
+        this._navNear = false;
+        this._navHardHide = false;
+        this._lastNavMap = false;
         this._aside = false;
         this._navClaim = this._claimSent = this._claimRenew = false;
         this._statusPending = false;
@@ -535,6 +539,9 @@ class HudReadouts extends EventEmitter {
         this._sent = {};
         this._built = size;
         this._claimSent = false;
+        this._navVisualKey = '';
+        this._navNear = false;
+        this._lastNavMap = false;
         const fonts = this._fonts = bakedFonts(this._text.Font);
         const base = { target: 'hud', klass: 'overlay', visible: 0 };
         this._fx = {};
@@ -606,6 +613,8 @@ class HudReadouts extends EventEmitter {
         const end = this._look(name, to);
         const prop = l.text ? 'u_color' : 'u_alpha';
         if (!ms || typeof this._cr.animate !== 'function') {
+            if (l.anim && typeof this._cr.stop === 'function') this._cr.stop(l.ref, l.anim);
+            l.anim = 0;
             f.dur = 0;
             if (l.text) l.text.color(end);
             else this._cr.uniform(l.ref, prop, end);
@@ -619,7 +628,7 @@ class HudReadouts extends EventEmitter {
             interp: this._cr.curves ? 'ease_in_out' : 'linear' });
     }
 
-    _visible(name, on) {
+    _visible(name, on, instant) {
         const l = this._layers[name];
         if (!l || !l.ref) return;
         if (name === 'navClaim') {
@@ -633,7 +642,7 @@ class HudReadouts extends EventEmitter {
             this._cr.set(l.ref, { visible: claim ? 1 : 0, hud_nav_claim: claim ? 1 : 0 });
             return;
         }
-        const fade = this._fadeMs > 0 && NO_FADE.indexOf(name) < 0 && typeof this._cr.animate === 'function';
+        const fade = !instant && this._fadeMs > 0 && NO_FADE.indexOf(name) < 0 && typeof this._cr.animate === 'function';
         const f = this._fx[name];
         if (on) {
             if (this._hide[name]) {
@@ -645,6 +654,17 @@ class HudReadouts extends EventEmitter {
                 this._cr.set(l.ref, { visible: 1 });
             }
             if (f && f.to !== 1) this._fadeTo(name, 1, fade ? this._fadeMs * (1 - this._alphaNow(name)) : 0);
+            return;
+        }
+        // A stale/invalid route must disappear now, even during a prior fade.
+        if (instant && this._hide[name]) {
+            clearTimeout(this._hide[name]);
+            delete this._hide[name];
+        }
+        if (instant && !on && this._shown[name] === true) {
+            this._fadeTo(name, 0, 0);
+            this._shown[name] = false;
+            this._cr.set(l.ref, { visible: 0 });
             return;
         }
         if (this._shown[name] === false || this._hide[name]) return;
@@ -756,7 +776,8 @@ class HudReadouts extends EventEmitter {
         this._drawNav(v, want);
         want.glowL = v.blind.left;
         want.glowR = v.blind.right;
-        Object.keys(LAYOUT).forEach((n) => this._visible(n, !!want[n]));
+        Object.keys(LAYOUT).forEach((n) => this._visible(n, !!want[n],
+            !want[n] && NAV_PARTS.indexOf(n) >= 0 && this._navHardHide));
         const any = Object.keys(want).some((n) => want[n]);
         if (!any) this._setState('waiting');
     }
@@ -766,8 +787,19 @@ class HudReadouts extends EventEmitter {
         const n = this._test ? nav.fakeNav(this._now() - this._test.t0) : v.mode === 'aside' || !nav.canDraw(this._nav) ? null : this._nav;
         /* the lease, while live guidance shows (our arrow or the HUD map) */
         want.navClaim = !this._test && !!n && this._navClaim;
-        /* the HUD map shows the junction in the guidance's place */
-        if (!n || (v.mode !== 'comfort' && v.mode !== 'sport')) return;
+        /* Quiet is a deliberate navigation state, not a relinquished lease.
+         * The compositor still arbitrates the map and OEM safety content. */
+        const key = nav.manoeuvreKey(n);
+        const changed = key !== this._navVisualKey;
+        const had = !!this._navVisualKey;
+        const near = !!n && (this._test || nav.guidanceNear(n, !changed && this._navNear));
+        const mapGone = this._lastNavMap && !this._mapShown;
+        this._lastNavMap = this._mapShown;
+        this._navVisualKey = key;
+        this._navNear = !!near;
+        // Never fade an outdated turn into a different, distant instruction.
+        this._navHardHide = !n || (!near && changed) || v.mode === 'aside';
+        if (!near || (v.mode !== 'comfort' && v.mode !== 'sport')) return;
         if (v.mode !== this._mode) {
             this._mode = v.mode;
             NAV_PARTS.forEach((p) => this._place(p));
@@ -788,6 +820,17 @@ class HudReadouts extends EventEmitter {
         // The compositor alone suspends tagged arrow layers while the map is drawn.
         want.navDist = want.navDist && !!n.dist;
         want.navRoad = want.navRoad && !!nav.roadLabel(n);
+        /* Replace the instruction immediately, then ease the new arrow and
+         * labels in. No stale turn, no distance-tick flickering, no delay to
+         * lane/safety information. The compositor owns map visibility. */
+        if ((changed && had) || mapGone) {
+            MAP_REPLACED.forEach((name) => {
+                if (!want[name] || !this._shown[name] || this._hide[name] ||
+                    !this._fadeMs || typeof this._cr.animate !== 'function') return;
+                this._fadeTo(name, 0.30, 0);
+                this._fadeTo(name, 1, this._fadeMs);
+            });
+        }
         /* in Sport the guidance has the rev band's place */
         if (sport) want.rev = false;
     }

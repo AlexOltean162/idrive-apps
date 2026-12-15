@@ -55,7 +55,7 @@ const RETRY_MAX_MS = 120000;
 const AVAILABLE_MS = 30000;
 /* the first RAW_LOGS different messages of these go to the log as they came, to check their scaling on a car */
 const RAW_LOGGED = ['DataFrontVehicle', 'GapVehicleDrivingAhead', 'lateralCollisionAvoidanceQualifiers',
-    'assistedDrivingViewLcaInput', 'requestWarningSteeringWheelExteriorMirror', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2', 'dataDisplayGearboxSecure'];
+    'assistedDrivingViewLcaInput', 'requestWarningSteeringWheelExteriorMirror', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2', 'dataDisplayGearboxSecure', 'dataDisplayGearbox'];
 const RAW_LOGS = 8;
 const BLIND_FIELD_MS = 5000;
 const DISPLAY_STAGE_MS = 2500;
@@ -81,16 +81,51 @@ const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' 
 /* Only explicit named transmission modes are accepted; no guessing undocumented wire enums. */
 const stageOf = (x) => STAGES[x] || (typeof x === 'string' ? ({ S: 'S', SPORT: 'S', DS: 'S', M: 'M', MANUAL: 'M' }[x.trim().toUpperCase()] || null) : null);
 
+/* The cluster programme is a different enum from the selector position.
+ * M Vitals (idrive7-apps/apps/car_vitals/main.js, MIT) reads this same
+ * MDrive.dataDisplayGearbox field: S_MINUS_PROGRAMM=1, M_MINUS_PROGRAMM=2.
+ * An event without an S/M programme clears that override. Never use FES. */
+function programmeName(raw) {
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim().toUpperCase();
+    if (/^(D|S|M)(?:[1-9]|10)$/.test(s)) return s[0];
+    const names = { D: 'D', DRIVE: 'D', AUTOMATIC: 'D', D_MINUS_PROGRAMM: 'D', D_PROGRAMM: 'D',
+        S: 'S', DS: 'S', SPORT: 'S', S_MINUS_PROGRAMM: 'S', S_PROGRAMM: 'S',
+        M: 'M', MANUAL: 'M', M_MINUS_PROGRAMM: 'M', M_PROGRAMM: 'M', TIPTRONIC: 'M' };
+    return Object.prototype.hasOwnProperty.call(names, s) ? names[s] : null;
+}
+
+function clusterProgrammeOf(v) {
+    const raw = v && v.displayProgramGearbox;
+    if (raw === 1 || raw === '1') return 'S';
+    if (raw === 2 || raw === '2') return 'M';
+    return programmeName(raw);
+}
+
+/* Some transmissions publish explicit named programmes with the selector.
+ * Do not interpret undocumented integers or generic driving-mode fields. */
+function gearboxProgrammeOf(v) {
+    if (!v || typeof v !== 'object') return null;
+    for (const k of Object.keys(v)) {
+        if (!/gearbox|gear|selector|lever|transmission/i.test(k) || !/program|mode|select|position|manual|sport|tip/i.test(k) ||
+            /qualifier|statusActualGearDrive|statusActualStageDrive/i.test(k)) continue;
+        const x = programmeName(v[k]);
+        if (x) return x;
+    }
+    return null;
+}
+
 /* The instrument cluster exposes an additional read-only gear display.
  * Only named S/M values are recognised: dummy numeric enums need a trace. */
 function displayStageOf(v) {
     if (!v || typeof v !== 'object') return null;
-    for (const raw of [v.displayPositionGearbox, v.dummy4, v.displayGear]) {
-        const named = /^(D|S|M)(?:[1-9]|10)$/.exec(String(raw).trim().toUpperCase());
-        if (named) return named[1];
-        const s = stageOf(raw);
+    const programme = programmeName(v.displayProgramGearbox) || programmeName(v.displayGear);
+    if (programme) return programme;
+    for (const raw of [v.displayPositionGearbox, v.dummy4]) {
+        const s = programmeName(raw) || stageOf(raw);
         if (s) return s;
     }
+    // A numeric displayGear is an engaged gear, not a P/R/N/D selector enum.
     return null;
 }
 
@@ -181,7 +216,7 @@ class HudSignals extends EventEmitter {
         this._log = o.log || { info() {}, warn() {} };
         this._now = o.now || Date.now;
         this.car = { speedKmh: null, speedAt: null, rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null,
-            mode: null, displayStage: null, displayAt: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0 };
+            mode: null, gearboxProgram: null, clusterProgram: null, displayStage: null, displayAt: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0 };
         this._src = { front: null, gap2: null };   /* each car ahead source's last { id, m, at } (m null: none) */
         this._blindField = null; /* independent timestamped sources */
         this._blindEvent = null;
@@ -237,8 +272,11 @@ class HudSignals extends EventEmitter {
             }],
             ['de.bmw.infrastructure.VehicleInformation', '1', {
                 statusGearboxDrive: (v) => {
-                    set('stage', stageOf(v && v.statusActualStageDrive));
+                    const stage = stageOf(v && v.statusActualStageDrive);
+                    set('stage', stage);
                     set('gear', gearOf(v && v.statusActualGearDrive));
+                    this.car.gearboxProgram = gearboxProgrammeOf(v) || (stage === 'S' || stage === 'M' ? stage : null);
+                    if (['P', 'R', 'N'].indexOf(stage) >= 0) this.car.gearboxProgram = this.car.clusterProgram = null;
                 },
                 DataPowerTrain2: (v) => {
                     const sel = selectionOf(v && v.statusGearSelectionDrive);
@@ -247,7 +285,17 @@ class HudSignals extends EventEmitter {
                         if (sel.stage !== 'D' || /^(D|S|M)\d+$/.test(String(v.statusGearSelectionDrive)) ||
                             (this.car.stage !== 'S' && this.car.stage !== 'M')) set('stage', sel.stage);
                         set('gear', sel.gear);
+                        if (['P', 'R', 'N'].indexOf(sel.stage) >= 0) this.car.gearboxProgram = this.car.clusterProgram = null;
+                        else if (/^(D|S|M)\d+$/.test(String(v.statusGearSelectionDrive)))
+                            this.car.gearboxProgram = sel.stage;
                     }
+                },
+            }],
+            ['de.bmw.infotainment.misc.MDrive', '1', {
+                dataDisplayGearbox: (v) => {
+                    // This is an on-change programme display; retain it until
+                    // the next sample, a non-driving selector, or shutdown.
+                    this.car.clusterProgram = clusterProgrammeOf(v);
                 },
             }],
             ['de.bmw.powertrain.Powertrain', '1', {
@@ -384,6 +432,7 @@ class HudSignals extends EventEmitter {
         this._blindLamps = { left: false, right: false };
         this.car.blindLeft = this.car.blindRight = false;
         this.car.displayStage = this.car.displayAt = null;
+        this.car.gearboxProgram = this.car.clusterProgram = null;
     }
 
     _watch(iface, instance, handlers, retryMs) {
@@ -439,5 +488,5 @@ class HudSignals extends EventEmitter {
     }
 }
 
-module.exports = { HudSignals, scaled, gearOf, stageOf, displayStageOf, selectionOf, driveModeOf, laneChangeOf, frontVehicleOf,
+module.exports = { HudSignals, scaled, gearOf, stageOf, displayStageOf, programmeName, clusterProgrammeOf, gearboxProgrammeOf, selectionOf, driveModeOf, laneChangeOf, frontVehicleOf,
     gapAheadOf, mirrorRequestOf, warnOn, BLIND_EVENT_MS, AHEAD_SOURCE_MS };

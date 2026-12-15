@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Read the cluster's MDrive gearbox programme (S/M) independently of the driving experience mode, with named gearbox status fallbacks. Simplify the car-ahead symbol to a single continuous outline. Quiet guidance for distant instructions: straight 800 m, ordinary turns 1.5 km, motorway/lane-critical and ferry manoeuvres 3 km, with a small hysteresis. Fade normal arrow and label changes, keeping actual lane guidance, stale-route fallback and safety warnings immediate. Navigation ownership remains scoped to supported live navigation, including deliberately quiet stretches; factory non-navigation warnings still take priority. Requires the matching navigation daemon release.
+
 ## 0.7.9
 
 Implement the Seamless Rail HUD concept: solid car silhouette, lower aligned gear and following-gap row, and a brighter three-pixel speed-rail extension. During supported live navigation, Sport retains the same lower row rather than rearranging it when the map appears. The compositor handles visual map/arrow handoff without changing the existing navigation lease; status polling is serialized with a short read-error grace, never renewing the lease on missing data. Blind-spot markers are steady, immediate, side-specific warning symbols; independent fresh sources no longer let a single inactive field permanently mask subsequent warning events. Read the cluster's additional gearbox display and accept named S/M only; undocumented numeric modes still require a vehicle trace. No additional diagnostic commands or higher polling rate. Factory warnings remain primary.

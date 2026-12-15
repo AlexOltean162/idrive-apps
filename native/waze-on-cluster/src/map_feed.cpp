@@ -133,6 +133,7 @@ void MapFeed::make_layer()
     made_w_ = tw;
     made_h_ = th;
     show_due_ = false;
+    hud_fading_ = false;
     refused_.clear();
     layer_state_ = "stalled";
     layer_reason_.clear();
@@ -248,7 +249,9 @@ void MapFeed::make_layer()
     lo_.w = q.w;
     lo_.h = q.h;
     lo_.visible = live_ && !frozen_ && picture_ == Picture::Shown;
+    if (lo_.hud_nav_map && lo_.visible) lo_.opacity = 0.15f;
     layer_ = client_.video(lo_, vo);
+    if (lo_.hud_nav_map && lo_.visible) begin_hud_fade(1.0f);
     if (hosted())
         target_size(client_.targets, host_.into, &tw, &th);
     log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u%s%s", lo_.target.c_str(), tw, th, q.w, q.h, q.x, q.y,
@@ -551,6 +554,7 @@ void MapFeed::poll(int64_t now_ms, short revents)
         down_long_ = false;
     }
     show_when_sent();
+    tick_hud_fade(now_ms);
     sync_card();
     count_second(now_ms);
 }
@@ -778,6 +782,7 @@ void MapFeed::keep_layer(int64_t now_ms)
 
 int64_t MapFeed::wake_in_ms(int64_t now_ms) const
 {
+    if (hud_fading_ && layer_ && (layer_state_ == "shown" || hud_fade_target_ == 0.0f)) return 35;
     if (scaling_ && layer_ && !worker_.idle())
         return worker_.done_fd() >= 0 ? -1 : kScaleWaitMs;
     if (unseen_ && layer_)
@@ -807,13 +812,57 @@ void MapFeed::show_when_sent()
         return;
     show_due_ = false;
     lo_.visible = true;
+    if (lo_.hud_nav_map) {
+        lo_.opacity = 0.15f;
+        begin_hud_fade(1.0f);
+    }
     client_.set(layer_, lo_);
     sync_card();
 }
 
-void MapFeed::set_stream(bool live, bool frozen, Picture picture)
+void MapFeed::begin_hud_fade(float target)
 {
-    if (live == live_ && frozen == frozen_ && picture == picture_)
+    hud_fade_from_ = lo_.opacity;
+    hud_fade_target_ = target;
+    hud_fade_start_ = hud_fade_step_ = -1;
+    hud_fading_ = true;
+}
+
+void MapFeed::hide_hud_map()
+{
+    hud_fading_ = false;
+    lo_.visible = false;
+    lo_.opacity = 1.0f;
+    if (layer_) client_.set(layer_, lo_);
+    sync_card();
+}
+
+void MapFeed::tick_hud_fade(int64_t now_ms)
+{
+    if (!hud_fading_ || !layer_ || !client_.connected()) return;
+    if (layer_state_ != "shown") {
+        // Never prolong an overlay when the factory display takes the slot.
+        if (hud_fade_target_ == 0.0f) hide_hud_map();
+        return;
+    }
+    if (hud_fade_start_ < 0) hud_fade_start_ = now_ms;
+    const float t = std::min(1.0f, std::max(0.0f, float(now_ms - hud_fade_start_) / 240.0f));
+    if (t < 1.0f && hud_fade_step_ >= 0 && now_ms - hud_fade_step_ < 35) return;
+    hud_fade_step_ = now_ms;
+    const float eased = t * t * (3.0f - 2.0f * t);
+    lo_.opacity = hud_fade_from_ + (hud_fade_target_ - hud_fade_from_) * eased;
+    if (t >= 1.0f && hud_fade_target_ == 0.0f) {
+        hide_hud_map();
+        return;
+    }
+    if (t >= 1.0f) hud_fading_ = false;
+    client_.set(layer_, lo_);
+}
+
+void MapFeed::set_stream(bool live, bool frozen, Picture picture, bool gentle)
+{
+    if (live == live_ && frozen == frozen_ && picture == picture_ &&
+        !(hud_fading_ && hud_fade_target_ == 0.0f && !gentle))
         return;
     const char *line = !live                       ? "is not live"
                        : frozen                    ? "froze"
@@ -827,17 +876,24 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
     frozen_ = frozen;
     picture_ = picture;
     const bool visible = live && !frozen && picture == Picture::Shown;
-    if (!layer_ || (lo_.visible || show_due_) == visible)
-        return;
-    show_due_ = visible;
+    if (!layer_) return;
     if (visible) {
-        if (client_.connected())
-            send_newest();
+        if (lo_.visible) {
+            if (hud_fading_ && hud_fade_target_ == 0.0f) begin_hud_fade(1.0f);
+            return;
+        }
+        if (show_due_) return;
+        show_due_ = true;
+        if (client_.connected()) send_newest();
         show_when_sent();
-    } else if (lo_.visible) {
-        lo_.visible = false;
-        client_.set(layer_, lo_);
-        sync_card();
+    } else {
+        show_due_ = false;
+        if (!lo_.visible) return;
+        if (gentle && lo_.hud_nav_map && live && !frozen && layer_state_ == "shown") {
+            if (!hud_fading_ || hud_fade_target_ != 0.0f) begin_hud_fade(0.0f);
+        } else {
+            hide_hud_map();
+        }
     }
 }
 
@@ -902,7 +958,8 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     } else if (!live_) {
         s.state = "idle";
         s.page = decode;
-    } else if (picture_ != Picture::Shown) {
+    } else if (picture_ != Picture::Shown &&
+               !(hud_fading_ && hud_fade_target_ == 0.0f && lo_.visible && layer_state_ == "shown")) {
         s.state = "idle";   /* the layer hidden: the stock map shows */
         s.page = decode;
         s.reason = stream;

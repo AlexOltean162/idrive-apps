@@ -126,6 +126,22 @@ int main()
         ok("HUD map yields for unknown instruction", !hud_route_supported(m(Maneuver::Other, "100 m")));
         ok("HUD map allowed for roundabout", hud_route_supported(m(Maneuver::Roundabout, "100 m")));
     }
+    ok("200 km straight quiet", hud_guidance_far(m(Maneuver::Straight, "200 km")));
+    ok("straight at 800 m visible", !hud_guidance_far(m(Maneuver::Straight, "800 m")));
+    ok("ordinary turn at 1.5 km visible", !hud_guidance_far(m(Maneuver::Left, "1.5 km")));
+    ok("ordinary turn far quiet", hud_guidance_far(m(Maneuver::Left, "2 km")));
+    ok("hysteresis holds a near turn through rounding", !hud_guidance_far(m(Maneuver::Left, "1.6 km"), true));
+    ok("hysteresis ends for a sufficiently distant turn", hud_guidance_far(m(Maneuver::Left, "1.8 km"), true));
+    ok("unknown distance does not hide", !hud_guidance_far(m(Maneuver::Left, "")));
+    Maneuver exit = m(Maneuver::ExitLeft, "3.1 km");
+    Lane lane;
+    lane.status = Lane::Preferred;
+    lane.angles = {-45};
+    lane.highlight = -45;
+    exit.lanes.push_back(lane);
+    ok("valid exit far quiet", hud_guidance_far(exit));
+    exit.distance = "3 km";
+    ok("valid exit at 3 km visible", !hud_guidance_far(exit));
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;
 }

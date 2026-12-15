@@ -90,7 +90,9 @@ public:
     void set_hud_gate(const HudGateConfig &c) { gate_.set_config(c); }
     bool hud_junctions() const { return base_.hud_junctions; }
     /* While near junctions only: the map hidden on the HUD for now. */
-    bool hud_standby() const { return base_.hud_junctions && !gate_open_; }
+    bool hud_standby() const {
+        return !hud_route_supported(maneuver_) || (!gate_open_ && (base_.hud_junctions || hud_far_));
+    }
     /* The cluster map layer's guide_hold. */
     void set_guide_hold(bool hold);
     /* The turn card over the cluster's map (turn_card.h): the manoeuvre it
@@ -155,9 +157,8 @@ private:
     /* The gate followed at now: the HUD's layer shown or hidden to match. */
     void follow_gate(int64_t now_ms);
     /* The picture as the HUD's feed takes it: none while its gate is shut. */
-    Picture hud_picture() const {
-        return !hud_route_supported(maneuver_) || (base_.hud_junctions && !gate_open_) ? Picture::None : picture_;
-    }
+    Picture hud_picture() const { return hud_standby() ? Picture::None : picture_; }
+    void sync_hud_stream();
 
     FeedConfig base_;
     unsigned hud_fps_;
@@ -174,6 +175,7 @@ private:
     Maneuver maneuver_;
     HudGate gate_;
     bool gate_open_ = false;
+    bool hud_far_ = false;
     std::vector<uint8_t> card_;
 };
 

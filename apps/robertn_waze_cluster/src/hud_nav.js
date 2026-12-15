@@ -157,6 +157,28 @@ function metres(s) {
     return v * { m: 1, km: 1000, mi: 1609.344, ft: 0.3048, yd: 0.9144 }[m[2]];
 }
 
+/* Quiet motorway HUD. Unknown distances remain visible, and incomplete
+ * lane-critical instructions continue to use the factory fallback.
+ * Keep a small exit hysteresis to avoid flicker at a rounded distance. */
+function guidanceThreshold(n) {
+    if (!n) return 0;
+    if (needsLanes(n) || /^ferry_/.test(n.kind)) return 3000;
+    return n.kind === 'straight' ? 800 : 1500;
+}
+
+function guidanceNear(n, wasNear) {
+    if (!canDraw(n)) return false;
+    const d = metres(n.dist);
+    if (d === null || !Number.isFinite(d)) return true;
+    const threshold = guidanceThreshold(n);
+    return d <= threshold * (wasNear ? 1.15 : 1);
+}
+
+/* The distance updates frequently; it must not restart an animation. */
+function manoeuvreKey(n) {
+    return n ? JSON.stringify([n.kind, roadLabel(n), n.exit, !!n.cw]) : '';
+}
+
 /* how full the countdown bar is (0 far, 1 there); null: no bar */
 function barFill(dist) {
     const d = metres(dist);
@@ -501,4 +523,4 @@ void main() {
     gl_FragColor = vec4(rgb, alpha * u_alpha);
 }`;
 
-module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, hasLaneGuidance, needsLanes, canDraw, roadLabel, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };
+module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, hasLaneGuidance, needsLanes, canDraw, roadLabel, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, guidanceThreshold, guidanceNear, manoeuvreKey, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Keep the HUD map quiet during long, known-distance instructions even in the ordinary map mode; leave the cluster map unchanged. Use a short eased 240 ms opacity transition for the HUD map when a healthy, supported route deliberately opens or closes its map gate. Lost or frozen pictures, unsupported instructions and factory alerts still yield immediately. The renderer remains the sole map/arrow arbitration authority.
+
 ## 0.16.13
 
 Tag the HUD map for the renderer's visual map/arrow handoff. The map no longer contends independently for the HUD slot, and always yields to factory pop-ups. Hide the HUD map during unknown or lane-critical instructions without usable reported lane data (including always-show mode), so the factory fallback is not covered. The cluster map is unchanged. Requires the matching renderer release.

@@ -54,6 +54,10 @@ test('decoders: the gear and selector as names or wire numbers', () => {
     assert.strictEqual(sig.stageOf('S'), 'S');
     assert.strictEqual(sig.stageOf('M'), 'M');
     assert.strictEqual(sig.stageOf(5), null, 'unknown numeric stage not guessed');
+    assert.deepStrictEqual([1, 2, 'S_MINUS_PROGRAMM', 'M_MINUS_PROGRAMM', 0, 99].map((x) => sig.clusterProgrammeOf({ displayProgramGearbox: x })), ['S', 'M', 'S', 'M', null, null]);
+    assert.strictEqual(sig.gearboxProgrammeOf({ statusGearboxMode: 'MANUAL' }), 'M');
+    assert.strictEqual(sig.gearboxProgrammeOf({ statusGearboxMode: 2, drivingExperienceMode: 'SPORT' }), null);
+    assert.strictEqual(sig.displayStageOf({ displayGear: 3 }), null, 'engaged gear is not selector position');
     assert.deepStrictEqual(sig.selectionOf('M3'), { stage: 'M', gear: 3 });
 });
 
@@ -324,6 +328,10 @@ test('model: the gear: D4 in comfort, 4 in Sport, P, R and N as they are', () =>
     assert.strictEqual(gear({ stage: null, gear: -1 }), 'R');
     assert.strictEqual(gear({ stage: 'N', gear: 0 }, true), 'N');
     assert.strictEqual(gear({ stage: null, gear: null }), '');
+    assert.strictEqual(gear({ stage: 'D', gear: 4, clusterProgram: 'S', gearboxProgram: 'D' }), 'S4');
+    assert.strictEqual(gear({ stage: 'D', gear: 3, clusterProgram: 'M' }), 'M3');
+    assert.strictEqual(gear({ stage: 'D', gear: 5, clusterProgram: null }), 'D5');
+    assert.strictEqual(gear({ stage: 'P', gear: 0, clusterProgram: 'M' }), 'P');
 });
 
 test('model: Sport: rev band, rpm, g, oil and coolant with their warnings', () => {
@@ -714,10 +722,11 @@ test('drawing: elements fade in and out; one shown again mid-fade comes back fro
     const back = anims.filter((m) => m.ref === x.r._layers.gear.ref).pop();
     assert.deepStrictEqual([back.keys[0][4], back.keys[1][4], back.keys[1][0]], [0.5, 1, 100]);
     assert.deepStrictEqual(x.shown(), ['gear', 'gearLine']);
-    /* the blind spot's glow, an effect: u_alpha */
+    /* A real warning is immediate, never an animated decoration. */
     x.send({ blindRight: true });
-    const g = anims.filter((m) => m.ref === x.r._layers.glowR.ref).pop();
-    assert.deepStrictEqual([g.name, g.keys[0][1], g.keys[1][1]], ['u_alpha', 0, 1]);
+    assert.strictEqual(x.layer('glowR').visible, 1);
+    assert.deepStrictEqual(x.layer('glowR').u.u_alpha, [1]);
+    assert(!anims.some((m) => m.ref === x.r._layers.glowR.ref));
     x.r.setEnabled(false);
 });
 
@@ -889,6 +898,83 @@ test('drawing: the test shows a view with made-up values, the switch off and a r
     assert.strictEqual(y.r.state() === 'off', false, 'still running');
     assert.deepStrictEqual(y.shown(), [], 'a route guiding: aside again');
     y.r.setEnabled(false);
+});
+
+test('quiet guidance: distance thresholds, hysteresis and no invented instructions', () => {
+    const n = (kind, dist, lanes) => nav.navOf({nav: {kind, dist, lanes}});
+    const lanes = [{s: 2, a: [-45], h: -45}];
+    assert(!nav.guidanceNear(n('straight', '200 km')));
+    assert(!nav.guidanceNear(n('left', '12 km')));
+    assert(nav.guidanceNear(n('left', '1.5 km')));
+    assert(nav.guidanceNear(n('left', '1.6 km'), true));
+    assert(!nav.guidanceNear(n('left', '1.8 km'), true));
+    assert(nav.guidanceNear(n('exit_left', '3 km', lanes)));
+    assert(!nav.guidanceNear(n('exit_left', '3.1 km', lanes)));
+    assert(!nav.guidanceNear(n('exit_left', '200 m')));
+    assert(nav.guidanceNear(n('right', '')));
+    assert.strictEqual(nav.manoeuvreKey(n('right', '300 m')), nav.manoeuvreKey(n('right', '280 m')));
+});
+
+test('drawing: quiet route retains live claim, normal guidance returns near turn', async () => {
+    const x = rig('hud:800x480', {guiding: 1, nav_live: 1, nav: {kind: 'straight', dist: '200 km'}});
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.send({stage: 'D', gear: 6, mode: 'comfort'});
+    await until('quiet live claim', () => x.layer('navClaim').hud_nav_claim === 1);
+    assert(!x.shown().includes('navArrow'));
+    assert(x.shown().includes('gear'));
+    x.st.value = {guiding: 1, nav_live: 1, nav: {kind: 'right', dist: '900 m', road: 'N7'}};
+    await until('near turn', () => x.shown().includes('navArrow'));
+    assert.strictEqual(x.layer('navClaim').hud_nav_claim, 1);
+    x.st.value = {guiding: 1, nav_live: 0};
+    await until('fallback', () => x.layer('navClaim').hud_nav_claim === 0);
+    assert(!x.shown().includes('navArrow'));
+    x.r.setEnabled(false);
+});
+
+test('drawing: navigation fades in, distance ticks are stable, new manoeuvre eases in', async () => {
+    const x = rig('hud:800x480', {guiding: 1, nav_live: 1, nav: {kind: 'straight', dist: '200 km'}});
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    const anims = [];
+    x.cr().animate = (ref, o) => { anims.push(Object.assign({ref}, o)); return o.anim || anims.length; };
+    x.cr().curves = true;
+    x.send({stage: 'D', gear: 6, mode: 'comfort'});
+    x.st.value = {guiding: 1, nav_live: 1, nav: {kind: 'right', dist: '900 m', road: 'N7'}};
+    await until('near', () => x.shown().includes('navArrow'));
+    const arrow = () => anims.filter(a => a.ref === x.r._layers.navArrow.ref);
+    assert.strictEqual(arrow().length, 1);
+    assert.strictEqual(arrow()[0].interp, 'ease_in_out');
+    x.advance(300);
+    x.st.value = {guiding: 1, nav_live: 1, nav: {kind: 'right', dist: '880 m', road: 'N7'}};
+    await until('distance changed', () => x.layer('navDist').text === '880 m');
+    assert.strictEqual(arrow().length, 1);
+    x.st.value = {guiding: 1, nav_live: 1, nav: {kind: 'left', dist: '650 m', road: 'R1'}};
+    await until('new turn', () => x.layer('navRoad').text === 'R1');
+    assert.strictEqual(arrow().length, 2);
+    assert.deepStrictEqual(arrow()[1].keys[0], [0, 0.30]);
+    x.st.value = {guiding: 1, nav_live: 0};
+    await until('fallback', () => x.layer('navClaim').hud_nav_claim === 0);
+    assert(!x.shown().includes('navArrow'), 'invalid guidance hides immediately');
+    x.r.setEnabled(false);
+});
+
+test('signals: MDrive programme tracks D to S to M to D', () => {
+    const s = new sig.HudSignals({build: () => null, now: () => 1000});
+    const w = s.watches();
+    const gear = w.find((x) => /VehicleInformation$/.test(x[0]))[2].statusGearboxDrive;
+    const program = w.find((x) => /MDrive$/.test(x[0]))[2].dataDisplayGearbox;
+    const m = new HudModel();
+    gear({statusActualStageDrive: 4, statusActualGearDrive: 7});
+    const label = () => { m.update(s.car, 1000); return m.gear(); };
+    assert.strictEqual(label(), 'D5');
+    program({displayProgramGearbox: 1}); assert.strictEqual(label(), 'S5');
+    gear({statusActualStageDrive: 4, statusActualGearDrive: 6}); assert.strictEqual(label(), 'S4');
+    program({displayProgramGearbox: 2}); assert.strictEqual(label(), 'M4');
+    program({displayProgramGearbox: 0}); assert.strictEqual(label(), 'D4');
+    program({displayProgramGearbox: 1});
+    gear({statusActualStageDrive: 1, statusActualGearDrive: 2}); assert.strictEqual(label(), 'P');
+    gear({statusActualStageDrive: 4, statusActualGearDrive: 3}); assert.strictEqual(label(), 'D1');
 });
 
 /* the unit links only the modules mgu-app.json lists: a module the app requires and it doesn't is refused at install */

@@ -2473,6 +2473,18 @@ int main()
         bpump(1500, &f6);
         ok("near junctions only off: the HUD map shown again", shown(2) && !feeds.hud_standby() &&
                                                                   !feeds.status("decode").hud_standby);
+        Maneuver far;
+        far.kind = Maneuver::Straight;
+        far.distance = "200 km";
+        feeds.set_maneuver(far);
+        bpump(1500, &f6);
+        ok("a long straight is quiet even with the ordinary map option",
+           !shown(2) && shown(0) && feeds.hud_standby());
+        far.distance = "600 m";
+        feeds.set_maneuver(far);
+        bpump(1500, &f6);
+        ok("HUD map returns within threshold", shown(2) && shown(0) && !feeds.hud_standby());
+        ok("HUD map settles to full opacity", layer_on(2) && layer_on(2)->params.opacity == 1.0f);
     }
 
     feeds.set_stream(false, false, Picture::None);

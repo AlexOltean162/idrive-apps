@@ -144,25 +144,33 @@ void MapFeeds::set_hud_junctions(bool on)
     base_.hud_junctions = on;
     log_info(on ? "hud: the map near junctions only, BMW's own guidance between them"
                 : "hud: the map whenever it shows");
-    if (hud_)
-        hud_->set_stream(live_, frozen_, hud_picture());
+    sync_hud_stream();
 }
 
 void MapFeeds::follow_gate(int64_t now_ms)
 {
     gate_.update(maneuver_, now_ms);
     const bool open = gate_.open(now_ms);
-    if (open == gate_open_)
-        return;
+    const bool changed = open != gate_open_;
     gate_open_ = open;
-    if (base_.hud_junctions) {
+    if (changed && base_.hud_junctions) {
         if (open)
             log_info("hud: a junction close (%s): the map shows", maneuver_.distance.c_str());
         else
             log_info("hud: no junction close: BMW's own guidance on the HUD");
     }
-    if (hud_)
-        hud_->set_stream(live_, frozen_, hud_picture());
+    sync_hud_stream();
+}
+
+void MapFeeds::sync_hud_stream()
+{
+    if (!hud_) return;
+    const Picture p = hud_picture();
+    // Only an intentional close of a healthy map may fade. A lost, frozen,
+    // unsupported or ended route hides immediately and restores fallback.
+    const bool gentle = live_ && !frozen_ && picture_ == Picture::Shown && p == Picture::None &&
+        maneuver_.kind != Maneuver::None && hud_route_supported(maneuver_);
+    hud_->set_stream(live_, frozen_, p, gentle);
 }
 
 void MapFeeds::set_turn_card(bool on, bool top)
@@ -184,6 +192,9 @@ void MapFeeds::set_maneuver(const Maneuver &m)
 {
     if (m == maneuver_)
         return;
+    const bool same = m.kind == maneuver_.kind && m.road == maneuver_.road &&
+        m.exit_deg == maneuver_.exit_deg && m.clockwise == maneuver_.clockwise;
+    hud_far_ = hud_guidance_far(m, same && !hud_far_);
     maneuver_ = m;
     send_card();
 }
@@ -326,8 +337,7 @@ void MapFeeds::set_stream(bool live, bool frozen, Picture picture)
     picture_ = picture;
     if (cluster_)
         cluster_->set_stream(live, frozen, picture);
-    if (hud_)
-        hud_->set_stream(live, frozen, hud_picture());
+    sync_hud_stream();
     if (was != (live && !frozen && picture == Picture::Shown))
         send_card();   /* the card with the map */
 }
@@ -363,7 +373,7 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     s.card_x = card_dx_;
     s.card_y = card_dy_;
     s.card_scale_pct = card_scale_;
-    s.hud_standby = hud_ && hud_standby() && live_ && !frozen_ && picture_ == Picture::Shown;
+    s.hud_standby = hud_ && hud_standby() && s.hud_state != "showing" && live_ && !frozen_ && picture_ == Picture::Shown;
     s.guiding = maneuver_.kind != Maneuver::None;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
