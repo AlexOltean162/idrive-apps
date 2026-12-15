@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.14
+
 Keep the HUD map quiet during long, known-distance instructions even in the ordinary map mode; leave the cluster map unchanged. Use a short eased 240 ms opacity transition for the HUD map when a healthy, supported route deliberately opens or closes its map gate. Lost or frozen pictures, unsupported instructions and factory alerts still yield immediately. The renderer remains the sole map/arrow arbitration authority.
 
 ## 0.16.13

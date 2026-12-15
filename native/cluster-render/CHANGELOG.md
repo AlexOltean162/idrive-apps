@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.10
+
 Synchronize the JavaScript client with the HUD map/arrow flags already implemented by the renderer and shipped in the Maps on cluster app.
 
 ## 0.9.9

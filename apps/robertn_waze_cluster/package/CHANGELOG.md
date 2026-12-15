@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.10
+
 Read the cluster's MDrive gearbox programme (S/M) independently of the driving experience mode, with named gearbox status fallbacks. Simplify the car-ahead symbol to a single continuous outline. Quiet guidance for distant instructions: straight 800 m, ordinary turns 1.5 km, motorway/lane-critical and ferry manoeuvres 3 km, with a small hysteresis. Fade normal arrow and label changes, keeping actual lane guidance, stale-route fallback and safety warnings immediate. Navigation ownership remains scoped to supported live navigation, including deliberately quiet stretches; factory non-navigation warnings still take priority. Requires the matching navigation daemon release.
 
 ## 0.7.9
