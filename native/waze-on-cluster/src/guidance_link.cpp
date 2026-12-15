@@ -320,6 +320,8 @@ void GuidanceLink::read_hook(int64_t now)
         if (!hook_uids_.count((uint32_t)cr.uid))
             continue;
         phone_.on_datagram(hook_buf_.data(), (size_t)n, (int)cr.pid, now);
+        for (const std::string &l : phone_.take_logs())
+            log_info("guidance: %s", l.c_str());
     }
     /* a hook whose process ended says nothing more */
     if (now - alive_checked_ >= 1000) {

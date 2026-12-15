@@ -354,6 +354,21 @@ int main()
                             maneuver_kind("exit_left", &k) && k == Maneuver::ExitLeft &&
                             maneuver_kind("uturn_right", &k) && k == Maneuver::UTurnRight);
     ok("an unknown kind: refused", !maneuver_kind("sideways", &k) && !maneuver_kind("", &k));
+    ok("names back to kinds", std::string(maneuver_name(Maneuver::SharpLeft)) == "sharp_left" &&
+                                  std::string(maneuver_name(Maneuver::Roundabout)) == "roundabout");
+    {
+        std::vector<Lane> l;
+        ok("lanes read left to right: status, angles, the one taken",
+           parse_lanes("2:0,45@45;1:0;0:-90", &l) && l.size() == 3 && l[0].status == Lane::Preferred &&
+               l[0].angles == std::vector<int>({0, 45}) && l[0].highlight == 45 && l[1].status == Lane::Good &&
+               l[1].highlight == kNoLaneAngle && l[2].angles == std::vector<int>({-90}));
+        ok("no lanes", parse_lanes("", &l) && l.empty());
+        ok("a lane without arrows", parse_lanes("1:", &l) && l.size() == 1 && l[0].angles.empty());
+        ok("refused: a status out of range, an angle out of range or not a number, too many",
+           !parse_lanes("3:0", &l) && l.empty() && !parse_lanes("1:200", &l) && !parse_lanes("1:x", &l) &&
+               !parse_lanes("1:0@", &l) && !parse_lanes("1:0,0,0,0,0", &l) &&
+               !parse_lanes("1:0;1:0;1:0;1:0;1:0;1:0;1:0;1:0;1:0;1:0;1:0;1:0;1:0", &l) && !parse_lanes("10", &l));
+    }
 
     card_pack_dir(WOC_FONTS);
     const CardFont &road = card_font_road(), &dist = card_font_distance();

@@ -685,8 +685,9 @@ static void resolve_all(void) { INTERPOSERS(RESOLVE) next(&real_setsockopt, "set
  * ICinemoIAPRouteGuidance (as carplay's IapSessionWrapper::
  * RouteGuidanceEvents does) with the interface's 5-slot vtable (its three
  * callbacks and two destructors), Open points it at a copy whose
- * RouteGuidanceUpdate (slot 0) and RouteGuidanceManeuverInformation (slot
- * 1) are ours, then calls the SDK's Open. The vtables are copied whole:
+ * RouteGuidanceUpdate (slot 0), RouteGuidanceManeuverInformation (slot 1)
+ * and LaneGuidanceInformation (slot 2, sent raw: send_lanes_raw) are ours,
+ * then calls the SDK's Open. The vtables are copied whole:
  * every entry from the first to the last that points into a loaded
  * program's code, the session's no more than 256. Each object's own vtable
  * pointer is the only thing written; the SDK's and carplay's vtables stay
@@ -732,7 +733,7 @@ static void resolve_all(void) { INTERPOSERS(RESOLVE) next(&real_setsockopt, "set
 #define PAGE 4096   /* x86-64's */
 
 enum { GUIDE_OFF = 0, GUIDE_CINEMO = 1, GUIDE_SOMEIP = 2 };
-enum { GK_CP_UPDATE = 1, GK_CP_MANEUVER = 2, GK_SOMEIP = 3 };
+enum { GK_CP_UPDATE = 1, GK_CP_MANEUVER = 2, GK_SOMEIP = 3, GK_CP_LANES_RAW = 4 };
 
 static int guide_mode;   /* set once by the constructor, after the socket */
 static int guide_fd = -1;
@@ -1108,7 +1109,72 @@ static void send_maneuver(const void *at) {
     send_buf(&w);
 }
 
+/* LaneGuidanceInformation (slot 2): how the SDK lays it out is not known
+ * yet, so it goes out raw, for waze-on-cluster to log (guidance_hook.h,
+ * kind 4) and the layout to be read from a drive: the struct's first
+ * LANES_ROOT bytes, then what each of its aligned words points at that can
+ * be read (LANES_L1 bytes, at most LANES_PTRS), then what theirs point at
+ * (LANES_L2 bytes, at most LANES_PTRS2 in all); each block its address, its
+ * length and its bytes. Only reads that cannot fault (safe_copy); nothing
+ * is written, and carplay's own handler runs as before. */
+#define LANES_ROOT 0x100
+#define LANES_L1 0x100
+#define LANES_L2 0x80
+#define LANES_PTRS 8
+#define LANES_PTRS2 16
+#define LANES_BUF 6144
+
+/* Whether v could point at the heap or a mapping (aligned, not tiny, not a
+ * small integer or a flag word). */
+static int pointerish(uint64_t v) { return v >= 0x10000 && v < 0x800000000000ull && !(v & 7); }
+
+static int dump_block(struct wbuf *w, uint64_t at, unsigned char *buf, size_t len) {
+    if (safe_copy(buf, (const void *)(uintptr_t)at, len) < 0) return 0;
+    put32(w, (uint32_t)at);
+    put32(w, (uint32_t)(at >> 32));
+    put16(w, (unsigned)len);
+    put(w, buf, len);
+    return 1;
+}
+
+static void send_lanes_raw(const void *at) {
+    static unsigned char b[LANES_BUF];
+    static int busy;
+    if (!at || ((uintptr_t)at & 7) || __atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE)) return;
+    unsigned char root[LANES_ROOT] __attribute__((aligned(8))), l1[LANES_PTRS][LANES_L1] __attribute__((aligned(8))),
+        l2[LANES_L2];
+    struct wbuf w = { b, 0, sizeof b, 0 };
+    head(&w, GK_CP_LANES_RAW);
+    size_t count_at = w.n;
+    put16(&w, 0);
+    unsigned blocks = 0, n1 = 0, n2 = 0;
+    if (dump_block(&w, (uint64_t)(uintptr_t)at, root, sizeof root)) {
+        blocks++;
+        for (size_t i = 0; i + 8 <= sizeof root && n1 < LANES_PTRS; i += 8) {
+            uint64_t v;
+            memcpy(&v, root + i, 8);
+            if (pointerish(v) && dump_block(&w, v, l1[n1], LANES_L1)) { n1++; blocks++; }
+        }
+        for (unsigned k = 0; k < n1; k++)
+            for (size_t i = 0; i + 8 <= LANES_L1 && n2 < LANES_PTRS2; i += 8) {
+                uint64_t v;
+                memcpy(&v, l1[k] + i, 8);
+                if (pointerish(v) && dump_block(&w, v, l2, LANES_L2)) { n2++; blocks++; }
+            }
+    }
+    if (blocks && !w.bad) {
+        b[count_at] = (unsigned char)blocks;
+        b[count_at + 1] = (unsigned char)(blocks >> 8);
+        send_buf(&w);
+    }
+    __atomic_store_n(&busy, 0, __ATOMIC_RELEASE);
+}
+
 typedef long (*cb_fn)(void *, const void *);
+static long rg_lanes(void *self, const void *s) {
+    send_lanes_raw(s);
+    return ((cb_fn)orig_of(*(void ***)self)[2])(self, s);
+}
 static long rg_update(void *self, const void *s) {
     send_update(s);
     return ((cb_fn)orig_of(*(void ***)self)[0])(self, s);
@@ -1143,9 +1209,9 @@ static void hook_route_guidance(void *obj) {
     void **vt;
     if (!obj || ((uintptr_t)obj & 7) || safe_copy(&vt, obj, sizeof vt) < 0) return;
     if (!vt || ((uintptr_t)vt & 7) || orig_of(vt) || !checked(&rg_types, vt, obj, route_guidance_ok)) return;
-    static const int repl[] = { 0, 1 };
-    void *const fns[] = { (void *)rg_update, (void *)rg_maneuver };
-    void **copy = copy_of(vt, 5, repl, fns, 2);
+    static const int repl[] = { 0, 1, 2 };
+    void *const fns[] = { (void *)rg_update, (void *)rg_maneuver, (void *)rg_lanes };
+    void **copy = copy_of(vt, 5, repl, fns, 3);
     if (copy) __atomic_store_n((void ***)obj, copy, __ATOMIC_RELEASE);
 }
 

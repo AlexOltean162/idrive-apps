@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Lanes: a manoeuvre can carry its lanes (`Maneuver::lanes`: each lane's
+status, arrows and the one taken). The status's `"nav"` has them as
+`"lanes":[{"s","a","h"}]`, and the example (`{"cmd":"maneuver"}`) takes
+`"lanes":"2:0,45@45;1:0;0:-90"`, for the app to draw them on the HUD.
+CarPlay's lane guidance (iAP2 LaneGuidanceInformation) is now passed from
+carplay raw, its layout in the Cinemo SDK not known yet, and the first few
+of each drive are logged (`guidance: lanes raw ...`) so it can be read from
+a saved log; the phone's lanes are drawn once it is.
+
 While the navigation guides, the status (and `status.json`) has `"nav"`:
 the manoeuvre the turn card shows, for the app's HUD readouts to draw
 their own guidance beside them: its `kind` (as `{"cmd":"maneuver"}` takes

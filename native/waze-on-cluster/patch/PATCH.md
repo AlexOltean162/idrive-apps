@@ -1039,9 +1039,15 @@ hook that finds anything it does not expect sends nothing
   is the library's. `Open`'s fourth argument is carplay's configuration,
   whose pointer at 0x78 is carplay's route guidance; when that object is
   what it expects, the library points it at a copy of its 5-slot vtable
-  whose `RouteGuidanceUpdate` (slot 0) and `RouteGuidanceManeuverInformation`
-  (slot 1) are its own, then calls the SDK's `Open`.
-  `LaneGuidanceInformation` (slot 2) and the destructors stay carplay's.
+  whose `RouteGuidanceUpdate` (slot 0), `RouteGuidanceManeuverInformation`
+  (slot 1) and `LaneGuidanceInformation` (slot 2) are its own, then calls
+  the SDK's `Open`; the destructors stay carplay's. How the SDK lays out
+  the lane guidance is not known yet, so it goes out raw: the struct's first
+  256 bytes, what its aligned words point at that can be read (256 bytes,
+  at most 8), and what theirs point at (128 bytes, at most 16), read only
+  through the pipe so nothing can fault. waze-on-cluster logs a few of each
+  carplay's (`guidance: lanes raw ...`), for the layout to be read from a
+  drive; nothing is drawn from them yet.
   Both objects' vtables are copied whole (every entry from slot 0 that
   points into a loaded program's code, the session's at most 256, the route
   guidance's exactly 5) and only the objects' own vtable pointers are

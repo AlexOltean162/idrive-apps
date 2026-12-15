@@ -113,13 +113,17 @@ static void print_dgram(const unsigned char *b, size_t n) {
         if (flags & 256) printf("%d", exit); else printf("-");
         if (end - p >= 1 && p[0]) printf(" angles %u", p[0]);
         printf("\n");
+    } else if (b[5] == 4 && end - p >= 2 + 10) {
+        /* the raw lane guidance: its blocks, the first the struct itself */
+        unsigned blocks = u16(p), len = u16(p + 10);
+        printf("lanes blocks %s root %u\n", blocks >= 2 ? "2+" : blocks == 1 ? "1" : "0", len);
     } else {
         printf("kind %u\n", b[5]);
     }
 }
 
 static void drain(int fd) {
-    unsigned char b[2048];
+    unsigned char b[8192];
     for (ssize_t n; fd >= 0 && (n = recv(fd, b, sizeof b, 0)) > 0;) print_dgram(b, (size_t)n);
 }
 

@@ -17,6 +17,13 @@ moved on the HUD layout page (Route guidance), and its test goes through
 every manoeuvre. Needs waze-on-cluster 0.16.10; with an older one the
 readouts step aside for a route as before.
 
+**Lane icons on the HUD**: a row of lanes beside the arrow, each lane's
+own arrows (straight, slight, normal and sharp turns, U-turns, several to a
+lane), the lanes to be in bright, the others dimmer, the one to avoid
+faint, dashed lane lines between. The layout test shows them; the phone's
+own lanes show once waze-on-cluster can read CarPlay's lane guidance (it
+now logs it, so a saved log from a drive shows its layout).
+
 ## 0.7.4
 
 **HUD map zoom**: Zoom in and Zoom out under the HUD map's position

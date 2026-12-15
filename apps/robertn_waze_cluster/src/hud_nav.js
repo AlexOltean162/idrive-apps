@@ -9,6 +9,7 @@
  *
  *   const n = navOf(status)          // null while nothing guides
  *   arrowUniforms(n)                 // { u_kind, u_a, u_cw, u_r0, u_r1 }
+ *   laneUniforms(n.lanes)            // { u_n, u_ang, u_meta } for LANES_FS (u_ang, u_meta vec4 arrays)
  *   metres(n.dist)                   // 250, for the countdown bar
  *   fakeNav(ms)                      // the HUD layout test's: every variant in turn
  *
@@ -21,6 +22,12 @@
  * roundabout with its exits and the way round it (clockwise where traffic
  * keeps left, as in Ireland) up to the exit taken, and arrival, ahead or on
  * either side of the road.
+ *
+ * The lanes, where the phone says them, are a row beside the arrow: each
+ * lane's arrows (straight on, slight, normal and sharp either way, U-turns,
+ * several to a lane), bright in the lanes the route prefers, softer in
+ * those it can take, faint in the others, the arrow the route takes
+ * brighter than the lane's others, dashed lane lines between them.
  */
 
 /* the shader's kinds, in the order NAV_FS tests them */
@@ -30,6 +37,10 @@ const KINDS = ['straight', 'slight_left', 'left', 'sharp_left', 'slight_right', 
 const TURN_DEG = { straight: 0, slight_left: -40, left: -90, sharp_left: -140, slight_right: 40, right: 90, sharp_right: 140, other: 0 };
 /* no road: an angle past any the shader draws */
 const NONE = 99;
+/* lanes drawn at most, and each lane's arrows */
+const MAX_LANES = 12, MAX_LANE_ARROWS = 4;
+/* no angle: past any a lane draws */
+const NO_ANGLE = 999;
 /* the countdown bar runs over the last this many metres */
 const BAR_M = 800;
 
@@ -52,7 +63,33 @@ function navOf(st) {
         then: KINDS.indexOf(n.then) >= 0 ? n.then : null,
         thenExit: Number.isFinite(n.then_exit) ? norm(n.then_exit) : 0, thenCw: n.then_cw === 1,
         thenDist: typeof n.then_dist === 'string' ? n.then_dist : '',
+        lanes: lanesOf(n.lanes),
     };
+}
+
+/* the status's lanes ([{ s, a, h }], left to right), checked: [] when none or any is not a lane */
+function lanesOf(l) {
+    if (!Array.isArray(l) || !l.length || l.length > MAX_LANES) return [];
+    const deg = (v) => Number.isFinite(v) && v >= -180 && v <= 180;
+    const out = [];
+    for (const x of l) {
+        if (!x || typeof x !== 'object' || [0, 1, 2].indexOf(x.s) < 0 || !Array.isArray(x.a) ||
+            x.a.length > MAX_LANE_ARROWS || !x.a.every(deg) || (x.h !== undefined && !deg(x.h))) return [];
+        out.push({ s: x.s, a: x.a.slice(), h: x.h === undefined ? null : x.h });
+    }
+    return out;
+}
+
+/* what LANES_FS draws: u_n lanes; per lane u_ang its angles (degrees, NO_ANGLE none), u_meta its status and
+ * the angle taken (NO_ANGLE none) */
+function laneUniforms(lanes) {
+    const ang = [], meta = [];
+    for (let i = 0; i < MAX_LANES; i++) {
+        const l = lanes[i];
+        for (let k = 0; k < 4; k++) ang.push(l && k < l.a.length ? l.a[k] : NO_ANGLE);
+        meta.push(l ? l.s : 0, l && l.h !== null ? l.h : NO_ANGLE, 0, 0);
+    }
+    return { u_n: [lanes.length], u_ang: ang, u_meta: meta };
 }
 
 /* the way a turn leaves the junction: the phone's angle where it fits the kind, else the kind's own */
@@ -95,7 +132,7 @@ function arrowUniforms(n) {
 
 /* the manoeuvre after this one as the small arrow draws it */
 function thenNav(n) {
-    return n && n.then ? { kind: n.then, dist: n.thenDist, road: '', exit: n.thenExit, cw: n.thenCw, angle: null, roads: [] } : null;
+    return n && n.then ? { kind: n.then, dist: n.thenDist, road: '', exit: n.thenExit, cw: n.thenCw, angle: null, roads: [], lanes: [] } : null;
 }
 
 /* "250 m", "1.2 km", "0.3 mi", "500 ft", "200 yd" in metres; null for any other */
@@ -134,22 +171,29 @@ function fit(font, s, w) {
 
 /* the HUD layout test's guidance: every variant in turn, 3 s each, the distance counting down */
 const FAKE = [
-    { kind: 'right', dist: 300, road: 'Main Street', roads: [-90, 0] },
-    { kind: 'left', dist: 250, road: 'Sráid Mhór', roads: [0, 90] },
+    { kind: 'right', dist: 300, road: 'Main Street', roads: [-90, 0],
+        lanes: [{ s: 0, a: [-90, 0] }, { s: 0, a: [0] }, { s: 2, a: [90], h: 90 }] },
+    { kind: 'left', dist: 250, road: 'Sráid Mhór', roads: [0, 90],
+        lanes: [{ s: 2, a: [-90], h: -90 }, { s: 1, a: [-90, 0], h: -90 }, { s: 0, a: [0, 90] }] },
     { kind: 'slight_left', dist: 600, road: 'N7', roads: [0] },
     { kind: 'sharp_right', dist: 150, road: 'Quay Road', roads: [-90, 0, 60] },
     { kind: 'slight_right', dist: 500, road: 'R445', roads: [0, -60] },
     { kind: 'sharp_left', dist: 120, road: 'Bóthar na Trá', roads: [0, 90] },
-    { kind: 'straight', dist: 400, road: 'Dublin Road', roads: [-90, 90] },
+    { kind: 'straight', dist: 400, road: 'Dublin Road', roads: [-90, 90],
+        lanes: [{ s: 0, a: [-90] }, { s: 2, a: [0], h: 0 }, { s: 1, a: [0, 90], h: 0 }, { s: 0, a: [90] }] },
     { kind: 'roundabout', dist: 350, road: 'Exit 2: Galway Road', exit: 0, cw: true, roads: [-90, 0, 90] },
     { kind: 'roundabout', dist: 300, road: 'Exit 1: Ring Road', exit: -90, cw: true, roads: [-90, 0, 135] },
-    { kind: 'roundabout', dist: 250, road: 'Exit 3: Ennis Road', exit: 90, cw: true, roads: [-90, -30, 45, 90] },
+    { kind: 'roundabout', dist: 250, road: 'Exit 3: Ennis Road', exit: 90, cw: true, roads: [-90, -30, 45, 90],
+        lanes: [{ s: 0, a: [-90, 0] }, { s: 2, a: [90, 180], h: 90 }] },
     { kind: 'roundabout', dist: 200, road: 'Turn back', exit: 180, cw: true, roads: [-90, 0, 90] },
-    { kind: 'keep_left', dist: 700, road: 'M50 North' },
+    { kind: 'keep_left', dist: 700, road: 'M50 North',
+        lanes: [{ s: 2, a: [-20], h: -20 }, { s: 2, a: [-20, 0], h: -20 }, { s: 0, a: [0] }, { s: 0, a: [0, 20] }, { s: 0, a: [20] }] },
     { kind: 'keep_right', dist: 700, road: 'M1 Belfast' },
-    { kind: 'exit_left', dist: 1200, road: 'Junction 9: Naas' },
+    { kind: 'exit_left', dist: 1200, road: 'Junction 9: Naas',
+        lanes: [{ s: 2, a: [-45], h: -45 }, { s: 0, a: [0] }, { s: 0, a: [0] }] },
     { kind: 'exit_right', dist: 900, road: 'Exit 14' },
-    { kind: 'uturn_right', dist: 120, road: 'Church Lane' },
+    { kind: 'uturn_right', dist: 120, road: 'Church Lane',
+        lanes: [{ s: 0, a: [-90, 0] }, { s: 2, a: [0, 180], h: 180 }] },
     { kind: 'uturn', dist: 120, road: 'Church Lane' },
     { kind: 'arrive_left', dist: 80, road: 'Destination on the left' },
     { kind: 'arrive_right', dist: 80, road: 'Destination on the right' },
@@ -162,6 +206,7 @@ function fakeNav(ms) {
     const dist = left >= 1000 ? (left / 1000).toFixed(1) + ' km' : left + ' m';
     return {
         kind: f.kind, dist: dist, road: f.road, exit: f.exit || 0, cw: !!f.cw, angle: null, roads: f.roads || [],
+        lanes: lanesOf(f.lanes),
         then: next.kind, thenExit: next.exit || 0, thenCw: !!next.cw, thenDist: next.dist + ' m',
     };
 }
@@ -315,4 +360,88 @@ void main() {
     gl_FragColor = vec4(filled > 0.5 ? col : vec3(0.75), min(a, 1.0));
 }`;
 
-module.exports = { KINDS, NONE, BAR_M, navOf, arrowUniforms, thenNav, metres, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };
+/* The lanes (see the header): a row of up to MAX_LANES lanes, against the
+ * layer's right edge (beside the arrow), each at most 0.6 of the row's
+ * height wide. u_aspect the layer's width over its height. */
+const LANES_FS = PREC + `varying vec2 v_uv;
+uniform float u_aspect;
+uniform float u_n;
+uniform vec4 u_ang[12];
+uniform vec4 u_meta[12];
+const float W = 0.11;
+float seg(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+float head(vec2 p, vec2 t, vec2 f) {
+    vec2 r = vec2(f.y, -f.x);
+    vec2 q = vec2(abs(dot(p - t, r)), dot(p - t, f));
+    vec2 n = normalize(vec2(0.3, 0.22));
+    return max(dot(q, n), -(q.y + 0.3));
+}
+/* one arrow of a lane at angle a (degrees, the right positive): its distance */
+float arrow(vec2 q, float a) {
+    vec2 base = vec2(0.0, -0.85);
+    if (abs(a) < 12.0) {
+        vec2 t = vec2(0.0, 0.8);
+        return min(seg(q, base, t - vec2(0.0, 0.18)) - W, head(q, t, vec2(0.0, 1.0)));
+    }
+    if (abs(a) >= 150.0) {
+        /* a U-turn: up, over to that side, back down */
+        float s = sign(a);
+        vec2 o = vec2(0.22 * s, 0.25);
+        vec2 r = q - o;
+        float arc = r.y >= 0.0 ? abs(length(r) - 0.22) : 9.0;
+        vec2 t = vec2(0.44 * s, -0.35);
+        float body = min(min(seg(q, base, vec2(0.0, 0.25)), arc), seg(q, vec2(0.44 * s, 0.25), t + vec2(0.0, 0.18))) - W;
+        return min(body, head(q, t, vec2(0.0, -1.0)));
+    }
+    /* a slight one bends higher and runs longer, a sharp one bends back */
+    float rad = radians(a);
+    vec2 f = vec2(sin(rad), cos(rad));
+    bool slight = abs(a) < 60.0;
+    vec2 bend = slight ? vec2(0.0, -0.2) : vec2(0.0, -0.05);
+    vec2 t = bend + f * (slight ? 0.8 : 0.5);
+    return min(min(seg(q, base, bend), seg(q, bend, t - f * 0.18)) - W, head(q, t, f));
+}
+void main() {
+    vec2 p = vec2(v_uv.x * u_aspect, 1.0 - v_uv.y) * 2.0;
+    float n = u_n;
+    float cw = min(1.4, 2.0 * u_aspect / max(n, 1.0));
+    float x0 = 2.0 * u_aspect - n * cw;
+    float li = floor((p.x - x0) / cw);
+    if (n < 0.5 || li < 0.0 || li >= n) { gl_FragColor = vec4(0.0); return; }
+    vec4 ang = vec4(999.0);
+    vec4 meta = vec4(0.0, 999.0, 0.0, 0.0);
+    for (int i = 0; i < 12; i++) {
+        if (float(i) == li) { ang = u_ang[i]; meta = u_meta[i]; }
+    }
+    /* the lane's own square, its arrows kept inside it (narrower lanes drawn smaller) */
+    vec2 q = vec2(p.x - x0 - (li + 0.5) * cw, p.y - 1.0) / (cw / 1.5);
+    float level = meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.8 : 0.6;
+    float aa = 2.4 / 48.0;
+    float lit = 0.0, all = 0.0, dmin = 9.0;
+    for (int k = 0; k < 4; k++) {
+        float a = k == 0 ? ang.x : k == 1 ? ang.y : k == 2 ? ang.z : ang.w;
+        if (a > 500.0) continue;
+        float d = arrow(q, a);
+        float c = 1.0 - smoothstep(-aa, aa, d);
+        /* the way the route takes, where the phone says one; the lane's others dimmer */
+        float w = meta.y > 500.0 || abs(a - meta.y) < 0.5 ? 1.0 : 0.45;
+        lit = max(lit, c * w);
+        all = max(all, c);
+        dmin = min(dmin, d);
+    }
+    /* the lane lines between the lanes, dashed */
+    float edge = abs(p.x - x0 - li * cw);
+    float dash = step(0.45, fract(p.y * 2.5)) * (1.0 - smoothstep(0.03, 0.07, edge)) * step(0.5, li);
+    float glow = meta.x > 1.5 ? 0.45 * exp(-max(dmin, 0.0) * 14.0) * (1.0 - all) : 0.0;
+    vec3 col = meta.x > 1.5 ? mix(vec3(0.62, 0.84, 1.0), vec3(1.0), smoothstep(-1.0, 0.4, q.y)) : vec3(level > 0.5 ? 1.0 : 0.75);
+    float body = all * level * mix(0.45, 1.0, lit / max(all, 0.001));
+    float alpha = max(max(body, glow), dash * 0.5);
+    vec3 rgb = all > 0.0 ? col : glow > dash * 0.5 ? vec3(0.55, 0.8, 1.0) : vec3(0.75);
+    gl_FragColor = vec4(rgb, alpha);
+}`;
+
+module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };

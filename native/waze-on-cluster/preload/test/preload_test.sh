@@ -156,6 +156,8 @@ session hooked guidance hooked" ] && ok "CarPlay: Open and every callback still 
 [ "$(echo "$out" | grep -c '^maneuver ')" -eq 6 ] && echo "$out" | grep -q '^maneuver 7 type 30 road Rotunda dist 800 exit 90$' \
     && echo "$out" | grep -q '^maneuver 8 type 12 road  dist 50 exit -$' && ok "CarPlay: six manoeuvres sent, each as the SDK passed it" || bad "manoeuvres: '$out'"
 echo "$out" | grep -q '^update state 1 dist 300 units 2 road Rua Atual list 3,4,5,6,7,8$' && ok "CarPlay: the update with the current list" || bad "update: '$out'"
+[ "$(echo "$out" | grep -c '^lanes ')" -eq 1 ] && echo "$out" | grep -q '^lanes blocks 2+ root 256$' \
+    && ok "CarPlay: the lane guidance sent raw, the struct and what it points at; carplay's own handler still run" || bad "lanes: '$out'"
 grep -q 'guidance hook cinemo to' "$W/err" && ok "CarPlay: stderr names the hook" || bad "stderr: $(cat "$W/err")"
 out=$(grun "$W/pg" cinemo "$GUIDE" twice)
 [ "$(echo "$out" | grep '^open' | sed -n 2p)" = "open 59 update 2 maneuver 12 lane 2" ] && [ "$(echo "$out" | grep -c '^update ')" -eq 2 ] \
@@ -171,7 +173,7 @@ session hooked guidance stock" ] && ok "CarPlay: a route guidance object whose c
 out=$(grun "$W/pg" cinemo "$GUIDE" bad)
 long=$(i=0; while [ $i -lt 127 ]; do printf '\303\251'; i=$((i + 1)); done)
 first64=$(i=0; while [ $i -lt 64 ]; do [ $i -gt 0 ] && printf ','; printf '%d' $i; i=$((i + 1)); done)
-[ "$(echo "$out" | sed -n '/^bad /,$p')" = "bad update 14 maneuver 12
+[ "$(echo "$out" | sed -n '/^bad /,$p' | grep -v '^lanes ')" = "bad update 14 maneuver 12
 maneuver 3 type 2 road Fim dist 120 exit -
 maneuver 4 type 2 road $long dist 120 exit -
 maneuver 5 type 54 road Rua Um dist 120 exit -

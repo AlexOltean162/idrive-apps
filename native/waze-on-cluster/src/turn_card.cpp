@@ -2,6 +2,7 @@
 #include "turn_card.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "card_font.h"
@@ -373,6 +374,54 @@ const struct {
                  {"arrive_right", Maneuver::ArriveRight},
                  {"other", Maneuver::Other}};
 }  // namespace
+
+bool parse_lanes(const std::string &text, std::vector<Lane> *out)
+{
+    out->clear();
+    std::vector<Lane> lanes;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find(';', at);
+        if (end == std::string::npos)
+            end = text.size();
+        const std::string l = text.substr(at, end - at);
+        at = end + 1;
+        Lane lane;
+        const size_t colon = l.find(':');
+        if (colon != 1 || l[0] < '0' || l[0] > '2' || lanes.size() >= kMaxLanes)
+            return false;
+        lane.status = l[0] - '0';
+        std::string rest = l.substr(2);
+        const size_t hat = rest.find('@');
+        auto angle = [](const std::string &s, int *v) {
+            char *e = nullptr;
+            const long a = std::strtol(s.c_str(), &e, 10);
+            if (s.empty() || *e || a < -180 || a > 180)
+                return false;
+            *v = (int)a;
+            return true;
+        };
+        if (hat != std::string::npos) {
+            if (!angle(rest.substr(hat + 1), &lane.highlight))
+                return false;
+            rest = rest.substr(0, hat);
+        }
+        size_t p = 0;
+        while (p <= rest.size() && !rest.empty()) {
+            size_t q = rest.find(',', p);
+            if (q == std::string::npos)
+                q = rest.size();
+            int v = 0;
+            if (!angle(rest.substr(p, q - p), &v) || lane.angles.size() >= kMaxLaneAngles)
+                return false;
+            lane.angles.push_back(v);
+            p = q + 1;
+        }
+        lanes.push_back(lane);
+    }
+    *out = lanes;
+    return true;
+}
 
 const char *maneuver_name(Maneuver::Kind kind)
 {

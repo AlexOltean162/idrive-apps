@@ -38,6 +38,20 @@ const unsigned kTurnCardW = 360, kTurnCardH = 56, kTurnCardCompactH = 34;
  * showed above the card. */
 const int kTurnCardX = 364, kTurnCardBottomY = 418, kTurnCardTopY = 16;
 
+/* A lane at the manoeuvre, left to right, as iAP2's LaneGuidanceInformation
+ * gives it: how good it is for the route, the ways its arrows point
+ * (degrees clockwise from straight on) and the one of them the route takes
+ * (kNoLaneAngle: none). */
+const int kNoLaneAngle = 1000;
+const size_t kMaxLanes = 12, kMaxLaneAngles = 4;
+struct Lane {
+    enum Status { NotGood = 0, Good = 1, Preferred = 2 };
+    int status = NotGood;
+    std::vector<int> angles;
+    int highlight = kNoLaneAngle;
+    bool operator==(const Lane &o) const { return status == o.status && angles == o.angles && highlight == o.highlight; }
+};
+
 struct Maneuver {
     enum Kind {
         None,   /* no manoeuvre: no card */
@@ -84,12 +98,13 @@ struct Maneuver {
     int then_exit_deg = 0;
     bool then_clockwise = false;
     std::string then_distance;
+    std::vector<Lane> lanes;   /* the lanes at it, left to right; none: not known */
 
     bool operator==(const Maneuver &o) const
     {
         return kind == o.kind && exit_deg == o.exit_deg && clockwise == o.clockwise && distance == o.distance && road == o.road &&
                arrival == o.arrival && remaining == o.remaining && angle_known == o.angle_known && angle == o.angle &&
-               roads == o.roads && then == o.then && then_exit_deg == o.then_exit_deg && then_clockwise == o.then_clockwise && then_distance == o.then_distance;
+               roads == o.roads && lanes == o.lanes && then == o.then && then_exit_deg == o.then_exit_deg && then_clockwise == o.then_clockwise && then_distance == o.then_distance;
     }
     bool operator!=(const Maneuver &o) const { return !(*this == o); }
 };
@@ -100,6 +115,11 @@ struct Maneuver {
  * "roundabout", "arrive", "arrive_left", "arrive_right", "other", "none");
  * false for another name. */
 bool maneuver_kind(const std::string &name, Maneuver::Kind *out);
+/* Lanes written "2:0,45@45;1:0;0:-90" (each its status, its angles and
+ * after @ the one taken), as the app's example sends them; false, and
+ * none, for any other text or more than kMaxLanes, kMaxLaneAngles each,
+ * angles -180..180. "" is no lanes. */
+bool parse_lanes(const std::string &text, std::vector<Lane> *out);
 /* And the name of a kind, as maneuver_kind takes it. */
 const char *maneuver_name(Maneuver::Kind kind);
 

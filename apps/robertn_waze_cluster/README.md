@@ -169,8 +169,19 @@ BMW's arrows.
   the distance and its bar (rpm stays as a number). BMW's own HUD arrows
   and lane bar don't show meanwhile: the HUD has one place for both. At a
   roundabout with **HUD map** on, the map has the HUD and the readouts
-  step aside until it goes. Lanes aren't drawn: the phone's guidance
-  doesn't say them. With a waze-on-cluster before 0.16.10, which doesn't
+  step aside until it goes.
+- **Lanes:** a row of lanes left of the arrow, above BMW's speed, each
+  with its own arrows (straight on, slight, normal and sharp turns either
+  way, U-turns, several to a lane): the lanes to be in bright with a glow,
+  the others you could use softer, the ones to avoid faint, the arrow the
+  route takes brighter than a lane's others, with dashed lane lines between
+  them. Up to 12 lanes; in Sport too. Lanes are drawn when the phone sends
+  them: CarPlay does (Apple Maps), but how carplay holds them in memory
+  isn't known yet, so for now waze-on-cluster writes the first few of each
+  drive to its log. After a drive with Apple Maps through a few junctions
+  with lanes, **Save logs** (Logs page) and share the log: the lanes in it
+  show their layout, and the next version draws them. The layout page's
+  test shows them already. With a waze-on-cluster before 0.16.10, which doesn't
   say the manoeuvre, the readouts step aside for BMW's guidance as
   before.
 

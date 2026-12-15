@@ -284,7 +284,7 @@ test('drawing: every layer made once, hidden, on the hud target; four fonts; not
     const cr = x.cr();
     const kinds = {};
     cr.calls.filter((c) => ['font', 'text', 'effect'].indexOf(c[0]) >= 0).forEach((c) => { kinds[c[0]] = (kinds[c[0]] || 0) + 1; });
-    assert.deepStrictEqual(kinds, { font: 4, text: 11, effect: 8 });
+    assert.deepStrictEqual(kinds, { font: 4, text: 11, effect: 9 });
     [...cr.layers.values()].filter((l) => l.kind !== 'font').forEach((l) => {
         assert.strictEqual(l.target, 'hud');
         assert.strictEqual(l.klass, 'overlay');
@@ -420,6 +420,21 @@ test('route guidance: every kind its own arrow; turns at the junction\'s angle; 
         nav.KINDS.filter((k) => k !== 'other').sort(), 'the test shows every kind');
 });
 
+test('route guidance: lanes read from the status, checked; as the lane shader takes them', () => {
+    assert.deepStrictEqual(nav.lanesOf([{ s: 2, a: [0, 45], h: 45 }, { s: 0, a: [-90] }, { s: 1, a: [] }]),
+        [{ s: 2, a: [0, 45], h: 45 }, { s: 0, a: [-90], h: null }, { s: 1, a: [], h: null }]);
+    [null, [], 'x', [{ s: 3, a: [0] }], [{ s: 1, a: [200] }], [{ s: 1, a: [0, 0, 0, 0, 0] }], [{ s: 1, a: [0], h: 'x' }],
+        Array.from({ length: 13 }, () => ({ s: 1, a: [0] }))].forEach((l) => assert.deepStrictEqual(nav.lanesOf(l), [], JSON.stringify(l)));
+    assert.deepStrictEqual(nav.navOf({ nav: { kind: 'left', lanes: [{ s: 2, a: [-90] }] } }).lanes, [{ s: 2, a: [-90], h: null }]);
+    assert.deepStrictEqual(nav.navOf({ nav: { kind: 'left' } }).lanes, [], 'none said: none drawn');
+    const u = nav.laneUniforms([{ s: 2, a: [0, 45], h: 45 }, { s: 0, a: [-90], h: null }]);
+    assert.deepStrictEqual(u.u_n, [2]);
+    assert.strictEqual(u.u_ang.length, 48);
+    assert.deepStrictEqual(u.u_ang.slice(0, 8), [0, 45, nav.NO_ANGLE, nav.NO_ANGLE, -90, nav.NO_ANGLE, nav.NO_ANGLE, nav.NO_ANGLE]);
+    assert.deepStrictEqual(u.u_meta.slice(0, 8), [2, 45, 0, 0, 0, nav.NO_ANGLE, 0, 0]);
+    assert(nav.FAKE.filter((f) => f.lanes).length >= 6, 'the test shows lanes at several manoeuvres');
+});
+
 test('route guidance: distances, the countdown bar, road names the font can draw', () => {
     assert.deepStrictEqual(['250 m', '1.2 km', '1,5 km', '0.3 mi', '500 ft', 'soon', ''].map(nav.metres),
         [250, 1200, 1500, 0.3 * 1609.344, 152.4, null, null]);
@@ -468,6 +483,14 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     await until('the next', () => x.layer('navDist').text === '2.5 km', 2500);
     x.r._draw();
     assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'navArrow', 'navDist', 'navRoad']);
+    /* the lanes, where the phone says them */
+    x.st.value = { guiding: 1, nav: { kind: 'keep_left', dist: '2.5 km', road: 'M50',
+        lanes: [{ s: 2, a: [-20], h: -20 }, { s: 1, a: [-20, 0] }, { s: 0, a: [0] }] } };
+    await until('the lanes', () => x.shown().indexOf('navLanes') >= 0, 2500);
+    assert.deepStrictEqual([x.layer('navLanes').u.u_n, x.layer('navLanes').u.u_ang.slice(0, 2), x.layer('navLanes').u.u_meta.slice(0, 2)],
+        [[3], [-20, nav.NO_ANGLE], [2, -20]]);
+    assert(Math.abs(x.layer('navLanes').u.u_aspect[0] - 200 / 48) < 1e-9);
+    assert.deepStrictEqual([x.layer('navLanes').x, x.layer('navLanes').y], [LAYOUT.navLanes.x, LAYOUT.navLanes.y]);
     /* the junction map on the HUD: it has the HUD */
     x.st.value = { guiding: 1, hud: 1, hud_state: 'showing', nav: st.nav };
     await until('aside', () => x.shown().length === 0, 2500);

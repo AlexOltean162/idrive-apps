@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "guidance_hook.h"
 
+#include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <functional>
 
 #include "route_box.h"
 
@@ -60,7 +63,7 @@ const uint16_t kUpdateState = 1, kUpdateDistanceText = 8, kUpdateUnits = 16, kUp
 
 }  // namespace
 
-bool decode_hook(const uint8_t *p, size_t n, int *kind, CarPlayUpdate *u, CarPlayManeuver *m, SomeipCall *c)
+bool decode_hook(const uint8_t *p, size_t n, int *kind, CarPlayUpdate *u, CarPlayManeuver *m, SomeipCall *c, LaneDump *l)
 {
     *kind = 0;
     if (!p || n < 8 || std::memcmp(p, "WOCG", 4) != 0 || p[4] != 1 || p[6] || p[7])
@@ -116,11 +119,50 @@ bool decode_hook(const uint8_t *p, size_t n, int *kind, CarPlayUpdate *u, CarPla
             return false;
         v.payload.assign(p + r.at, p + n);
         *c = v;
+    } else if (k == kHookCarPlayLanesRaw) {
+        LaneDump v;
+        const uint16_t blocks = r.u16();
+        if (blocks > 64)
+            return false;
+        for (uint16_t i = 0; i < blocks && !r.bad; i++) {
+            const uint64_t lo = r.u32(), hi = r.u32();
+            const uint16_t len = r.u16();
+            if (len > 0x1000 || !r.take(len))
+                return false;
+            v.blocks.emplace_back(hi << 32 | lo, std::vector<uint8_t>(p + r.at, p + r.at + len));
+            r.at += len;
+        }
+        if (r.bad || r.at != n || v.blocks.empty())
+            return false;
+        if (l)
+            *l = v;
     } else {
         return false;
     }
     *kind = k;
     return true;
+}
+
+std::vector<std::string> lane_dump_lines(const LaneDump &d, unsigned k)
+{
+    std::vector<std::string> out;
+    char line[64];
+    std::snprintf(line, sizeof line, "lanes raw #%u: %zu blocks", k, d.blocks.size());
+    out.push_back(line);
+    static const char hex[] = "0123456789abcdef";
+    for (size_t b = 0; b < d.blocks.size(); b++) {
+        const std::vector<uint8_t> &v = d.blocks[b].second;
+        for (size_t at = 0; at < v.size(); at += kLaneLogBytes) {
+            std::snprintf(line, sizeof line, "lanes raw #%u b%zu @%llx +%03zx: ", k, b, (unsigned long long)d.blocks[b].first, at);
+            std::string s = line;
+            for (size_t i = at; i < v.size() && i < at + kLaneLogBytes; i++) {
+                s += hex[v[i] >> 4];
+                s += hex[v[i] & 15];
+            }
+            out.push_back(s);
+        }
+    }
+    return out;
 }
 
 std::string carplay_distance(const std::string &text, uint8_t units)
@@ -211,8 +253,28 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
     CarPlayUpdate u;
     CarPlayManeuver m;
     SomeipCall c;
-    if (!decode_hook(p, n, &kind, &u, &m, &c))
+    LaneDump lanes;
+    if (!decode_hook(p, n, &kind, &u, &m, &c, &lanes))
         return false;
+    if (kind == kHookCarPlayLanesRaw) {
+        if (lane_pid_ != pid) {   /* another carplay: its own few */
+            lane_pid_ = pid;
+            lane_seen_.clear();
+            lane_dumps_ = 0;
+        }
+        /* each distinct one, its bytes without the addresses, a few a process */
+        std::string all;
+        for (const auto &b : lanes.blocks)
+            all.append(reinterpret_cast<const char *>(b.second.data()), b.second.size());
+        const size_t h = std::hash<std::string>()(all);
+        lane_dumps_++;
+        if (std::find(lane_seen_.begin(), lane_seen_.end(), h) == lane_seen_.end() && lane_seen_.size() < kMaxLaneLogs) {
+            lane_seen_.push_back(h);
+            const std::vector<std::string> lines = lane_dump_lines(lanes, lane_dumps_);
+            logs_.insert(logs_.end(), lines.begin(), lines.end());
+        }
+        return true;
+    }
     if (kind == kHookCarPlayUpdate || kind == kHookCarPlayManeuver) {
         State &s = src_[CarPlay];
         if (s.pid != pid) {   /* another carplay: nothing of the last one's */

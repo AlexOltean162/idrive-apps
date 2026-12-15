@@ -203,6 +203,44 @@ int main()
                                          carplay_distance("7", 9) == "7");
 
     {
+        /* CarPlay's lane guidance, raw: decoded, logged a few times a carplay, each distinct once */
+        auto raw = [](uint8_t fill, uint16_t len) {
+            Dgram d(kHookCarPlayLanesRaw);
+            d.u16(2);
+            d.u32(0x1000).u32(0x7f).u16(len);
+            for (uint16_t i = 0; i < len; i++)
+                d.u8((uint8_t)(fill + i));
+            d.u32(0x2000).u32(0).u16(2).u8(0xab).u8(0xcd);
+            return d;
+        };
+        int k = 0;
+        CarPlayUpdate uu;
+        CarPlayManeuver mm;
+        SomeipCall cc;
+        LaneDump ld;
+        const Dgram d = raw(0, 200);
+        ok("a raw lane guidance decodes: its blocks, their addresses",
+           decode_hook(d.b.data(), d.b.size(), &k, &uu, &mm, &cc, &ld) && k == kHookCarPlayLanesRaw && ld.blocks.size() == 2 &&
+               ld.blocks[0].first == 0x7f00001000ull && ld.blocks[0].second.size() == 200 && ld.blocks[1].second[1] == 0xcd);
+        Dgram cut = raw(0, 200);
+        cut.b.pop_back();
+        ok("one cut short: refused", !decode_hook(cut.b.data(), cut.b.size(), &k, &uu, &mm, &cc, &ld));
+        const std::vector<std::string> lines = lane_dump_lines(ld, 3);
+        ok("as log lines: a head, each block in 128-byte lines of hex",
+           lines.size() == 4 && lines[0] == "lanes raw #3: 2 blocks" && lines[1].find("b0 @7f00001000 +000: 000102") != std::string::npos &&
+               lines[2].find("+080: 80818283") != std::string::npos && lines[3].find("b1 @2000 +000: abcd") != std::string::npos);
+        PhoneGuidance g;
+        feed(&g, raw(0, 64), 300);
+        feed(&g, raw(0, 64), 300);
+        ok("logged once (a head and a line a block), the same again not", g.take_logs().size() == 3 && g.take_logs().empty());
+        for (int i = 1; i < 20; i++)
+            feed(&g, raw((uint8_t)i, 64), 300);
+        ok("at most a few a carplay", g.take_logs().size() == (PhoneGuidance::kMaxLaneLogs - 1) * 3);
+        feed(&g, raw(50, 64), 301);
+        ok("another carplay: its own", g.take_logs().size() == 3);
+        ok("not a manoeuvre: nothing guides", !g.active(PhoneGuidance::CarPlay));
+    }
+    {
         /* the junction's roads, for the HUD: each angle as the phone says it, held to -179..180 */
         int k = 0;
         CarPlayUpdate uu;

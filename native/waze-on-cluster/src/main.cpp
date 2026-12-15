@@ -92,6 +92,19 @@ std::string nav_json(const Maneuver &m)
     if (m.then != Maneuver::None)
         j += std::string(",\"then\":\"") + maneuver_name(m.then) + "\",\"then_exit\":" + std::to_string(m.then_exit_deg) +
              ",\"then_cw\":" + (m.then_clockwise ? "1" : "0") + ",\"then_dist\":" + json_escape(m.then_distance);
+    if (!m.lanes.empty()) {
+        /* each lane: "s" its status (0 not good, 1 good, 2 preferred), "a" its angles, "h" the one taken */
+        j += ",\"lanes\":[";
+        for (size_t i = 0; i < m.lanes.size(); i++) {
+            const Lane &l = m.lanes[i];
+            std::string a;
+            for (int v : l.angles)
+                a += (a.empty() ? "" : ",") + std::to_string(v);
+            j += std::string(i ? "," : "") + "{\"s\":" + std::to_string(l.status) + ",\"a\":[" + a + "]" +
+                 (l.highlight != kNoLaneAngle ? ",\"h\":" + std::to_string(l.highlight) : std::string()) + "}";
+        }
+        j += "]";
+    }
     if (!m.arrival.empty())
         j += ",\"arrival\":" + json_escape(m.arrival) + ",\"left\":" + json_escape(m.remaining);
     return j + "}";
@@ -194,6 +207,8 @@ public:
                     m.exit_deg = (int)std::strtol(msg.at("exit").c_str(), nullptr, 10) % 360;
                 if (msg.count("clockwise"))   /* a roundabout where traffic keeps left */
                     m.clockwise = msg.at("clockwise") == "1";
+                if (msg.count("lanes") && !parse_lanes(msg.at("lanes"), &m.lanes))
+                    log_warn("maneuver: lanes %s not understood", msg.at("lanes").c_str());
                 choice_.set_example(m, now_ms());
                 show_maneuver();
             }

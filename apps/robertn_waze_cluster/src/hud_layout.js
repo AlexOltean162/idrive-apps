@@ -26,7 +26,7 @@ const ELEMENTS = [
     { id: 'sportAhead', name: 'Car ahead (Sport)', parts: ['sportGap'], view: 'sport' },
     { id: 'temps', name: 'Oil and coolant', parts: ['temps'], view: 'sport' },
     { id: 'blind', name: 'Blind-spot glows', parts: ['glowL', 'glowR'], view: null },
-    { id: 'nav', name: 'Route guidance', parts: ['navArrow', 'navDist', 'navRoad', 'navBar', 'navThen', 'navThenDist'], view: 'comfort' },
+    { id: 'nav', name: 'Route guidance', parts: ['navArrow', 'navDist', 'navRoad', 'navBar', 'navThen', 'navThenDist', 'navLanes'], view: 'comfort' },
 ];
 /* how far an element may go from where it starts */
 const MAX_X = 300, MAX_Y = 200;

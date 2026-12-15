@@ -25,6 +25,12 @@
  *      (9 setGuidanceState, 11 addEventsOnRoute, 13 updateEventsOnRoute), u8
  *      the interface's major version, u8 0, u32 the payload's length and
  *      the payload as vsomeip sends it.
+ *   4  CarPlay's LaneGuidanceInformation (iAP2 0x5204) raw, as the Cinemo
+ *      SDK passes it, its layout not known yet: u16 n blocks, each u64 its
+ *      address, u16 its length and its bytes; the first the struct, then
+ *      what its words point at, then what theirs do (preload/wocpatch.c).
+ *      Logged (PhoneGuidance::take_logs) for the layout to be read from a
+ *      drive; not drawn.
  *
  * CarPlay's manoeuvres are the current list's, in order, each from its
  * RouteGuidanceManeuverInformation; the first one's distance is the
@@ -46,7 +52,7 @@
 
 namespace woc {
 
-const int kHookCarPlayUpdate = 1, kHookCarPlayManeuver = 2, kHookSomeip = 3;
+const int kHookCarPlayUpdate = 1, kHookCarPlayManeuver = 2, kHookSomeip = 3, kHookCarPlayLanesRaw = 4;
 
 struct CarPlayUpdate {
     uint16_t fields = 0;
@@ -79,9 +85,20 @@ struct SomeipCall {
     std::vector<uint8_t> payload;
 };
 
+/* A raw lane guidance: each block its address and bytes. */
+struct LaneDump {
+    std::vector<std::pair<uint64_t, std::vector<uint8_t>>> blocks;
+};
+
 /* One datagram; false (and the kind 0) for one that is not a version 1
  * datagram of a known kind laid out whole. */
-bool decode_hook(const uint8_t *p, size_t n, int *kind, CarPlayUpdate *u, CarPlayManeuver *m, SomeipCall *c);
+bool decode_hook(const uint8_t *p, size_t n, int *kind, CarPlayUpdate *u, CarPlayManeuver *m, SomeipCall *c,
+                 LaneDump *l = nullptr);
+
+/* A raw lane guidance as log lines: "lanes raw #k: n blocks", then each
+ * block's address and length and its bytes in hex, kLaneLogBytes a line. */
+const size_t kLaneLogBytes = 128;
+std::vector<std::string> lane_dump_lines(const LaneDump &d, unsigned k);
 
 /* CarPlay's manoeuvre as the card draws it, the way carplay converts it for
  * BMW's navigation; Maneuver::Other where the card has no arrow for it. */
@@ -120,6 +137,15 @@ public:
     int pick(int provider) const;
     /* A source's manoeuvres, the next first (none while it guides nowhere). */
     const std::vector<Maneuver> &list(Source s) const { return src_[s].list; }
+    /* What to log since the last call: CarPlay's raw lane guidance, each
+     * one not seen before, kMaxLaneLogs a carplay process. */
+    static const unsigned kMaxLaneLogs = 8;
+    std::vector<std::string> take_logs()
+    {
+        std::vector<std::string> l;
+        l.swap(logs_);
+        return l;
+    }
 
 private:
     struct State {
@@ -131,6 +157,10 @@ private:
     void rebuild_carplay();
 
     State src_[2];
+    std::vector<std::string> logs_;
+    std::vector<size_t> lane_seen_;   /* the raw lane guidances logged, hashed */
+    unsigned lane_dumps_ = 0;         /* this carplay's, logged or not */
+    int lane_pid_ = 0;                /* the carplay they came from */
     CarPlayUpdate update_;
     std::map<uint16_t, CarPlayManeuver> maneuvers_;
 };

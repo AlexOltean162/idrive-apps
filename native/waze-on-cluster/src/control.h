@@ -14,7 +14,7 @@
  *                  {"cmd":"turn_card","mode":"off"|"bottom"|"top"}  the turn card over the map (turn_card_setting.h)
  *                  {"cmd":"turn_card","x":"-800".."800","y":...,"scale_pct":"50".."200"}  and moved from
  *                  its usual place (pixels) and how big; each one left out kept
- *                  {"cmd":"maneuver","kind":...,"distance":...,"road":...,"exit":...}  what the card shows
+ *                  {"cmd":"maneuver","kind":...,"distance":...,"road":...,"exit":...,"lanes":...}  what the card shows (lanes "2:0,45@45;1:0;0:-90", turn_card.h parse_lanes)
  *                  (turn_card.h's kinds; "exit": a roundabout's, in degrees; "clockwise":"1" one
  *                  driven round clockwise, where traffic keeps left); kind "none": nothing
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
