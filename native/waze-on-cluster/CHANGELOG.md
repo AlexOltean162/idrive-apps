@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.11
+
 During live guidance the status file refreshes once per second even for an unchanged maneuver, and `nav_live` distinguishes live guidance from the layout/turn-card example. `nav_live` holds for any manoeuvre while the phone guides, so the app keeps BMW's HUD arrows away.
 
 On the 800x480 HUD the map is drawn in the guidance arrow's corner (top right, 336 wide and as high as the video's aspect allows, at most 192) instead of the middle; a size and an offset still apply.

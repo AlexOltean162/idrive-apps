@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.8
+
 Experimental iDrive 7 HUD navigation-only ownership: an actively renewed, drawable navigation layer can replace only the four documented roadbook scenes. Expiry or other HUD content yields immediately; generic stock takeover stays forbidden. Disable with `hud_replace_navigation = 0`.
 
 ## 0.9.7
