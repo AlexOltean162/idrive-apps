@@ -70,7 +70,14 @@
       "broadcasts": [
         "currentUserOnChange"
       ]
-    }
+    },
+    "de.bmw.infotainment.vehicle.CDS": "*",
+    "de.bmw.infotainment.vehicle.CDS2": "*",
+    "de.bmw.infrastructure.VehicleInformation": "*",
+    "de.bmw.infotainment.drivingexcitement.FES": "*",
+    "de.bmw.dass.GapVehicleAhead": "*",
+    "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": "*",
+    "de.bmw.dass.driverassistanceapplications.AssistedDrivingViewLateralCollisionAvoidance": "*"
   },
   "services": {
     "de.bmw.infotainment.telematic.oap.AppStatus": {

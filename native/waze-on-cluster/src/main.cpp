@@ -90,6 +90,8 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            ",\"hud_junctions\":" + (s.hud_junctions ? "1" : "0") +
            /* only while near junctions only hides the HUD map between them */
            (s.hud_standby ? ",\"hud_standby\":1" : "") +
+           /* only while the navigation guides: the app's HUD readouts give BMW's guidance the HUD */
+           (s.guiding ? ",\"guiding\":1" : "") +
            ",\"turn_card\":" + json_escape(turn_card) +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +

@@ -110,6 +110,7 @@
     "Driver profile can't be read": "Sürücü profili okunamıyor",
     "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
     "HUD map near junctions only": "HUD haritası yalnızca kavşaklara yakınken",
+    "Gear, car ahead and Sport gauges on the HUD": "HUD'da vites, öndeki araç ve Sport göstergeleri",
     "Waiting for a junction": "Kavşak bekleniyor",
     "Instrument cluster › Central display area: Map view or Route preview": "Gösterge paneli › Merkezi gösterge alanı: Harita görünümü veya Rota önizleme"
   }

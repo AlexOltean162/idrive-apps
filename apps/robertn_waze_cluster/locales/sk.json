@@ -110,6 +110,7 @@
     "Driver profile can't be read": "Profil vodiča sa nedá načítať",
     "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW",
     "HUD map near junctions only": "Mapa na HUD len pri križovatkách",
+    "Gear, car ahead and Sport gauges on the HUD": "Prevodový stupeň, vozidlo vpredu a ukazovatele Sport na HUD",
     "Waiting for a junction": "Čaká na križovatku",
     "Instrument cluster › Central display area: Map view or Route preview": "Prístrojový panel › Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy"
   }

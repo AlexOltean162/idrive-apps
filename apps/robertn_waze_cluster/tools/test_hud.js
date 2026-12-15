@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/**
+ * The HUD readouts: the car's signals decoded (src/hud_signals.js), what
+ * the HUD shows from them (src/hud_model.js) and how it is drawn through
+ * cluster-render (src/hud_readouts.js, against a fake service).
+ *
+ *   node tools/test_hud.js
+ */
+const assert = require('assert');
+const EventEmitter = require('events');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const sig = require('../src/hud_signals.js');
+const { HudModel, TONE, RATE_MIN_MS } = require('../src/hud_model.js');
+const { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS } = require('../src/hud_readouts.js');
+const { HudSetting } = require('../src/hud_setting.js');
+const text = require('../src/cluster_render_text.js');
+
+let passed = 0;
+const tests = [];
+function test(name, fn) { tests.push([name, fn]); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, cond, ms) {
+    const end = Date.now() + (ms || 2000);
+    while (!cond()) {
+        if (Date.now() > end) throw new Error('timed out: ' + what);
+        await sleep(5);
+    }
+}
+
+/* ---- decoders ---- */
+test('decoders: rpm, temperatures and g scaled; the "no value" codes none', () => {
+    assert.strictEqual(sig.scaled('rpm', 4000 * 4), 4000);
+    assert.strictEqual(sig.scaled('rpm', 65535), null);
+    assert.strictEqual(sig.scaled('temp', 48 + 90), 90);
+    assert.strictEqual(sig.scaled('temp', 255), null);
+    assert.strictEqual(sig.scaled('accel', 32500), 0);
+    assert.strictEqual(sig.scaled('accel', undefined), null);
+});
+
+test('decoders: the gear and selector as names or wire numbers', () => {
+    assert.deepStrictEqual(['G1', 'G8', 'R', 'N_OR_P', 3, 10, 1, 2, 'X', 99].map(sig.gearOf), [1, 8, -1, 0, 1, 8, -1, 0, null, null]);
+    assert.deepStrictEqual(['P', 'D', 1, 4, 'INITIALISIERUNG', 7].map(sig.stageOf), ['P', 'D', 'P', 'D', null, null]);
+    assert.deepStrictEqual(sig.selectionOf('_3'), { stage: 'D', gear: 3 });
+    assert.deepStrictEqual(sig.selectionOf(7), { stage: 'D', gear: 3 });
+    assert.deepStrictEqual(sig.selectionOf('R'), { stage: 'R', gear: -1 });
+    assert.strictEqual(sig.selectionOf('INITIALISIERUNG'), null);
+});
+
+test('decoders: the drive mode as a name or number', () => {
+    assert.deepStrictEqual([1, 3, '2', 5, 10, 8, 'SPORT_PLUS', 'ECO_PRO', 'COMFORT', 'ADAPTIVE', 0, 'X'].map(sig.driveModeOf),
+        ['sport', 'sport', 'sport', 'comfort', 'comfort', 'eco', 'sport', 'eco', 'comfort', 'comfort', null, null]);
+});
+
+test('decoders: the lane change warning from the field or the view\'s event, names or numbers', () => {
+    assert.deepStrictEqual(sig.laneChangeOf({ lateralCollisionAvoidanceQualifiers: { statusLaneChangeWarning:
+        { statusLaneChangeWarningLeft: 'WARNING_LEFT', statusLaneChangeWarningRight: 'NO_WARNING_RIGHT' } } }), { left: true, right: false });
+    assert.deepStrictEqual(sig.laneChangeOf({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 0, statusLaneChangeWarningRight: 2 } }),
+        { left: false, right: true });
+    assert.deepStrictEqual(sig.laneChangeOf({ assistedDrivingViewLcaInput: { statusLaneChangeWarning:
+        { statusLaneChangeWarningLeft: 'ACUTE_WARNING_LEFT', statusLaneChangeWarningRight: 0 } } }), { left: true, right: false });
+    assert.strictEqual(sig.laneChangeOf({}), null);
+    assert.strictEqual(sig.laneChangeOf(null), null);
+});
+
+test('decoders: the car ahead; its "no object" codes none', () => {
+    assert.deepStrictEqual(sig.frontVehicleOf({ frontVehicleObjectID: 4, frontVehicleGapX: 800 }), { id: 4, gapM: 40 });
+    assert.deepStrictEqual(sig.frontVehicleOf({ frontVehicleObjectID: 253, frontVehicleGapX: 4093 }), { id: null, gapM: null });
+    assert.deepStrictEqual(sig.frontVehicleOf({ frontVehicleObjectID: 4, frontVehicleGapX: 4095 }), { id: 4, gapM: null });
+    assert.strictEqual(sig.gapAheadOf({ gapVehicleDrivingAhead: 200 }), 20);
+    assert.strictEqual(sig.gapAheadOf({ gapVehicleDrivingAhead: 255 }), null);
+});
+
+/* ---- signals over proxies ---- */
+function fakeProxies(have) {
+    const subs = {};
+    const build = (iface) => {
+        if (!have[iface]) return Promise.reject(new Error('not on this unit'));
+        const p = { init: () => Promise.resolve(), waitUntilAvailable: () => Promise.resolve(), shutdown() {} };
+        have[iface].forEach((m) => {
+            p[m] = { subscribe: (cb) => { subs[m] = cb; return Promise.resolve(); } };
+        });
+        return Promise.resolve(p);
+    };
+    return { build, subs };
+}
+
+test('signals: each field to the car\'s values; an interface the unit lacks is left out and tried again later', async () => {
+    const logs = [];
+    const f = fakeProxies({
+        'de.bmw.infotainment.vehicle.CDS': ['statusEngineSpeed2', 'statusEngineTemperature'],
+        'de.bmw.infotainment.vehicle.CDS2': ['statusLongitudinalAccelerationMassCenter', 'statusLateralAccelerationMassCenter'],
+        'de.bmw.infrastructure.VehicleInformation': ['statusGearboxDrive', 'DataPowerTrain2'],
+        'de.bmw.infotainment.drivingexcitement.FES': ['statusFESVehicleDynamicSwitchHMI'],
+        'de.bmw.dass.GapVehicleAhead': ['DataFrontVehicle', 'GapVehicleDrivingAhead'],
+        'de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance': ['lateralCollisionAvoidanceQualifiers'],
+    });
+    const s = new sig.HudSignals({ build: f.build, log: { info: (m) => logs.push(m), warn: (m) => logs.push(m) } });
+    let changes = 0;
+    s.on('change', () => changes++);
+    s.start();
+    await until('subscribed', () => Object.keys(f.subs).length === 10);
+    f.subs.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 3000 * 4 });
+    f.subs.statusEngineTemperature({ temperatureEngineDrive: 48 + 88, temperatureEngineOilDrive: 48 + 102 });
+    f.subs.statusLateralAccelerationMassCenter({ lateralAccelerationCentreOfGravity: Math.round((65 + 4.903325) / 0.002) });
+    f.subs.statusGearboxDrive({ statusActualStageDrive: 'D', statusActualGearDrive: 'G4' });
+    f.subs.statusFESVehicleDynamicSwitchHMI({ actualValueModeDrivingExperience: 2 });
+    f.subs.DataFrontVehicle({ frontVehicleObjectID: 7, frontVehicleGapX: 600 });
+    f.subs.lateralCollisionAvoidanceQualifiers({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 1, statusLaneChangeWarningRight: 0 } });
+    const c = s.car;
+    assert.strictEqual(c.rpm, 3000);
+    assert.deepStrictEqual([c.coolantC, c.oilC], [88, 102]);
+    assert(Math.abs(c.gLat - 0.5) < 0.001, `lateral g ${c.gLat}`);
+    assert.deepStrictEqual([c.stage, c.gear, c.mode], ['D', 4, 'sport']);
+    assert.deepStrictEqual([c.aheadId, c.gapM], [7, 30]);
+    assert.deepStrictEqual([c.blindLeft, c.blindRight], [true, false]);
+    assert.strictEqual(changes, 7);
+    /* GapVehicleDrivingAhead only while DataFrontVehicle has no gap */
+    f.subs.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 150 });
+    assert.strictEqual(c.gapM, 30, 'DataFrontVehicle\'s gap first');
+    f.subs.DataFrontVehicle({ frontVehicleObjectID: 253, frontVehicleGapX: 4093 });
+    assert.deepStrictEqual([c.aheadId, c.gapM], [null, null], 'no car ahead');
+    f.subs.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 150 });
+    assert.strictEqual(c.gapM, 15, 'GapVehicleDrivingAhead\'s gap without DataFrontVehicle\'s');
+    assert(logs.some((l) => /AssistedDrivingViewLateralCollisionAvoidance unavailable \(not on this unit\); again in 5 s/.test(l)),
+        logs.join('\n'));
+    s.stop();
+});
+
+test('signals: the blind spot\'s field first; the view\'s event counts only without it', () => {
+    const s = new sig.HudSignals({ build: () => Promise.reject(new Error('x')), now: () => 1000 });
+    const w = s.watches();
+    const lca = w.find((x) => /\.LateralCollisionAvoidance$/.test(x[0]))[2].lateralCollisionAvoidanceQualifiers;
+    const view = w.find((x) => /AssistedDrivingView/.test(x[0]))[2].assistedDrivingViewLcaInput;
+    view({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 0, statusLaneChangeWarningRight: 1 } });
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight, s.car.blindAt], [false, true, 1000], 'the event, timed');
+    lca({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 'NO_WARNING_LEFT', statusLaneChangeWarningRight: 'NO_WARNING_RIGHT' } });
+    view({ statusLaneChangeWarning: { statusLaneChangeWarningLeft: 1, statusLaneChangeWarningRight: 1 } });
+    assert.deepStrictEqual([s.car.blindLeft, s.car.blindRight, s.car.blindAt], [false, false, Infinity], 'the field holds; the event ignored');
+});
+
+/* ---- the model ---- */
+function car(o) {
+    return Object.assign({ rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null, mode: null,
+        gapM: null, aheadId: null, blindLeft: false, blindRight: false }, o);
+}
+/* gaps fed a second apart from t0 */
+function feed(m, gaps, id, t0) {
+    gaps.forEach((g, i) => m.update(car({ gapM: g, aheadId: id === undefined ? 1 : id, stage: 'D', gear: 5 }), (t0 || 0) + i * 1000));
+}
+
+test('model: the closing speed from the gap\'s rate; amber from 5 km/h, red from 15', () => {
+    let m = new HudModel();
+    feed(m, [40]);
+    assert.strictEqual(m.closingKmh(), null, 'one sample: no rate');
+    assert.deepStrictEqual(m.view(false).ahead, { m: 40, text: '40 m', rel: '', tone: TONE.white, relTone: TONE.white });
+    feed(m, [40, 39, 38, 37, 36]);
+    let a = m.view(false).ahead;
+    assert(Math.abs(m.closingKmh() - 3.6) < 0.01, `${m.closingKmh()}`);
+    assert.deepStrictEqual([a.text, a.rel, a.tone], ['36 m', '▲ 4 km/h', TONE.white], 'closing slowly: white');
+    m = new HudModel();
+    feed(m, [40, 38, 36, 34]);
+    a = m.view(false).ahead;
+    assert.deepStrictEqual([a.rel, a.tone, a.relTone], ['▲ 7 km/h', TONE.amber, TONE.amber], 'closing at 7 km/h: amber');
+    m = new HudModel();
+    feed(m, [60, 55, 50, 45]);
+    a = m.view(false).ahead;
+    assert.deepStrictEqual([a.rel, a.tone], ['▲ 18 km/h', TONE.red], 'closing at 18 km/h: red');
+    m = new HudModel();
+    feed(m, [30, 32, 34]);
+    a = m.view(false).ahead;
+    assert.deepStrictEqual([a.rel, a.tone, a.relTone], ['▼ 7 km/h', TONE.white, TONE.dim], 'pulling away: the speed dim');
+    m = new HudModel();
+    feed(m, [30, 30.1, 30]);
+    assert.deepStrictEqual([m.view(false).ahead.rel, m.view(false).ahead.relTone], ['=', TONE.dim], 'steady');
+});
+
+test('model: another car, a jump or no car starts the rate again', () => {
+    const m = new HudModel();
+    feed(m, [40, 38, 36]);
+    assert(m.closingKmh() !== null);
+    m.update(car({ gapM: 20, aheadId: 2 }), 3000);
+    assert.strictEqual(m.closingKmh(), null, 'another car');
+    m.update(car({ gapM: 19, aheadId: 2 }), 4000);
+    m.update(car({ gapM: 60, aheadId: 2 }), 4500);
+    assert.strictEqual(m.closingKmh(), null, 'a jump of 82 m/s');
+    m.update(car({ gapM: null }), 5000);
+    assert.strictEqual(m.view(false).ahead, null, 'no car');
+    /* the rate needs RATE_MIN_MS of samples */
+    m.update(car({ gapM: 30, aheadId: 3 }), 6000);
+    m.update(car({ gapM: 29.9, aheadId: 3 }), 6000 + RATE_MIN_MS / 2);
+    assert.strictEqual(m.closingKmh(), null, 'too short');
+});
+
+test('model: the gear: D4 in comfort, 4 in Sport, P, R and N as they are', () => {
+    const m = new HudModel();
+    const gear = (o, sport) => { m.update(car(o), 0); return m.gear(sport); };
+    assert.strictEqual(gear({ stage: 'D', gear: 4 }), 'D4');
+    assert.strictEqual(gear({ stage: 'D', gear: 4 }, true), '4');
+    assert.strictEqual(gear({ stage: 'D', gear: 0 }), 'D');
+    assert.strictEqual(gear({ stage: 'D', gear: null }, true), 'D');
+    assert.strictEqual(gear({ stage: 'P', gear: 0 }), 'P');
+    assert.strictEqual(gear({ stage: 'R', gear: -1 }, true), 'R');
+    assert.strictEqual(gear({ stage: null, gear: -1 }), 'R');
+    assert.strictEqual(gear({ stage: 'N', gear: 0 }, true), 'N');
+    assert.strictEqual(gear({ stage: null, gear: null }), '');
+});
+
+test('model: Sport: rev band, rpm, g, oil and coolant with their warnings', () => {
+    const m = new HudModel();
+    m.update(car({ mode: 'sport', stage: 'D', gear: 3, rpm: 6034, oilC: 60, coolantC: 90, gLat: 0.6, gLong: -0.8 }), 0);
+    const v = m.view(false);
+    assert.strictEqual(v.mode, 'sport');
+    assert.deepStrictEqual([v.gear, v.rpm], ['3', '6030']);
+    assert(Math.abs(v.rev - 6034 / 7000) < 1e-9);
+    assert.deepStrictEqual([v.oil, v.coolant], [{ text: 'OIL 60°', tone: TONE.amber }, { text: 'H₂O 90°', tone: TONE.white }],
+        'cold oil: amber');
+    assert.deepStrictEqual([v.g.text, v.g.known], ['1.00 g', true]);
+    assert(Math.abs(v.g.x - 0.5) < 1e-9 && Math.abs(v.g.y + 0.8 / 1.2) < 1e-9);
+    m.update(car({ mode: 'sport', oilC: 140, coolantC: 118, gLat: 3 }), 0);
+    const h = m.view(false);
+    assert.deepStrictEqual([h.oil.tone, h.coolant.tone, h.g.x, h.rpm], [TONE.red, TONE.red, 1, ''], 'hot: red; g held to the edge');
+    m.update(car({ mode: 'comfort' }), 0);
+    assert.strictEqual(m.view(false).mode, 'comfort');
+    m.update(car({ mode: 'eco' }), 0);
+    assert.strictEqual(m.view(false).mode, 'comfort', 'Eco Pro: the comfort layout');
+});
+
+test('model: stepped aside (the HUD map, a route), the blind spot alone', () => {
+    const m = new HudModel();
+    m.update(car({ mode: 'sport', blindRight: true, gapM: 20, aheadId: 1 }), 0);
+    assert.deepStrictEqual(m.view(true), { mode: 'aside', blind: { left: false, right: true } });
+});
+
+/* ---- drawing ---- */
+class FakeRender extends EventEmitter {
+    constructor(targets) {
+        super();
+        this.targets = targets;
+        this.texts = true;
+        this.next = 1;
+        this.layers = new Map();
+        this.calls = [];
+        this.connected = false;
+    }
+    connect() { this.connected = true; setImmediate(() => this.emit('ready')); }
+    close() { this.connected = false; this.calls.push(['close']); }
+    _add(kind, o) { const ref = this.next++; this.layers.set(ref, Object.assign({ kind: kind }, o)); this.calls.push([kind, ref]); return ref; }
+    effect(o) { return this._add('effect', o); }
+    font(o) { return this._add('font', o); }
+    text(o) { return this._add('text', o); }
+    setText(ref, s) { this.layers.get(ref).text = s; this.calls.push(['setText', ref, s]); return true; }
+    textStyle(ref, o) { Object.assign(this.layers.get(ref), o); this.calls.push(['textStyle', ref]); }
+    set(ref, o) { Object.assign(this.layers.get(ref), o); this.calls.push(['set', ref, o]); }
+    uniform(ref, name, v) { const l = this.layers.get(ref); (l.u = l.u || {})[name] = v; this.calls.push(['uniform', ref, name]); }
+    drop(ref) { this.layers.delete(ref); this.calls.push(['drop', ref]); }
+}
+
+function rig(targets, status) {
+    const signals = new EventEmitter();
+    signals.car = car({});
+    signals.start = () => { signals.started = true; };
+    signals.stop = () => { signals.started = false; };
+    let cr = null;
+    const st = { value: status || null };
+    let t = 0;
+    const r = new HudReadouts({ signals: signals, render: () => (cr = new FakeRender(targets)), readStatus: (cb) => cb(st.value),
+        now: () => t });
+    const shown = () => Object.keys(LAYOUT).filter((n) => r._layers[n] && cr.layers.get(r._layers[n].ref) &&
+        cr.layers.get(r._layers[n].ref).visible === 1).sort();
+    const send = (o, dt) => { t += dt || 0; Object.assign(signals.car, o); signals.emit('change', signals.car); };
+    return { r, signals, cr: () => cr, st, shown, send, layer: (n) => cr.layers.get(r._layers[n].ref) };
+}
+
+test('drawing: every layer made once, hidden, on the hud target; three fonts; nothing shown without signals', async () => {
+    const x = rig('map:1088x480,panel:1920x720,hud:800x480');
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    const cr = x.cr();
+    const kinds = {};
+    cr.calls.filter((c) => ['font', 'text', 'effect'].indexOf(c[0]) >= 0).forEach((c) => { kinds[c[0]] = (kinds[c[0]] || 0) + 1; });
+    assert.deepStrictEqual(kinds, { font: 3, text: 8, effect: 5 });
+    [...cr.layers.values()].filter((l) => l.kind !== 'font').forEach((l) => {
+        assert.strictEqual(l.target, 'hud');
+        assert.strictEqual(l.klass, 'overlay');
+    });
+    assert.deepStrictEqual(x.shown(), [], 'nothing to show');
+    /* BMW's column (speed, speed limit, cruise control) left free */
+    Object.keys(LAYOUT).filter((n) => !/^glow/.test(n)).forEach((n) => {
+        const l = x.layer(n);
+        assert(l.x >= 352 || l.y + l.h <= 150, `${n} keeps out of BMW's column`);
+        assert(l.x >= 112 && l.x + l.w <= 688 && l.y >= 100 && l.y + l.h <= 380, `${n} inside the visible HUD`);
+    });
+    x.r.setEnabled(false);
+    assert.strictEqual(x.r.state(), 'off');
+    assert.strictEqual(x.signals.started, false);
+});
+
+test('drawing: comfort: the gear and the car ahead, its colour with the closing speed; the blind spot at once', async () => {
+    const x = rig('hud:800x480');
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.send({ stage: 'D', gear: 4, mode: 'comfort' });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['gear']);
+    assert.strictEqual(x.layer('gear').text, 'D4');
+    [40, 38, 36, 34].forEach((g, i) => x.send({ gapM: g, aheadId: 3 }, i ? 1000 : 0));
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'rel']);
+    assert.deepStrictEqual([x.layer('gap').text, x.layer('rel').text], ['34 m', '▲ 7 km/h']);
+    assert.deepStrictEqual(x.layer('gap').color, [1, 0.72, 0.1, 1], 'amber');
+    assert.deepStrictEqual(x.layer('car').u.u_color, [1, 0.72, 0.1, 1], 'the car amber too');
+    const before = x.cr().calls.length;
+    x.r._draw();
+    assert.strictEqual(x.cr().calls.length, before, 'nothing changed: nothing sent');
+    x.send({ blindLeft: true });
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'glowL', 'rel'], 'the glow without waiting for the tick');
+    assert.deepStrictEqual(x.layer('glowL').u.u_side, [0]);
+    assert.deepStrictEqual(x.layer('glowR').u.u_side, [1]);
+    x.send({ blindLeft: false, gapM: null, aheadId: null });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['gear']);
+    x.r.setEnabled(false);
+});
+
+test('drawing: Sport: rev band, big gear, rpm, g, the car ahead, temperatures', async () => {
+    const x = rig('hud:800x480');
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.send({ mode: 'sport', stage: 'D', gear: 3, rpm: 5000, oilC: 100, coolantC: 92, gLat: 0.3, gLong: 0.1, gapM: 25, aheadId: 1 });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), SHOWS.sport.slice().sort());
+    assert.deepStrictEqual([x.layer('big').text, x.layer('rpm').text, x.layer('gText').text, x.layer('sportGap').text, x.layer('temps').text],
+        ['3', '5000 rpm', '0.32 g', '25 m', 'OIL 100°   H₂O 92°']);
+    assert(Math.abs(x.layer('rev').u.u_rev[0] - 5000 / 7000) < 1e-9);
+    assert.deepStrictEqual(x.layer('rev').u.u_red, [0.86]);
+    x.send({ oilC: 50 });
+    x.r._draw();
+    assert.deepStrictEqual(x.layer('temps').color, [1, 0.72, 0.1, 1], 'cold oil: amber');
+    x.send({ mode: 'comfort' });
+    x.r._draw();
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear'], 'back to comfort');
+    x.r.setEnabled(false);
+});
+
+test('drawing: the HUD map on screen or a route guiding: everything but the blind spot steps aside', async () => {
+    const x = rig('hud:800x480', { hud: 1, hud_state: 'showing' });
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.send({ stage: 'D', gear: 2, gapM: 30, aheadId: 1, blindRight: true });
+    assert.deepStrictEqual(x.shown(), ['glowR']);
+    assert.strictEqual(hudMapShown({ hud: 1, hud_state: 'showing', hud_standby: 1 }), false, 'between junctions');
+    assert.strictEqual(hudMapShown({ hud: 1, hud_state: 'showing', bmw_route: 1 }), false, 'BMW\'s route');
+    assert.strictEqual(hudMapShown({ hud: 0, hud_state: 'showing' }), false, 'map not on the HUD');
+    assert.strictEqual(hudMapShown(null), false, 'no waze-on-cluster');
+    x.st.value = { hud: 1, hud_state: 'showing', hud_standby: 1, guiding: 1 };
+    await sleep(1300);
+    assert.deepStrictEqual(x.shown(), ['glowR'], 'between junctions while a route guides: BMW\'s arrows have the HUD');
+    x.st.value = { hud: 1, hud_state: 'showing', hud_standby: 1 };
+    await until('the route over', () => x.shown().indexOf('gear') >= 0, 2500);
+    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'glowR']);
+    x.st.value = { hud: 0, hud_state: 'off', bmw_route: 1 };
+    await until('BMW\'s own route', () => x.shown().indexOf('gear') < 0, 2500);
+    assert.deepStrictEqual([stepAside({ guiding: 1 }), stepAside({ bmw_route: 1 }), stepAside({ hud: 0 }), stepAside(null)],
+        [true, true, false, false]);
+    x.r.setEnabled(false);
+});
+
+test('drawing: the F Series HUD (480x240): the layout scaled; a hello without a HUD: nothing', async () => {
+    assert.deepStrictEqual(hudSize('map:1088x480,hud:480x240'), { w: 480, h: 240 });
+    assert.strictEqual(hudSize('map:1088x480,panel:1920x720'), null);
+    const x = rig('hud:480x240');
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    const g = x.layer('glowR');
+    assert.deepStrictEqual([g.x, g.y, g.w, g.h], [Math.round(632 * 0.6), 50, Math.round(56 * 0.6), 140]);
+    assert.strictEqual(x.layer('gap').h, Math.round(46 * 0.5), 'a text as high as its font\'s line, scaled');
+    x.r.setEnabled(false);
+    const y = rig('map:1088x480');
+    y.r.setEnabled(true);
+    await until('no HUD', () => y.r.state() === 'no-hud');
+    y.r.setEnabled(false);
+});
+
+test('drawing: the baked fonts decode and fit their atlases', () => {
+    const data = require('../src/hud_font_data.js');
+    Object.keys(data).forEach((name) => {
+        const f = data[name];
+        const font = text.Font.fromGlyphs(f.line, f.glyphs.map((g) => ({ code: g[0], w: g[1], h: g[2], left: g[3], top: g[4],
+            advance: g[5], pixels: Buffer.alloc(g[1] * g[2]) })));
+        f.glyphs.forEach((g) => {
+            assert.strictEqual(Buffer.from(g[6], 'base64').length, Math.ceil(g[1] * g[2] / 2), `${name} ${g[0]}: its pixels`);
+            assert(g[4] >= 0 && g[4] + g[2] <= f.line, `${name} ${g[0]}: inside the line`);
+        });
+        assert(font.w <= 2048 && font.h <= 2048);
+    });
+    /* every character the readouts draw is in the font that draws it */
+    const has = (name, s) => Array.from(s).every((c) => data[name].glyphs.some((g) => g[0] === c.codePointAt(0)));
+    assert(has('mid', 'D4 P R N 123 m'));
+    assert(has('big', '0123456789PRND'));
+    assert(has('small', '▲ 12 km/h ▼ = 6030 rpm 0.32 g OIL 100° H₂O 92° 25 m'));
+});
+
+test('drawing: the copies of cluster-render\'s client are the service\'s own', () => {
+    const js = path.join(__dirname, '..', '..', '..', 'native', 'cluster-render', 'js');
+    ['cluster_render_client.js', 'cluster_render_text.js'].forEach((f) =>
+        assert(fs.readFileSync(path.join(__dirname, '..', 'src', f)).equals(fs.readFileSync(path.join(js, f))),
+            `src/${f} differs from native/cluster-render/js/${f}: copy it again`));
+});
+
+test('setting: on until switched off, kept in the first folder that takes it', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-hud-'));
+    const none = path.join(d, 'missing', 'deeper');
+    let s = new HudSetting({ dirs: [none, d] });
+    assert.strictEqual(s.on, true);
+    assert.strictEqual(s.set(false), true);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(d, 'hud_readouts.json'), 'utf8')), { on: false });
+    s = new HudSetting({ dirs: [none, d] });
+    assert.strictEqual(s.on, false, 'read back');
+    fs.writeFileSync(path.join(d, 'hud_readouts.json'), 'nonsense');
+    assert.strictEqual(new HudSetting({ dirs: [d] }).on, true, 'an unreadable file: on');
+});
+
+(async () => {
+    for (const [name, fn] of tests) {
+        try {
+            await fn();
+            passed++;
+            console.log('ok   ' + name);
+        } catch (e) {
+            console.log('FAIL ' + name + '\n' + (e && e.stack));
+            process.exitCode = 1;
+        }
+    }
+    console.log(`${passed}/${tests.length} passed`);
+    process.exit(process.exitCode || 0);
+})();

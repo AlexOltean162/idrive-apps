@@ -1,1 +1,1 @@
-{ "build": "node tools/build.js", "requires": { "waze-on-cluster": "next" }, "uninstallable": true, "mguHmi": ["ID7"] }
+{ "build": "node tools/build.js", "requires": { "waze-on-cluster": "next", "cluster-render": "0.8.11" }, "uninstallable": true, "mguHmi": ["ID7"] }

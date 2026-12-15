@@ -31,6 +31,8 @@ Android Auto. The app's **Status** for each tells you.
 - Updates keep it on.
 - The map shows whenever your phone sends it. The app doesn't need to be
   open.
+- The app starts with the head unit, so the [HUD readouts](#hud-readouts)
+  show without opening it.
 
 ### Do I need to press Patch or Remove patch?
 
@@ -97,6 +99,9 @@ The app is in the head unit's display language.
   says `Waiting for a junction`. It needs a phone app that sends the car
   turn-by-turn guidance (Apple Maps, Google Maps, the Waze beta): with one
   that doesn't, the HUD keeps BMW's content.
+- **Gear, car ahead and Sport gauges on the HUD:** ticked (the default),
+  the [HUD readouts](#hud-readouts) below show. Unticked, the HUD shows
+  BMW's content alone. One setting for every driver.
 - **Size:** how wide the map is on the HUD.
 - **Move left / Move right / Move up / Move down** and **Centre:** where the
   map sits on the HUD.
@@ -115,6 +120,40 @@ The app is in the head unit's display language.
 **Restart head unit** shows when a change needs a restart. Press it to
 apply the change. Android Auto's changes all wait for it: set what you
 want first, then restart once.
+
+## HUD readouts
+
+![The HUD readouts, rendered from the app's own layout, shaders and font](docs/hud-readouts-preview.png)
+
+They sit around what BMW draws on the HUD itself: its speed, speed limit,
+cruise control and lane assistant (in grey above, where BMW draws them),
+and its navigation arrows.
+
+- **Every drive mode but Sport:** the gear beside BMW's speed (`D4`, `P`,
+  `R`, `N`), and the car ahead whenever the radar sees one, with or without
+  cruise control: its distance in metres and how fast the gap changes.
+  `▲ 7 km/h` is closing, amber from 5 km/h and red from 15 km/h, the car
+  symbol with it; `▼` is pulling away, `=` steady.
+- **Sport:** a rev band across the top (to 7,000 rpm, red from 6,000),
+  the gear big, rpm, a g-force circle with its value, the car ahead in one
+  line, and oil and coolant temperatures (amber while the oil is under
+  70 °C, red when hot).
+- **Blind spot:** a car in the blind spot glows red at that side of the
+  HUD, in every mode.
+- **While a route guides** (from your phone, or BMW's own navigation),
+  the HUD is BMW's turn arrow, lanes and exit symbols, and the map at
+  roundabouts: the readouts step aside and only the blind spot's glow
+  stays. BMW shows its guidance in the same part of the HUD the readouts
+  use, so they can't show together. They come back when the route ends.
+
+Not yet seen on a car. The signals' names and scaling come from other
+iDrive 7 apps that read them (the gap's scaling from one calibrated on a
+G20), and the blind-spot source from apps not yet confirmed on a car.
+Where BMW draws its own content, and whether it shows beside the app's, is
+taken from the HUD Widgets app's measurements. If a reading is wrong or
+missing, **Save logs**: its `HUD readouts:` lines say which signals the
+car has and the first values it sent for the car ahead, the blind spot,
+the drive mode and the gear.
 
 ## If the map doesn't show
 
@@ -227,6 +266,7 @@ node tools/test_control.js           # the socket client against fake sockets
 node tools/test_page.js              # the page against a fake SDK and HMI
 node tools/test_profiles.js          # the driver profiles against fake sockets and SessionManager
 node tools/test_i18n.js              # every language: its words, placeholders, RHMI text files
+node tools/test_hud.js               # the HUD readouts: signals, what they show, drawing against a fake renderer
 node tools/build.js                  # robertn_waze_cluster@<version>.src.tgz
 node tools/build.js --sdk <donor>    # also robertn_waze_cluster@<version>.tgz
 ```
@@ -250,6 +290,12 @@ Enter starts or stops a fake CarPlay stream.
 | `src/logs_control.js` | the logs socket client |
 | `src/profile_sync.js` | the driver profile in use and its own map settings |
 | `src/qr.js`, `src/qrcodegen.js` | the QR code PNG; Project Nayuki's generator (MIT, `LICENSE-qrcodegen.txt`) |
+| `src/hud_signals.js` | the car's signals the HUD readouts show, over SOME/IP (`package/manifest.json`, each interface `"*"`) |
+| `src/hud_model.js` | what the HUD readouts show: the layout for the drive mode, the gap's closing speed and colours |
+| `src/hud_readouts.js` | the HUD readouts drawn through cluster-render's `hud` target |
+| `src/hud_setting.js` | their switch, kept in the app's folder |
+| `src/hud_font_data.js` | their font, DejaVu Sans Bold baked by `tools/hud_font.py` (`LICENSE-DejaVu.txt`) |
+| `src/cluster_render_client.js`, `src/cluster_render_text.js` | copies of `native/cluster-render/js/` (`test_hud.js` checks they match) |
 | `tools/` | build, fakes, tests, icon |
 | `package/` | the package tree (manifest, RHMI UI, config, CHANGELOG) |
 

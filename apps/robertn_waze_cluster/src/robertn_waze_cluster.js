@@ -73,6 +73,10 @@ const i18n = require('./i18n.js');
 const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
+const { ClusterRender } = require('./cluster_render_client.js');
+const { HudSignals } = require('./hud_signals.js');
+const { HudReadouts } = require('./hud_readouts.js');
+const { HudSetting } = require('./hud_setting.js');
 
 let qrPngFn = null;
 function getQrPng() {
@@ -109,6 +113,7 @@ const HEAD_HUD_NAME = 'wocHeadHud';
 const HUD_NAME = 'wocHud';
 const HUD_KEEP_NAME = 'wocHudKeep';
 const HUD_JUNCTIONS_NAME = 'wocHudJunctions';
+const HUD_READOUTS_NAME = 'wocHudReadouts';
 const SHOW_ON_NAME = 'wocShowOn';
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
@@ -172,6 +177,13 @@ class WazeClusterApp extends OnlineApp {
             () => this._profiles.loading());
         this._control.on('refused', () => this._profiles.load());
         this._control.patch.on('connect', () => this._profiles.load());
+        /* the gear, the car ahead and Sport's gauges on the HUD, page shown or not */
+        this._hudSetting = new HudSetting({ log: logger });
+        this._readouts = new HudReadouts({
+            log: logger,
+            signals: new HudSignals({ build: (iface, instance) => someipBuilders.buildTypedProxy(iface, instance), log: logger }),
+            render: () => new ClusterRender('robertn_waze_cluster_hud'),
+        });
 
         this.on('initialized', () => {
             this._appInitialized()
@@ -190,6 +202,7 @@ class WazeClusterApp extends OnlineApp {
     _appInitialized() {
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${this._packageJson.version} starting`);
         this._profiles.start();
+        this._readouts.setEnabled(this._hudSetting.on);
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -235,7 +248,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
-            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_JUNCTIONS_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
+            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_JUNCTIONS_NAME, HUD_READOUTS_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -273,6 +286,12 @@ class WazeClusterApp extends OnlineApp {
         this._bind(HUD_JUNCTIONS_NAME, () => {
             delete this._written[`selected:${HUD_JUNCTIONS_NAME}`];
             this._control.toggleHudJunctions();
+            this._render();
+        });
+        this._bind(HUD_READOUTS_NAME, () => {
+            delete this._written[`selected:${HUD_READOUTS_NAME}`];
+            this._hudSetting.set(!this._hudSetting.on);
+            this._readouts.setEnabled(this._hudSetting.on);
             this._render();
         });
         this._bind(PROFILE_NAME, () => {
@@ -637,6 +656,8 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_JUNCTIONS_NAME, t('HUD map near junctions only'));
         this._setSelected(HUD_JUNCTIONS_NAME, c.hudJunctions() === true);
         this._setEnabled(HUD_JUNCTIONS_NAME, c.canSetHudJunctions());
+        this._write(HUD_READOUTS_NAME, t('Gear, car ahead and Sport gauges on the HUD'));
+        this._setSelected(HUD_READOUTS_NAME, this._hudSetting.on);
         /* the size slider and the place buttons: greyed while the HUD is off
          * or disabled (the HMI greys no label) */
         const adjust = c.canChangeHudSize();
@@ -734,6 +755,7 @@ class WazeClusterApp extends OnlineApp {
         this._control.close();
         this._logs.close();
         this._profiles.stop();
+        this._readouts.setEnabled(false);
         if (this._qr.file) {
             try {
                 fs.unlinkSync(this._qr.file);

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+**Gear, car ahead and Sport gauges on the HUD** (on until you untick it):
+beside BMW's own speed, speed limit and cruise control, the HUD shows the
+gear (D4) and, whenever the radar has a car ahead, cruise control on or
+off, its distance in metres and how fast you are closing on it (amber
+from 5 km/h, red from 15 km/h, the car symbol with it). In Sport it shows a
+rev band, the gear big, rpm, g-forces, and oil and coolant (amber while the
+oil is cold, red when hot). A car in the blind spot glows red at that side
+of the HUD. While a route guides, the HUD keeps BMW's arrows and the
+roundabout map, and all but the glow step aside (needs the waze-on-cluster
+released with it). The app now starts with the head unit, so this shows
+without opening it. Not yet seen on a car: the signals' scaling and the
+blind-spot source come from other apps, and where BMW's own HUD content
+sits.
+
 **HUD map near junctions only:** ticked, the HUD map shows only as a
 roundabout comes close, and BMW's own HUD guidance (the turn arrow, lanes and
 exit symbols, at motorway exits too) the rest of the time; between them

@@ -23,6 +23,7 @@
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
  *                    renderer keeps BMW's turn box shown whatever the switch)
+ *                   (guiding 1: only while the navigation guides, a manoeuvre to show)
  *                   (bmw_route 1: only while BMW's own route guides and the map is off
  *                    on the cluster and the HUD for it)
  *                   (turn_card_blocked "off"|"assisted_driving_view": only while the

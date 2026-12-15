@@ -110,6 +110,7 @@
     "Driver profile can't be read": "A vezetői profil nem olvasható",
     "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
     "HUD map near junctions only": "HUD-térkép csak csomópontoknál",
+    "Gear, car ahead and Sport gauges on the HUD": "Fokozat, elöl haladó autó és Sport-műszerek a HUD-on",
     "Waiting for a junction": "Csomópontra vár",
     "Instrument cluster › Central display area: Map view or Route preview": "Műszerfal › Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
   }

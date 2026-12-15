@@ -59,6 +59,8 @@ const EventEmitter = require('events');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
+/* the app keeps its HUD readouts' switch in its home: one of the test's own */
+process.env.HOME = fs.mkdtempSync(path.join(require('os').tmpdir(), 'woc-home-'));
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
 const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
 const { LOGS_PATH } = require('../src/logs_control.js');
@@ -286,7 +288,7 @@ async function main() {
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: \u2014', 'wocTurnCardShow Show an example', 'wocTurnCardHint ', 'wocLogs Logs',
-        'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudJunctions HUD map near junctions only', 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
+        'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudJunctions HUD map near junctions only', 'wocHudReadouts Gear, car ahead and Sport gauges on the HUD', 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
@@ -307,7 +309,7 @@ async function main() {
         .find((id) => components[id].name === n)].properties.Focusable.value]), Array(4).fill(['0', 0]), 'the section headers take no focus');
     assert.strictEqual(main.find(([, , name]) => focus[name] === '3')[2], 'wocShowOn', 'the first row the controller stops on: Show on');
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
-    assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep', 'wocHudJunctions'].map((n) => widgets[n]), Array(5).fill('LT_CheckBox_1Row'),
+    assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep', 'wocHudJunctions', 'wocHudReadouts'].map((n) => widgets[n]), Array(6).fill('LT_CheckBox_1Row'),
         'the on/off settings are checkboxes');
     assert.deepStrictEqual([widgets.wocShowOn, widgets.wocHudSize], ['LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
         'where the map shows: a drop-down of four; the HUD\'s size: a slider');
@@ -358,7 +360,7 @@ async function main() {
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
-            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudJunctions', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
+            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudJunctions', 'wocHudKeep', 'wocHudLeft', 'wocHudReadouts', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
@@ -603,6 +605,21 @@ async function main() {
         junctions.press();
         await until('whenever the map shows again', () => render.hudJunctions === 0 && junctions.selected === false &&
             patch.map.hud_junctions === 0);
+        await sleep(450);
+        /* the HUD readouts: on by default, kept in the app's folder, each press switches them */
+        const readouts = byName.wocHudReadouts;
+        const readoutsFile = path.join(process.env.HOME, 'hud_readouts.json');
+        assert(readouts.enabled !== false && readouts.selected === true && readouts.text === 'Gear, car ahead and Sport gauges on the HUD',
+            'HUD readouts: on by default');
+        assert.strictEqual(OnlineApp.instance._readouts.state() !== 'off', true, 'HUD readouts: running from the start');
+        readouts.press();
+        await until('HUD readouts off', () => readouts.selected === false && OnlineApp.instance._readouts.state() === 'off');
+        assert.deepStrictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')), { on: false }, 'HUD readouts: off, kept');
+        await sleep(450);
+        readouts.press();
+        await until('HUD readouts on', () => readouts.selected === true && OnlineApp.instance._readouts.state() !== 'off');
+        assert.deepStrictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')), { on: true }, 'HUD readouts: on again, kept');
+        console.log('ok   HUD readouts: on by default and running from the start; a press switches them off and on, kept in the app\'s folder');
         await sleep(450);
         showOn.pick(2);
         await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&

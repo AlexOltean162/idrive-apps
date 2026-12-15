@@ -2419,6 +2419,7 @@ int main()
         bpump(1500, &f6);
         ok("near junctions only, no junction: the HUD map hidden (BMW's own guidance), the cluster's shown",
            !shown(2) && shown(0) && feeds.hud_standby() && feeds.status("decode").hud_standby);
+        ok("no manoeuvre: not guiding", !feeds.status("decode").guiding);
         Maneuver near;
         near.kind = Maneuver::Roundabout;
         near.clockwise = true;
@@ -2428,7 +2429,9 @@ int main()
         bpump(1500, &f6);
         ok("a roundabout at 300 m: the HUD map back, no longer standing by",
            shown(2) && shown(0) && !feeds.status("decode").hud_standby);
+        ok("a manoeuvre: guiding", feeds.status("decode").guiding);
         feeds.set_maneuver(Maneuver());
+        ok("the route over: not guiding", !feeds.status("decode").guiding);
         bpump(2000, &f6);
         ok("passed: still shown for the linger", shown(2));
         bpump(3000, &f6);

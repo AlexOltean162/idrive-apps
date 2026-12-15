@@ -166,6 +166,7 @@ struct FeedStatus {
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     bool hud_junctions = false;    /* the HUD map near junctions only (hud_gate.h) */
     bool hud_standby = false;      /* and hidden now: no junction close, BMW's own guidance shows */
+    bool guiding = false;          /* a manoeuvre to show: the navigation guides (or the app's example) */
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs

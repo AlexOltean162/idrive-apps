@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The status (and `status.json`) has `"guiding":1` while the navigation guides
+(a manoeuvre to show), so the app's HUD readouts leave the HUD to BMW's own
+guidance then.
+
 When wireless CarPlay connects while the head unit is still starting, the
 map could miss the start of the phone's stream and stay off ("Stream lost")
 until the phone reconnected. patchd now restarts CarPlay once for it, in the

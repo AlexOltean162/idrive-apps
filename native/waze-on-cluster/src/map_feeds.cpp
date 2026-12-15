@@ -343,6 +343,7 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     s.hud_keep_shown = base_.hud_keep_shown;
     s.hud_junctions = base_.hud_junctions;
     s.hud_standby = hud_ && hud_standby() && live_ && !frozen_ && picture_ == Picture::Shown;
+    s.guiding = maneuver_.kind != Maneuver::None;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;
