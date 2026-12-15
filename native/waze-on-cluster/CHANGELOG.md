@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.8
+
 The status (and `status.json`) has `"guiding":1` while the navigation guides
 (a manoeuvre to show), so the app's HUD readouts leave the HUD to BMW's own
 guidance then.

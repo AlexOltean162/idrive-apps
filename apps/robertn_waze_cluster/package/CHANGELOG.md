@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.3
+
 **Gear, car ahead and Sport gauges on the HUD** (on until you untick it):
 beside BMW's own speed, speed limit and cruise control, the HUD shows the
 gear (D4) and, whenever the radar has a car ahead, cruise control on or
