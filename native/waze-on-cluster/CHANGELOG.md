@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.10
+
 Lanes: a manoeuvre can carry its lanes (`Maneuver::lanes`: each lane's
 status, arrows and the one taken). The status's `"nav"` has them as
 `"lanes":[{"s","a","h"}]`, and the example (`{"cmd":"maneuver"}`) takes

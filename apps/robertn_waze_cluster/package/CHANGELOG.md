@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.5
+
 **Route guidance on the HUD, with the readouts**: while a route guides,
 the gear, the car ahead and the other readouts now stay on the HUD, and
 the next manoeuvre is drawn above them in a design of the app's own: an
