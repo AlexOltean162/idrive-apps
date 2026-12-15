@@ -56,6 +56,8 @@ void define_keys(cld::Config *cfg)
     cfg->define("hud_junction_roundabout_m", "400");
     cfg->define("hud_junction_exit_m", "0");
     cfg->define("hud_junction_turn_m", "0");
+    cfg->define("hud_junction_complex_m", "180");
+    cfg->define("hud_junction_arrival_m", "150");
     cfg->define("hud_junction_linger_ms", "4000");
     cfg->define("hud_scale_down", "1");
     cfg->define("hud_round_corners", "1");

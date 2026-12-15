@@ -32,7 +32,7 @@
 
 /* the shader's kinds, in the order NAV_FS tests them */
 const KINDS = ['straight', 'slight_left', 'left', 'sharp_left', 'slight_right', 'right', 'sharp_right', 'uturn', 'uturn_right',
-    'keep_left', 'keep_right', 'exit_left', 'exit_right', 'roundabout', 'arrive', 'arrive_left', 'arrive_right', 'other'];
+    'keep_left', 'keep_right', 'exit_left', 'exit_right', 'roundabout', 'arrive', 'arrive_left', 'arrive_right', 'other', 'on_ramp', 'highway_change', 'ferry_enter', 'ferry_exit', 'ferry_change'];
 /* the way out of a turn where the phone gives no angle, degrees clockwise from straight on */
 const TURN_DEG = { straight: 0, slight_left: -40, left: -90, sharp_left: -140, slight_right: 40, right: 90, sharp_right: 140, other: 0 };
 /* no road: an angle past any the shader draws */
@@ -74,10 +74,29 @@ function lanesOf(l) {
     const out = [];
     for (const x of l) {
         if (!x || typeof x !== 'object' || [0, 1, 2].indexOf(x.s) < 0 || !Array.isArray(x.a) ||
-            x.a.length > MAX_LANE_ARROWS || !x.a.every(deg) || (x.h !== undefined && !deg(x.h))) return [];
+            x.a.length > MAX_LANE_ARROWS || !x.a.every(deg) ||
+            (x.h !== undefined && (!deg(x.h) || !x.a.includes(x.h))) ||
+            (x.s === 2 && !x.a.length)) return [];
         out.push({ s: x.s, a: x.a.slice(), h: x.h === undefined ? null : x.h });
     }
     return out;
+}
+
+/* Do not claim stock lane guidance without a usable phone recommendation.
+ * Incomplete/unknown manoeuvres never get a guessed direction. */
+function hasLaneGuidance(n) {
+    return !!(n && n.lanes && n.lanes.some((l) => l.s >= 1 && l.a.length));
+}
+function needsLanes(n) {
+    return !!(n && ['keep_left', 'keep_right', 'exit_left', 'exit_right', 'on_ramp', 'highway_change'].includes(n.kind));
+}
+function canDraw(n) {
+    return !!(n && n.kind !== 'other' && (!needsLanes(n) || hasLaneGuidance(n)));
+}
+function roadLabel(n) {
+    const labels = { on_ramp: 'Motorway entry', highway_change: 'Motorway interchange',
+        ferry_enter: 'Board ferry', ferry_exit: 'Leave ferry', ferry_change: 'Change ferry' };
+    return n.road || labels[n.kind] || '';
 }
 
 /* what LANES_FS draws: u_n lanes; per lane u_ang its angles (degrees, NO_ANGLE none), u_meta its status and
@@ -96,7 +115,7 @@ function laneUniforms(lanes) {
 function turnAngle(n) {
     const own = TURN_DEG[n.kind];
     if (own === undefined) return 0;
-    if (n.angle === null) return own;
+    if (n.angle === null || (own === 0 && Math.abs(n.angle) > 10) || (own !== 0 && Math.abs(n.angle) < 10)) return own;
     /* a phone angle on the wrong side of the kind (a slight left drawn right) is not used */
     if (own < 0 && n.angle > 5) return own;
     if (own > 0 && n.angle < -5) return own;
@@ -107,10 +126,6 @@ function turnAngle(n) {
 function greyRoads(n, out) {
     const skip = (a) => Math.abs(norm(a - out)) < 18 || Math.abs(norm(a - 180)) < 18;
     let roads = n.roads.filter((a) => !skip(a));
-    if (!n.roads.length) {
-        if (n.kind === 'straight') roads = [-90, 90];
-        else if (/^(slight_|sharp_)?(left|right)$/.test(n.kind)) roads = [0];
-    }
     return roads.slice(0, 8);
 }
 
@@ -121,7 +136,6 @@ function arrowUniforms(n) {
     if (n.kind === 'roundabout') {
         a = n.exit;
         roads = n.roads.filter((r) => Math.abs(norm(r - a)) >= 18 && Math.abs(norm(r - 180)) >= 18);
-        if (!n.roads.length) roads = [-90, 0, 90].filter((r) => Math.abs(norm(r - a)) >= 18);
     } else if (TURN_DEG[n.kind] !== undefined) {
         a = turnAngle(n);
         roads = greyRoads(n, a);
@@ -198,6 +212,11 @@ const FAKE = [
     { kind: 'arrive_left', dist: 80, road: 'Destination on the left' },
     { kind: 'arrive_right', dist: 80, road: 'Destination on the right' },
     { kind: 'arrive', dist: 40, road: 'Destination' },
+    { kind: 'on_ramp', dist: 500, road: 'Motorway entry', lanes: [{ s: 2, a: [0], h: 0 }] },
+    { kind: 'highway_change', dist: 600, road: 'Motorway interchange', lanes: [{ s: 1, a: [0] }, { s: 2, a: [45], h: 45 }] },
+    { kind: 'ferry_enter', dist: 200, road: 'Board ferry' },
+    { kind: 'ferry_exit', dist: 100, road: 'Leave ferry' },
+    { kind: 'ferry_change', dist: 200, road: 'Change ferry' },
 ];
 const FAKE_MS = 3000;
 function fakeNav(ms) {
@@ -230,20 +249,20 @@ uniform vec4 u_r1;
 uniform float u_small;
 uniform float u_alpha;
 const float PI = 3.14159265;
-const float W = 0.105;     /* the way to go, half its width */
-const float G = 0.06;      /* a road not taken */
+const float W = 0.082;     /* the way to go, half its width */
+const float G = 0.045;      /* a road not taken */
 vec2 dir(float a) { return vec2(sin(a), cos(a)); }
 float seg(vec2 p, vec2 a, vec2 b) {
     vec2 pa = p - a, ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0);
     return length(pa - ba * h);
 }
 /* an arrowhead with its tip at t pointing along f: its signed distance */
 float head(vec2 p, vec2 t, vec2 f) {
     vec2 r = vec2(f.y, -f.x);
     vec2 q = vec2(abs(dot(p - t, r)), dot(p - t, f));
-    vec2 n = normalize(vec2(0.36, 0.25));
-    return max(dot(q, n), -(q.y + 0.34));
+    /* Rounded open chevron, joined to the stem at its tip. */
+    return min(seg(q, vec2(0.0, 0.0), vec2(0.26, -0.29)), seg(q, vec2(0.0, -0.34), vec2(0.0, 0.0))) - W;
 }
 float isk(float k) { return 1.0 - step(0.5, abs(u_kind - k)); }
 /* a road from c out at angle a, when there is one */
@@ -256,6 +275,18 @@ float roads(vec2 p, vec2 c, float len) {
     d = min(d, road(p, c, u_r0.z, len)); d = min(d, road(p, c, u_r0.w, len));
     d = min(d, road(p, c, u_r1.x, len)); d = min(d, road(p, c, u_r1.y, len));
     d = min(d, road(p, c, u_r1.z, len)); d = min(d, road(p, c, u_r1.w, len));
+    return d;
+}
+/* Real roundabout spokes start at the outer ring, not its centre. */
+float roundRoad(vec2 p, vec2 c, float a, float radius) {
+    return a > 50.0 ? 9.0 : seg(p, c + dir(a) * radius, c + dir(a) * (radius + 0.42)) - G;
+}
+float roundRoads(vec2 p, vec2 c, float radius) {
+    float d = 9.0;
+    d = min(d, roundRoad(p, c, u_r0.x, radius)); d = min(d, roundRoad(p, c, u_r0.y, radius));
+    d = min(d, roundRoad(p, c, u_r0.z, radius)); d = min(d, roundRoad(p, c, u_r0.w, radius));
+    d = min(d, roundRoad(p, c, u_r1.x, radius)); d = min(d, roundRoad(p, c, u_r1.y, radius));
+    d = min(d, roundRoad(p, c, u_r1.z, radius)); d = min(d, roundRoad(p, c, u_r1.w, radius));
     return d;
 }
 /* a destination pin at c, s its size, with its hole */
@@ -271,7 +302,7 @@ void main() {
     vec2 p = vec2(v_uv.x * 2.0 - 1.0, 1.0 - v_uv.y * 2.0);
     float way = 9.0, grey = 9.0, tipd = 9.0;
     vec2 base = vec2(0.0, -0.94);
-    if (u_kind < 6.5 || isk(17.0) > 0.5) {
+    if (u_kind < 6.5) {
         /* straight on, the turns: in from the bottom, bent at the junction, out at u_a */
         vec2 f = dir(u_a);
         float turn = abs(u_a);
@@ -281,8 +312,12 @@ void main() {
         vec2 t = c + f * len;
         vec2 b0 = vec2(c.x, -0.94);
         way = turn < 0.05 ? seg(p, base, vec2(0.0, 0.56)) - W : min(seg(p, b0, c), seg(p, c, t - f * 0.24)) - W;
-        if (turn < 0.05) t = vec2(0.0, 0.92);
-        tipd = head(p, t, turn < 0.05 ? vec2(0.0, 1.0) : f);
+        if (turn < 0.05) t = vec2(0.0, 0.86);
+        /* Connect the stroke to the new open head; only real side roads. */
+        vec2 ff = turn < 0.05 ? vec2(0.0, 1.0) : f;
+        way = min(way, seg(p, t - ff * 0.34, t) - W);
+        tipd = head(p, t, ff);
+        grey = roads(p, c, 0.65);
     } else if (u_kind < 8.5) {
         /* a U-turn: up, round over the left (or the right), back down */
         float s = isk(8.0) > 0.5 ? 1.0 : -1.0;
@@ -319,13 +354,33 @@ void main() {
         float ring = abs(length(q) - R);
         float e = u_a;
         bool full = abs(abs(e) - PI) < 0.05;
+        /* Separate the return arrow from the incoming stem on a roundabout U-turn. */
+        if (full) e = u_cw > 0.5 ? 2.60 : -2.60;
         /* anticlockwise from the bottom the angle falls to the exit, clockwise it rises */
-        float on = u_cw > 0.5 ? (full || th <= e ? 1.0 : 0.0) : (full || th >= e ? 1.0 : 0.0);
+        float on = u_cw > 0.5 ? (th <= e ? 1.0 : 0.0) : (th >= e ? 1.0 : 0.0);
         vec2 f = dir(e);
         vec2 t = o + f * (R + 0.54);
         way = min(min(seg(p, base, o + vec2(0.0, -R)), on > 0.5 ? ring : 9.0), seg(p, o + f * R, t - f * 0.24)) - W;
         tipd = head(p, t, f);
-        grey = ring - G * 0.75;
+        grey = min(ring - G * 0.75, roundRoads(p, o, R));
+    } else if (isk(17.0) > 0.5) {
+        /* Unknown is never rendered as an instruction. */
+        way = length(p) - 0.12;
+    } else if (isk(18.0) > 0.5 || isk(19.0) > 0.5) {
+        /* Converging motorway branches: topology, not a lane or side instruction. */
+        vec2 c = vec2(0.0, -0.05);
+        grey = min(seg(p, vec2(-0.65, -0.85), c), seg(p, vec2(0.65, -0.85), c)) - G;
+        way = seg(p, c, vec2(0.0, 0.82)) - W;
+        tipd = head(p, vec2(0.0, 0.82), vec2(0.0, 1.0));
+    } else if (u_kind > 19.5) {
+        /* A ferry silhouette, with deck, cabin and waterline. */
+        float hull = min(seg(p, vec2(-0.72, -0.12), vec2(-0.42, -0.48)),
+            min(seg(p, vec2(-0.42, -0.48), vec2(0.42, -0.48)), seg(p, vec2(0.42, -0.48), vec2(0.72, -0.12))));
+        hull = min(hull, seg(p, vec2(-0.72, -0.12), vec2(0.72, -0.12)));
+        float cabin = min(seg(p, vec2(-0.30, -0.12), vec2(-0.30, 0.36)),
+            min(seg(p, vec2(-0.30, 0.36), vec2(0.30, 0.36)), seg(p, vec2(0.30, 0.36), vec2(0.30, -0.12))));
+        way = min(min(hull, cabin), seg(p, vec2(0.0, 0.36), vec2(0.0, 0.66))) - W;
+        grey = seg(p, vec2(-0.78, -0.68), vec2(0.78, -0.68)) - G;
     } else {
         /* arrival: ahead, or off the road on one side */
         float s = isk(15.0) > 0.5 ? -1.0 : isk(16.0) > 0.5 ? 1.0 : 0.0;
@@ -371,7 +426,7 @@ uniform float u_alpha;
 const float W = 0.11;
 float seg(vec2 p, vec2 a, vec2 b) {
     vec2 pa = p - a, ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0);
     return length(pa - ba * h);
 }
 float head(vec2 p, vec2 t, vec2 f) {
@@ -437,10 +492,13 @@ void main() {
     float dash = step(0.45, fract(p.y * 2.5)) * (1.0 - smoothstep(0.03, 0.07, edge)) * step(0.5, li);
     /* the lanes to be in white, the others faint grey: no glow, the HUD blurs it */
     vec3 col = meta.x > 1.5 ? vec3(1.0) : vec3(0.8);
-    float body = all * (meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.55 : 0.3) * mix(0.5, 1.0, lit / max(all, 0.001));
-    float alpha = max(body, dash * 0.35);
+    float body = all * (meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.65 : 0.25) * mix(0.35, 1.0, lit / max(all, 0.001));
+    /* Small underline makes the preferred lane recognisable without colour. */
+    float preferred = step(1.5, meta.x) * (1.0 - smoothstep(0.06, 0.12, abs(p.y - 0.08))) *
+        (1.0 - smoothstep(cw * 0.32, cw * 0.42, abs(p.x - x0 - (li + 0.5) * cw)));
+    float alpha = max(max(body, preferred * 0.9), dash * 0.28);
     vec3 rgb = all > 0.0 ? col : vec3(0.75);
     gl_FragColor = vec4(rgb, alpha * u_alpha);
 }`;
 
-module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };
+module.exports = { KINDS, NONE, BAR_M, MAX_LANES, NO_ANGLE, LANES_FS, hasLaneGuidance, needsLanes, canDraw, roadLabel, lanesOf, laneUniforms, navOf, arrowUniforms, thenNav, metres, barFill, drawable, fit, fakeNav, FAKE, FAKE_MS, NAV_FS, BAR_FS };

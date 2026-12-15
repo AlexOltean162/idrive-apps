@@ -19,7 +19,8 @@
  *                 default: never, BMW's exit sign and lanes stay
  *   turn_m        any other turn; 0: turns never open it
  *
- * Straight on and the destination never do. The same manoeuvre (kind,
+ * Complex turns with supplied junction geometry use complex_m; arrival uses arrival_m.
+ * Straight on and unknown instructions never open the gate. The same manoeuvre (kind,
  * exit, side and road) keeps it open while its distance is up to a quarter
  * past the threshold (GPS jitter) or not shown (the navigation's "now").
  * Once the manoeuvre is passed, or the route ends, it stays open linger_ms
@@ -45,6 +46,8 @@ struct HudGateConfig {
     unsigned roundabout_m = 400;
     unsigned exit_m = 0;
     unsigned turn_m = 0;
+    unsigned complex_m = 180;
+    unsigned arrival_m = 150;
     unsigned linger_ms = 4000;
 };
 
@@ -63,7 +66,9 @@ inline int maneuver_metres(const std::string &d)
     while (i < d.size() && d[i] == ' ')
         i++;
     const std::string unit = d.substr(i);
-    const double v = strtod(num.c_str(), nullptr);
+    char *end = nullptr;
+    const double v = strtod(num.c_str(), &end);
+    if (!end || *end != 0) return -1;
     double k;
     if (unit == "m")
         k = 1;
@@ -93,8 +98,13 @@ public:
         switch (m.kind) {
         case Maneuver::Roundabout:
         case Maneuver::UTurn:
-        case Maneuver::UTurnRight:
-        case Maneuver::Other: return cfg_.roundabout_m;
+        case Maneuver::UTurnRight: return cfg_.roundabout_m;
+        case Maneuver::Other: return 0;
+        case Maneuver::Arrive:
+        case Maneuver::ArriveLeft:
+        case Maneuver::ArriveRight: return cfg_.arrival_m;
+        case Maneuver::OnRamp:
+        case Maneuver::HighwayChange: return 0; /* keep factory lane guidance */
         case Maneuver::ExitLeft:
         case Maneuver::ExitRight:
         case Maneuver::KeepLeft:
@@ -104,7 +114,7 @@ public:
         case Maneuver::SharpLeft:
         case Maneuver::SlightRight:
         case Maneuver::Right:
-        case Maneuver::SharpRight: return cfg_.turn_m;
+        case Maneuver::SharpRight: return m.roads.size() >= 3 && cfg_.complex_m > cfg_.turn_m ? cfg_.complex_m : cfg_.turn_m;
         default: return 0;
         }
     }
@@ -112,6 +122,14 @@ public:
     /* The manoeuvre shown at now (kind None: none). */
     void update(const Maneuver &m, int64_t now)
     {
+        /* Do not linger over a new unknown or motorway instruction. */
+        if (m.kind == Maneuver::Other || m.kind == Maneuver::OnRamp || m.kind == Maneuver::HighwayChange ||
+            ((m.kind == Maneuver::ExitLeft || m.kind == Maneuver::ExitRight || m.kind == Maneuver::KeepLeft ||
+              m.kind == Maneuver::KeepRight) && cfg_.exit_m == 0)) {
+            near_ = false;
+            until_ = -1;
+            return;
+        }
         const bool same = near_ && same_junction(m, at_);
         const unsigned t = threshold(m);
         const int d = maneuver_metres(m.distance);

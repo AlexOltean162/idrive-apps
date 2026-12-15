@@ -199,7 +199,7 @@ const SHOWS = {
     aside: [],
 };
 /* layers shown or hidden at once: the lease's */
-const NO_FADE = ['navClaim'];
+const NO_FADE = ['navClaim', 'navArrow', 'navDist', 'navRoad', 'navLanes'];
 
 /* the baked fonts (src/hud_font_data.js) as Font tables, made once */
 let fontsCache = null;
@@ -232,7 +232,12 @@ function hudMapShown(st) {
  * "nav"): BMW's guidance shows then, in the place the guidance takes, and there is nothing to draw in its place.
  * While the HUD map shows, it has the guidance's place (top right) and the readouts stay beside it. */
 function stepAside(st) {
-    return !!(st && (st.guiding === 1 || st.bmw_route === 1 || st.nav_live === 1) && !nav.navOf(st) && !hudMapShown(st));
+    if (!st) return false;
+    if (st.bmw_route === 1) return true;
+    const n = nav.navOf(st);
+    if (st.guiding !== 1 && st.nav_live !== 1) return false;
+    if (st.nav_live === 0 || (n && !nav.canDraw(n))) return true;
+    return !n && !hudMapShown(st);
 }
 
 /* "panel:1920x720,hud:800x480" -> { w, h } of hud, or null */
@@ -422,7 +427,7 @@ class HudReadouts extends EventEmitter {
             const map = hudMapShown(st);
             const key = n ? JSON.stringify(n) : '';
             /* live guidance has the HUD: BMW's own arrows and lane bar give way, whether our arrow or the map shows */
-            const claim = !!(st && st.nav_live === 1 && n && !aside);
+            const claim = !!(st && st.nav_live === 1 && nav.canDraw(n) && !aside);
             const changed = aside !== this._aside || key !== this._navKey || claim !== this._navClaim || map !== this._mapShown;
             this._aside = aside;
             this._mapShown = map;
@@ -734,11 +739,12 @@ class HudReadouts extends EventEmitter {
 
     /* the route's next manoeuvre, in the view v shows (the test's made up) */
     _drawNav(v, want) {
-        const n = this._test ? nav.fakeNav(this._now() - this._test.t0) : v.mode === 'aside' ? null : this._nav;
+        const n = this._test ? nav.fakeNav(this._now() - this._test.t0) : v.mode === 'aside' || !nav.canDraw(this._nav) ? null : this._nav;
         /* the lease, while live guidance shows (our arrow or the HUD map) */
         want.navClaim = !this._test && !!n && this._navClaim;
         /* the HUD map shows the junction in the guidance's place */
-        if (!n || (v.mode !== 'comfort' && v.mode !== 'sport') || (this._mapShown && !this._test)) return;
+        if (!n || (v.mode !== 'comfort' && v.mode !== 'sport')) return;
+        const map = this._mapShown && !this._test;
         if (v.mode !== this._mode) {
             this._mode = v.mode;
             NAV_PARTS.forEach((p) => this._place(p));
@@ -746,18 +752,19 @@ class HudReadouts extends EventEmitter {
         const sport = v.mode === 'sport';
         const u = nav.arrowUniforms(n);
         Object.keys(u).forEach((k) => this._uniform('navArrow', k, u[k]));
-        this._string('navDist', nav.drawable(this._fonts.mid, n.dist));
-        this._string('navRoad', nav.fit(this._fonts.road, n.road, LAYOUT.navRoad.w));
-        if (n.lanes.length) {
+        this._string('navDist', nav.drawable(this._fonts.dist, n.dist));
+        this._string('navRoad', nav.fit(this._fonts.road, nav.roadLabel(n), LAYOUT.navRoad.w));
+        if (nav.hasLaneGuidance(n)) {
             const lu = nav.laneUniforms(n.lanes);
             this._uniform('navLanes', 'u_ang', lu.u_ang, { type: 'vec4' });
             this._uniform('navLanes', 'u_meta', lu.u_meta, { type: 'vec4' });
             this._uniform('navLanes', 'u_n', lu.u_n);
         }
         NAV_PARTS.forEach((p) => { want[p] = !(sport && NAV_NOT_SPORT.indexOf(p) >= 0); });
-        want.navLanes = n.lanes.length > 0;
+        want.navLanes = nav.hasLaneGuidance(n);
+        if (map) want.navArrow = want.navDist = want.navRoad = false;
         want.navDist = want.navDist && !!n.dist;
-        want.navRoad = want.navRoad && !!n.road;
+        want.navRoad = want.navRoad && !!nav.roadLabel(n);
         /* in Sport the guidance has the rev band's place */
         if (sport) want.rev = false;
     }

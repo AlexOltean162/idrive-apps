@@ -181,9 +181,22 @@ Maneuver carplay_maneuver(const CarPlayManeuver &c)
     case kNoTurn:
     case kStraight:
     case kFollowRoad:
+    case kStartRoute: m.kind = Maneuver::Straight; break;
     case kEnterRoundabout:
     case kExitRoundabout:
-    case kStartRoute: m.kind = Maneuver::Straight; break;
+        /* Without a known exit bearing and traffic side, no direction is inferred. */
+        if ((c.fields & kHasExitAngle) && (c.fields & kHasSide) && c.side <= 1) {
+            m.kind = Maneuver::Roundabout;
+            m.clockwise = left_traffic;
+            int angle = c.exit_angle % 360;
+            m.exit_deg = angle > 180 ? angle - 360 : angle <= -180 ? angle + 360 : angle;
+        } else m.kind = Maneuver::Other;
+        break;
+    case kOnRamp: m.kind = Maneuver::OnRamp; break;
+    case kChangeHighway: m.kind = Maneuver::HighwayChange; break;
+    case kEnterFerry: m.kind = Maneuver::FerryEnter; break;
+    case kExitFerry: m.kind = Maneuver::FerryExit; break;
+    case kChangeFerry: m.kind = Maneuver::FerryChange; break;
     case kLeft:
     case kLeftAtEnd: m.kind = Maneuver::Left; break;
     case kRight:
@@ -224,7 +237,7 @@ Maneuver carplay_maneuver(const CarPlayManeuver &c)
                 m.kind = Maneuver::Other;
             }
         } else {
-            m.kind = Maneuver::Other;   /* on and off ferries, motorway entries, a change of motorway */
+            m.kind = Maneuver::Other;   /* unknown: do not infer a direction */
         }
     }
     if (!(c.fields & kHasType))

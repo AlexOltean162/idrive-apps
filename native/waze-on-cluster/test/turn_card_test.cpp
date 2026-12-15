@@ -353,6 +353,9 @@ int main()
                             k == Maneuver::KeepRight && maneuver_kind("arrive_left", &k) && k == Maneuver::ArriveLeft &&
                             maneuver_kind("exit_left", &k) && k == Maneuver::ExitLeft &&
                             maneuver_kind("uturn_right", &k) && k == Maneuver::UTurnRight);
+    ok("new navigation kinds round-trip", maneuver_kind("on_ramp", &k) && k == Maneuver::OnRamp &&
+       std::string(maneuver_name(Maneuver::HighwayChange)) == "highway_change" &&
+       maneuver_kind("ferry_enter", &k) && k == Maneuver::FerryEnter);
     ok("an unknown kind: refused", !maneuver_kind("sideways", &k) && !maneuver_kind("", &k));
     ok("names back to kinds", std::string(maneuver_name(Maneuver::SharpLeft)) == "sharp_left" &&
                                   std::string(maneuver_name(Maneuver::Roundabout)) == "roundabout");

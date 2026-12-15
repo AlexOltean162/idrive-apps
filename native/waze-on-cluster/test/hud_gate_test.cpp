@@ -32,6 +32,7 @@ int main()
 {
     ok("metres, kilometres with a comma or a point",
        maneuver_metres("300 m") == 300 && maneuver_metres("1,5 km") == 1500 && maneuver_metres("0.8 km") == 800);
+    ok("malformed numeric distance: rejected", maneuver_metres("1.2.3 km") == -1);
     ok("miles, yards, feet", maneuver_metres("0.5 mi") == 805 && maneuver_metres("500 yd") == 457 &&
                                  maneuver_metres("1000 ft") == 305);
     ok("blank, a number alone or a unit not known: none",
@@ -85,7 +86,19 @@ int main()
         ok("a turn: never, by default", !g.open(0));
         g.update(m(Maneuver::Straight, "10 m"), 0);
         g.update(m(Maneuver::Arrive, "10 m"), 0);
-        ok("straight on and the destination: never", !g.open(0));
+        ok("destination close: map opens", g.open(0));
+        HudGate a;
+        a.update(m(Maneuver::ArriveLeft, "151 m"), 0);
+        ok("destination far: shut", !a.open(0));
+        a.update(m(Maneuver::ArriveLeft, "150 m"), 100);
+        ok("destination threshold: opens", a.open(100));
+        HudGate j;
+        Maneuver junction = m(Maneuver::Right, "180 m");
+        junction.roads = {-90, 0, 90};
+        j.update(junction, 0);
+        ok("complex junction near: map opens", j.open(0));
+        j.update(m(Maneuver::ExitLeft, "100 m"), 100);
+        ok("exit immediately yields, no linger over lane guidance", !j.open(100));
         HudGateConfig c;
         c.turn_m = 200;
         HudGate t(c);
@@ -97,7 +110,7 @@ int main()
         g.update(m(Maneuver::Roundabout, "300"), 0);
         ok("a distance in a unit not known: shut", !g.open(0));
         g.update(m(Maneuver::Other, "300 m"), 0);
-        ok("a manoeuvre with no arrow (motorway entry, ferry): as a roundabout", g.open(0));
+        ok("unknown manoeuvre: preserve factory guidance", !g.open(0));
     }
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;

@@ -73,6 +73,7 @@ struct Maneuver {
         ArriveLeft,   /* the destination on the left of the road */
         ArriveRight,
         Other,  /* a manoeuvre whose arrow is not known (route_box.h): a plain mark */
+        OnRamp, HighwayChange, FerryEnter, FerryExit, FerryChange,
     };
     Kind kind = None;
     /* Roundabout: where its exit leads, in degrees clockwise from straight

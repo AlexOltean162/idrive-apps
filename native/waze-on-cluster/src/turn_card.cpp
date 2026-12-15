@@ -229,6 +229,21 @@ Icon icon_of(const Maneuver &m, bool *mirror)
         ic.strokes.push_back({{{12, 47}, {12, 4}}, kHalf, true});
         flag(&ic, 24);
         break;
+    case Maneuver::OnRamp:
+    case Maneuver::HighwayChange:
+        /* Two branches converge; no left/right lane is inferred. */
+        ic.strokes.push_back({rounded({{12, 47}, {12, 34}, {24, 21}}, 6), kHalf * 0.65f, true});
+        ic.strokes.push_back({rounded({{36, 47}, {36, 34}, {24, 21}}, 6), kHalf * 0.65f, true});
+        arrow(&ic, {{24, 25}, {24, 15}}, 0);
+        break;
+    case Maneuver::FerryEnter:
+    case Maneuver::FerryExit:
+    case Maneuver::FerryChange:
+        ic.strokes.push_back({{{8, 29}, {15, 39}, {33, 39}, {40, 29}, {8, 29}}, 2.2f, false});
+        ic.strokes.push_back({{{17, 29}, {17, 17}, {31, 17}, {31, 29}}, 2.0f, false});
+        ic.strokes.push_back({{{24, 17}, {24, 9}}, 1.8f, false});
+        ic.strokes.push_back({{{6, 45}, {42, 45}}, 1.8f, true});
+        break;
     case Maneuver::Other:
         /* no direction to tell: a dot in the middle, no stroke */
         ic.discs.push_back({{24, 24}, 7});
@@ -372,7 +387,9 @@ const struct {
                  {"arrive", Maneuver::Arrive},
                  {"arrive_left", Maneuver::ArriveLeft},
                  {"arrive_right", Maneuver::ArriveRight},
-                 {"other", Maneuver::Other}};
+                 {"other", Maneuver::Other}, {"on_ramp", Maneuver::OnRamp},
+                 {"highway_change", Maneuver::HighwayChange}, {"ferry_enter", Maneuver::FerryEnter},
+                 {"ferry_exit", Maneuver::FerryExit}, {"ferry_change", Maneuver::FerryChange}};
 }  // namespace
 
 bool parse_lanes(const std::string &text, std::vector<Lane> *out)

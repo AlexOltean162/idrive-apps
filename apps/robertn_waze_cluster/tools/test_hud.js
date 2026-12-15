@@ -520,7 +520,7 @@ test('drawing: the HUD map beside the readouts; a route guiding BMW\'s arrows: e
     assert.deepStrictEqual([stepAside({ guiding: 1, nav: n }), stepAside({ bmw_route: 1, nav: n }),
         stepAside({ guiding: 1, nav: n, hud: 1, hud_state: 'showing' }), stepAside({ guiding: 1, nav: { kind: 'warp' } }),
         stepAside({ guiding: 1, hud: 1, hud_state: 'showing' })],
-    [false, false, false, true, false], 'with a manoeuvre to draw, or the junction map, the readouts stay');
+    [false, true, false, true, false], 'BMW routes yield, supported phone manoeuvres stay');
     x.r.setEnabled(false);
 });
 
@@ -546,7 +546,7 @@ test('route guidance: every kind its own arrow; turns at the junction\'s angle; 
     const right = u({ kind: 'right', roads: [-90, 0, 90, 180] });
     assert.deepStrictEqual(right.u_r0.concat(right.u_r1).filter((r) => r !== nav.NONE).map(deg), [-90, 0],
         'the other roads grey, not the one taken or the one come from');
-    assert.deepStrictEqual(u({ kind: 'left' }).u_r0.filter((r) => r !== nav.NONE).map(deg), [0], 'no roads said: the road ahead');
+    assert.deepStrictEqual(u({ kind: 'left' }).u_r0.filter((r) => r !== nav.NONE).map(deg), [], 'no roads said: no fabricated geometry');
     const ra = u({ kind: 'roundabout', exit: -90, cw: true, roads: [-90, 0, 90] });
     assert.deepStrictEqual([deg(ra.u_a[0]), ra.u_cw[0], ra.u_r0.filter((r) => r !== nav.NONE).map(deg)], [-90, 1, [0, 90]],
         'Irish roundabout: clockwise, the first exit left, the others grey');
@@ -570,6 +570,11 @@ test('route guidance: lanes read from the status, checked; as the lane shader ta
     assert.deepStrictEqual(u.u_ang.slice(0, 8), [0, 45, nav.NO_ANGLE, nav.NO_ANGLE, -90, nav.NO_ANGLE, nav.NO_ANGLE, nav.NO_ANGLE]);
     assert.deepStrictEqual(u.u_meta.slice(0, 8), [2, 45, 0, 0, 0, nav.NO_ANGLE, 0, 0]);
     assert(nav.FAKE.filter((f) => f.lanes).length >= 6, 'the test shows lanes at several manoeuvres');
+    assert.deepStrictEqual(nav.lanesOf([{ s: 2, a: [0], h: 90 }]), [], 'highlight must be one of the lane arrows');
+    assert(!nav.canDraw(nav.navOf({ nav: { kind: 'exit_left' } })), 'factory exit guidance without lanes');
+    assert(!nav.canDraw(nav.navOf({ nav: { kind: 'other' } })), 'unknown never claimed');
+    assert(nav.canDraw(nav.navOf({ nav: { kind: 'on_ramp', lanes: [{ s: 2, a: [0], h: 0 }] } })));
+    assert(stepAside({ guiding: 1, nav_live: 1, nav: { kind: 'keep_right' } }), 'factory fork without lanes');
 });
 
 test('route guidance: distances, the countdown bar, road names the font can draw', () => {
@@ -616,9 +621,8 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     assert.deepStrictEqual([x.layer('navArrow').w], [68], 'back in comfort, back in place');
     /* far off: no bar; no next turn known: none drawn */
     x.st.value = { guiding: 1, nav: { kind: 'keep_left', dist: '2.5 km', road: 'M50' } };
-    await until('the next', () => x.layer('navDist').text === '2.5 km', 2500);
-    x.r._draw();
-    assert.deepStrictEqual(x.shown(), ['car', 'gap', 'gear', 'gearLine', 'navArrow', 'navDist', 'navRoad']);
+    await until('factory fork fallback', () => !x.shown().includes('navArrow'), 2500);
+    assert.deepStrictEqual(x.shown(), []);
     /* the lanes, where the phone says them */
     x.st.value = { guiding: 1, nav: { kind: 'keep_left', dist: '2.5 km', road: 'M50',
         lanes: [{ s: 2, a: [-20], h: -20 }, { s: 1, a: [-20, 0] }, { s: 0, a: [0] }] } };
@@ -650,12 +654,13 @@ test('drawing: live navigation holds the HUD (BMW\'s arrows give way), with our 
     await until('lease renewed without a new manoeuvre', () => count() > before, 2500);
     x.st.value = { guiding: 1, nav_live: 0, nav: { kind: 'right', dist: '300 m' } };
     await until('preview does not claim', () => x.layer('navClaim').hud_nav_claim === 0, 2500);
-    assert(x.shown().includes('navArrow'), 'a preview still drawn');
+    assert(!x.shown().includes('navArrow'), 'non-live route yields');
     x.st.value = { guiding: 1, nav_live: 1, nav: { kind: 'other', dist: '300 m' } };
-    await until('any manoeuvre claims', () => x.layer('navClaim').hud_nav_claim === 1, 2500);
-    assert(x.shown().includes('navArrow'), 'a manoeuvre without a shape of its own: drawn straight on');
+    await sleep(1100);
+    assert.strictEqual(x.layer('navClaim').hud_nav_claim, 0, 'unknown yields');
+    assert(!x.shown().includes('navArrow'), 'unknown never drawn as straight');
     x.st.value = { guiding: 1, nav_live: 1, hud: 1, hud_state: 'showing', nav: { kind: 'roundabout', dist: '120 m' } };
-    await until('the map', () => !x.shown().includes('navArrow'), 2500);
+    await until('the map', () => x.layer('navClaim').hud_nav_claim === 1 && !x.shown().includes('navArrow'), 2500);
     assert.strictEqual(x.layer('navClaim').hud_nav_claim, 1, 'the map shows the junction: the HUD still held');
     x.st.value = { guiding: 1, nav_live: 1 };
     await until('nothing to draw: let go', () => x.layer('navClaim').hud_nav_claim === 0, 2500);

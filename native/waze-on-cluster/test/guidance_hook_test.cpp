@@ -162,9 +162,10 @@ int main()
         ok("a payload length that does not match: refused", !decode_hook(bad.data(), bad.size(), &kind, &u, &m, &c));
     }
 
-    ok("straight on, follow the road, start, entering and leaving a roundabout: straight",
+    ok("straight and follow the road; roundabout without bearing not guessed",
        kind_of(0) == Maneuver::Straight && kind_of(3) == Maneuver::Straight && kind_of(5) == Maneuver::Straight &&
-           kind_of(6) == Maneuver::Straight && kind_of(7) == Maneuver::Straight && kind_of(11) == Maneuver::Straight);
+           kind_of(6) == Maneuver::Other && kind_of(7) == Maneuver::Other && kind_of(11) == Maneuver::Straight &&
+           kind_of(6, 1, -90) == Maneuver::Roundabout);
     ok("left, right, at the road's end too",
        kind_of(1) == Maneuver::Left && kind_of(20) == Maneuver::Left && kind_of(2) == Maneuver::Right && kind_of(21) == Maneuver::Right);
     ok("sharp and slight turns", kind_of(47) == Maneuver::SharpLeft && kind_of(48) == Maneuver::SharpRight &&
@@ -194,9 +195,9 @@ int main()
            kind_of(30, 1, 90, &deg) == Maneuver::Roundabout && deg == 90 &&
                carplay_maneuver_of(30, 1, -90).clockwise && !carplay_maneuver_of(30, 0, -90).clockwise);
     }
-    ok("ferries, motorway entries, a change of motorway, a type not known: a plain mark",
-       kind_of(15) == Maneuver::Other && kind_of(9) == Maneuver::Other && kind_of(51) == Maneuver::Other &&
-           kind_of(60) == Maneuver::Other);
+    ok("known ferry, entry and motorway changes; unknown stays unknown",
+       kind_of(15) == Maneuver::FerryEnter && kind_of(16) == Maneuver::FerryExit && kind_of(17) == Maneuver::FerryChange &&
+           kind_of(9) == Maneuver::OnRamp && kind_of(51) == Maneuver::HighwayChange && kind_of(60) == Maneuver::Other);
     ok("distances with their units", carplay_distance("300", 2) == "300 m" && carplay_distance("1.5", 0) == "1.5 km" &&
                                          carplay_distance("0.2", 1) == "0.2 mi" && carplay_distance("500", 4) == "500 ft" &&
                                          carplay_distance("200", 3) == "200 yd" && carplay_distance(" ", 2).empty() &&

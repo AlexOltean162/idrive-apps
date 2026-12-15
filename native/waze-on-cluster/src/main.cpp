@@ -369,7 +369,8 @@ int serve(Config cfg)
         {"hud_scale_down", 0, 1},   {"hud_round_corners", 0, 1},     {"hud_black_background", 0, 1},
         {"hud_keep_shown", 0, 1},   {"hud_junctions", 0, 1},     {"hud_zoom_pct", kHudZoomMinPct, kHudZoomMaxPct},
         {"hud_junction_roundabout_m", 0, 5000}, {"hud_junction_exit_m", 0, 5000},
-        {"hud_junction_turn_m", 0, 5000}, {"hud_junction_linger_ms", 0, 60000},
+        {"hud_junction_turn_m", 0, 5000}, {"hud_junction_complex_m", 0, 5000},
+        {"hud_junction_arrival_m", 0, 5000}, {"hud_junction_linger_ms", 0, 60000},
         {"freeze_ms", 0, 600000},   {"freeze_min_fps", 1, 60},       {"alt_screen_port", 0, 65535},
         {"idle_ms", 1000, 600000},  {"blank_ms", 1000, 600000},
         {"alt_screen_uid", 0, 4294967294L}, {"gpu_copy", 0, 1},   {"hosted_vpp_scale", 0, 1},
@@ -462,6 +463,8 @@ int serve(Config cfg)
         gc.roundabout_m = (unsigned)cfg.num("hud_junction_roundabout_m");
         gc.exit_m = (unsigned)cfg.num("hud_junction_exit_m");
         gc.turn_m = (unsigned)cfg.num("hud_junction_turn_m");
+        gc.complex_m = (unsigned)cfg.num("hud_junction_complex_m");
+        gc.arrival_m = (unsigned)cfg.num("hud_junction_arrival_m");
         gc.linger_ms = (unsigned)cfg.num("hud_junction_linger_ms");
         feed.set_hud_gate(gc);
         feed.set_hud_junctions(cfg.num("hud_junctions") == 1);

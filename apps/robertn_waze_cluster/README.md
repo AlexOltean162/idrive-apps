@@ -96,11 +96,12 @@ The app is in the head unit's display language.
   Camera Information, the media source list). Ticked, it
   stays.
 - **HUD map near junctions only:** unticked (the default), the map shows
-  on the HUD whenever it shows. Ticked, it shows only as a roundabout comes
-  close (from 400 m), and a few seconds after you pass it, as BMW's own
-  navigation brings up its junction view; the rest of the time, motorway
-  exits and forks included, the HUD shows BMW's own guidance: its turn
-  arrow, lane bar and exit symbols. **HUD map** then
+  on the HUD whenever it shows. Ticked, it shows near a roundabout or U-turn
+  (400 m), a complex junction with reported road geometry (180 m), or the
+  destination (150 m), and for four seconds after a junction. At exits,
+  forks and motorway changes with missing lane data, the HUD yields to
+  BMW's factory guidance. These are configurable approximation thresholds,
+  not BMW's proprietary junction-view algorithm. **HUD map** then
   says `Waiting for a junction`. It needs a phone app that sends the car
   turn-by-turn guidance (Apple Maps, Google Maps, the Waze beta): with one
   that doesn't, the HUD keeps BMW's content.
@@ -166,10 +167,8 @@ BMW's arrows.
   gear, the distance and the route line up.
 - **While a route guides**, the readouts stay and the next manoeuvre
   shows above them (a preview, BMW's speed in grey:
-  [docs/hud-route-guidance-preview.png](docs/hud-route-guidance-preview.png)): a white arrow with a soft glow, the distance to it in
-  large type with a bar that fills over the last 800 m, the road it leads
-  to (accents included, `Sráid Mhór`), and the manoeuvre after it, small,
-  with its distance. Each manoeuvre has its own shape: straight on;
+  [docs/hud-route-guidance-preview.png](docs/hud-route-guidance-preview.png)): a clean rounded white arrow, the distance in large type, and the road it
+  leads to (accents included, `Sráid Mhór`). No countdown bar or secondary turn row. Each manoeuvre has its own shape: straight on;
   slight, normal and sharp turns either way, drawn at the junction's real
   angle with its other roads in grey (where the phone says them: Apple
   Maps through CarPlay); U-turns over the left or the right; a fork's two
@@ -178,15 +177,16 @@ BMW's arrows.
   anticlockwise where traffic keeps right) up to the exit taken, all the
   way round for a U-turn; and arrival ahead, on the left or on the right.
   In Sport the guidance takes the rev band's place, smaller: the arrow,
-  the distance and its bar (rpm stays as a number). BMW's own HUD arrows
-  and lane bar don't show meanwhile, for as long as the phone guides,
-  whatever the manoeuvre: the HUD has one place for both. At a roundabout
+  the distance (rpm stays as a number). The custom navigation overlay only
+  requests ownership for supported live phone guidance. It releases it
+  for unknown instructions, native BMW routes and motorway manoeuvres
+  without usable lane data. At a roundabout
   with **HUD map** on, the map shows in the arrow's corner (top right,
   336x192 on the 800x480 HUD) and the gear and the car ahead stay beside
   and under it.
 - **Lanes:** a row of lanes left of the arrow, above BMW's speed, each
   with its own arrows (straight on, slight, normal and sharp turns either
-  way, U-turns, several to a lane): the lanes to be in bright with a glow,
+  way, U-turns, several to a lane): the preferred lanes bright with an underline,
   the others you could use softer, the ones to avoid faint, the arrow the
   route takes brighter than a lane's others, with dashed lane lines between
   them. Up to 12 lanes; in Sport too. Lanes are drawn when the phone sends
