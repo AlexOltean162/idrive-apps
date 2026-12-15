@@ -192,6 +192,7 @@ void define_keys(cld::Config *cfg)
     cfg->define("hud_linger_ms", "3000");
     cfg->define("hud_take_over_stock", "0");
     cfg->define("hud_replace_navigation", "1");
+    cfg->define("hud_nav_trace", "0");
     /* the stock pop-up slots each target gives way to, and how long after */
     cfg->define("map_yield_slots", "0x111");
     cfg->define("panel_yield_slots", "");
@@ -399,6 +400,7 @@ bool load_targets(const cld::Config &cfg, int generation, std::vector<TargetSpec
         }
         // Only the four documented HUD roadbook scenes, and only with a live
         // navigation lease. Never enable the general stock-content takeover.
+        t.hud_nav_trace = generation == 7 && name == "hud" && cfg.str("hud_nav_trace") == "1";
         if (generation == 7 && name == "hud" && cfg.str("hud_replace_navigation") == "1") {
             t.hud_replace_navigation = true;
             t.take_over_contents = {0x01000200, 0x01000201, 0x01000210, 0x01000211};

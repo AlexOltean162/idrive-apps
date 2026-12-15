@@ -275,6 +275,17 @@ function hudMapShown(st) {
 /* Do the readouts step aside? Only while a route guides that the status says nothing of (a waze-on-cluster before
  * "nav"): BMW's guidance shows then, in the place the guidance takes, and there is nothing to draw in its place.
  * While the HUD map shows, it has the guidance's place (top right) and the readouts stay beside it. */
+// New daemons bound each snapshot to the remaining lifetime of its hook
+// evidence. Re-reading a dead daemon's last file never starts a fresh TTL.
+function checkedStatus(st, age) {
+    if (!st || st.nav_live !== 1) return st;
+    const ttl = 'nav_ttl_ms' in st ? st.nav_ttl_ms : STATUS_MAX_AGE_MS;
+    if (!Number.isInteger(ttl) || ttl <= 0 || ttl > STATUS_MAX_AGE_MS ||
+        !Number.isFinite(age) || age < -1000 || age >= ttl)
+        return { guiding: 1, nav_live: 0 };
+    return st;
+}
+
 function quietRoute(st) {
     return !!(st && st.nav_live === 1 && st.nav_quiet === 1 && !st.bmw_route && !('nav' in st));
 }
@@ -314,10 +325,7 @@ class HudReadouts extends EventEmitter {
                     try { st = JSON.parse(s); } catch (e) { st = null; }
                 }
                 const age = Date.now() - modified;
-                // A stale live route must yield to factory guidance.
-                if (st && st.nav_live === 1 && (age < -1000 || age > STATUS_MAX_AGE_MS))
-                    return cb({ guiding: 1, nav_live: 0 });
-                cb(st);
+                cb(checkedStatus(st, age));
             });
         }));
         this._now = o.now || Date.now;
@@ -980,5 +988,5 @@ class HudReadouts extends EventEmitter {
     }
 }
 
-module.exports = { HudReadouts, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, TEST_MAX_MS, CAR_FS, DEMO_FS, REL_FS,
+module.exports = { HudReadouts, checkedStatus, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, TEST_MAX_MS, CAR_FS, DEMO_FS, REL_FS,
     REV_FS, G_FS, GLOW_FS, CLAIM_FS, STATUS_FILE, FADE_MS, COLORS, MAP_REPLACED };

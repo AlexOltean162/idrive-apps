@@ -963,6 +963,41 @@ test('drawing: navigation fades in, distance ticks are stable, new manoeuvre eas
     x.r.setEnabled(false);
 });
 
+test('lease: repeated calculation, turn, reroute, cancellation and app shutdown', async () => {
+    const silent = { nav_live: 1, nav_quiet: 1 };
+    const x = rig('hud:800x480', silent);
+    x.r.setEnabled(true);
+    try {
+        await until('calculating', () => x.r._built && x.layer('navClaim').visible);
+        const first = x.cr().calls.length;
+        for (let i = 0; i < 3; i++) {
+            x.st.value = { nav_live: 1, nav: { kind: 'left', dist: '90 m', road: 'Road ' + i } };
+            await until('turn', () => x.layer('navArrow').visible);
+            x.st.value = silent;
+            await until('reroute clears old arrow', () => !x.layer('navArrow').visible && !x.layer('navRoad').visible);
+            assert(x.layer('navClaim').visible);
+        }
+        assert(!x.cr().calls.slice(first).some(c => c[0] === 'set' && c[2].hud_nav_claim === 0));
+        x.st.value = { nav_live: 0 };
+        await until('cancel', () => !x.layer('navClaim').visible);
+        x.st.value = silent;
+        await until('new phone', () => x.layer('navClaim').visible);
+        const renderer = x.cr();
+        x.r.setEnabled(false);
+        assert(!renderer.connected);
+    } finally { x.r.setEnabled(false); }
+});
+
+test('lease: stale files, malformed TTL and a daemon crash cannot renew a quiet session', () => {
+    const { checkedStatus } = require('../src/hud_readouts.js');
+    const st = { nav_live: 1, nav_quiet: 1, nav_ttl_ms: 750 };
+    assert(!stepAside(checkedStatus(st, 749)));
+    for (const age of [750, 3001, NaN, -2000]) assert(stepAside(checkedStatus(st, age)));
+    for (const ttl of [0, -1, 3001, '500', null]) assert(stepAside(checkedStatus({...st, nav_ttl_ms: ttl}, 0)));
+    assert(stepAside(checkedStatus({nav_live: 1, nav_quiet: 1}, 3000)));
+    assert(stepAside({...st, bmw_route: 1}));
+});
+
 test('drawing: explicit empty route, split map, unknown fallback and stale state', async () => {
     const x = rig('hud:800x480', {nav_live: 1, nav_quiet: 1});
     x.r.setEnabled(true);

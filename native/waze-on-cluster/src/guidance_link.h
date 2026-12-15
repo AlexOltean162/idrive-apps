@@ -113,6 +113,10 @@ public:
     /* Whether the card's manoeuvre is the phone's own (a hook's), not the
      * route box's. Any thread. */
     bool fresh(int provider) const { return provider > 0 && fresh_provider_ == provider; }
+    // Snapshot taken with the manoeuvre on the main loop, under mutex_.
+    const PhoneGuidance::Session &carplay() const { return session_; }
+    int guidance_state() const { return state_snapshot_; }
+    void disconnect_carplay();
     bool quiet() const { return quiet_; }
     bool on_hook() const { return on_hook_.load(); }
     /* On the main loop, each pass: subscribes once due; true and the card's
@@ -164,6 +168,8 @@ private:
     bool clock_logged_ = false;
     GuidedCard card_;
     int64_t box_ms_ = -1; // protected by mutex_
+    PhoneGuidance::Session session_;
+    int state_snapshot_ = -1;
     int fresh_provider_ = -1; // main loop only
     LocalClock clock_;       /* the car's local time of day (arrival.h) */
     ArrivalShown arrival_;   /* the arrival time and time left (arrival.h) */
@@ -186,6 +192,7 @@ private:
     /* the hooks: on the main loop only */
     std::string hook_path_;
     int hook_fd_ = -1;
+    int64_t carplay_uid_ = -1;
     std::set<uint32_t> hook_uids_;   /* the senders taken */
     PhoneGuidance phone_;
     std::vector<uint8_t> hook_buf_;

@@ -637,6 +637,12 @@ void SlotManager::set(int i, TargetState s, Holder h, const std::string &reason,
 {
     Target &t = t_[i];
     TargetStatus &st = t.status;
+    if (specs_[i].hud_nav_trace && (st.state != s || st.reason != reason)) {
+        const char *why = reason == kPopupReason ? "yield" : !t.nav_claim ? "no-lease" :
+            s == TargetState::Shown ? "mapped" : s == TargetState::Waiting ? "waiting" : "arbitrating";
+        log_info("HUDNAV ms=%lld slot=0x%llx from=%s to=%s claim=%d reason=%s", (long long)now_ms,
+                 (unsigned long long)specs_[i].slot, target_state_name(st.state), target_state_name(s), int(t.nav_claim), why);
+    }
     if (specs_[i].follows.empty()) {
         if (st.state == TargetState::Shown && s != TargetState::Shown && s != TargetState::Lingering && t.wanted) {
             t.incident_ms = now_ms;
@@ -1358,6 +1364,9 @@ void SlotManager::take_over(int i, int64_t now_ms)
              rows_text(spec.slot).c_str());
     for (const SlotInfo &s : unmapped) {
         t.ahead.erase(s.content);   /* mapped again, it is behind ours */
+        if (spec.hud_nav_trace)
+            log_info("HUDNAV ms=%lld slot=0x%llx content=0x%llx reason=leased-roadbook",
+                     (long long)now_ms, (unsigned long long)spec.slot, (unsigned long long)s.content);
         port_->take_over(spec, s.content);
     }
 }
@@ -1634,8 +1643,17 @@ void SlotManager::on_slots(const std::vector<SlotInfo> &slots, int64_t now_ms)
         for (size_t k = 0; same && k < dst.size(); k++)
             same = dst[k].status == kv.second[k].status && dst[k].content == kv.second[k].content &&
                    dst[k].klass == kv.second[k].klass && dst[k].map_status == kv.second[k].map_status;
-        if (!same)
+        if (!same) {
             status_gen_++;
+            for (const TargetSpec &spec : specs_) {
+                if (!spec.hud_nav_trace || (kv.first != spec.slot && kv.first != 0x321 && kv.first != 0x322))
+                    continue;
+                for (const SlotInfo &row : kv.second)
+                    log_info("HUDNAV ms=%lld slot=0x%llx status=%u content=0x%llx class=%u mapping=%u",
+                             (long long)now_ms, (unsigned long long)row.slot, row.status,
+                             (unsigned long long)row.content, row.klass, row.map_status);
+            }
+        }
         dst.swap(kv.second);
     }
     for (const auto &mv : moves)
@@ -1852,6 +1870,11 @@ void SlotManager::tick(int64_t now_ms)
             continue;
         }
 
+        if (spec.hud_nav_trace && t.trace_claim != t.nav_claim) {
+            t.trace_claim = t.nav_claim;
+            log_info("HUDNAV ms=%lld slot=0x%llx claim=%d reason=%s", (long long)now_ms,
+                     (unsigned long long)spec.slot, int(t.nav_claim), t.nav_claim ? "lease-start" : "lease-end");
+        }
         // The last real navigation layer has gone (or its lease expired).
         // Release immediately even when gear/RPM or another overlay still wants
         // the HUD, so the HMI can restore the roadbook scene it parked behind us.

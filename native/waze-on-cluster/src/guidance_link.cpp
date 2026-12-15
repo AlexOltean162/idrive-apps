@@ -290,9 +290,20 @@ bool GuidanceLink::open_hook(std::string *err)
     for (const char *u : kHookUsers)
         if (const passwd *pw = getpwnam(u))
             hook_uids_.insert((uint32_t)pw->pw_uid);
+    // Resolve the documented service identity on this build. The common
+    // hook socket also admits aapd, which cannot authenticate a CarPlay route.
+    const passwd *carplay = getpwnam("cia_13002");
+    carplay_uid_ = carplay ? int64_t(carplay->pw_uid) : -1;
     hook_buf_.resize(kHookDatagram);
     log_info("guidance: listening for the phone's own guidance on %s", hook_path_.c_str());
     return true;
+}
+
+void GuidanceLink::disconnect_carplay()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    phone_.gone(PhoneGuidance::CarPlay);
+    session_ = PhoneGuidance::Session();
 }
 
 void GuidanceLink::read_hook(int64_t now)
@@ -313,13 +324,17 @@ void GuidanceLink::read_hook(int64_t now)
         if (n < 0)
             break;
         const cmsghdr *h = CMSG_FIRSTHDR(&m);
-        if (!h || h->cmsg_level != SOL_SOCKET || h->cmsg_type != SCM_CREDENTIALS || (m.msg_flags & MSG_TRUNC))
+        if (!h || h->cmsg_level != SOL_SOCKET || h->cmsg_type != SCM_CREDENTIALS ||
+            h->cmsg_len < CMSG_LEN(sizeof(ucred)) || (m.msg_flags & MSG_CTRUNC))
             continue;
         ucred cr;
         std::memcpy(&cr, CMSG_DATA(h), sizeof cr);
-        if (!hook_uids_.count((uint32_t)cr.uid))
+        if (cr.pid <= 0 || !hook_uids_.count((uint32_t)cr.uid))
             continue;
-        phone_.on_datagram(hook_buf_.data(), (size_t)n, (int)cr.pid, now);
+        if (n >= 6 && (hook_buf_[5] == kHookCarPlayUpdate || hook_buf_[5] == kHookCarPlayManeuver) &&
+            int64_t(cr.uid) != carplay_uid_)
+            continue;
+        phone_.on_datagram(hook_buf_.data(), (m.msg_flags & MSG_TRUNC) ? 0 : (size_t)n, (int)cr.pid, now);
         for (const std::string &l : phone_.take_logs())
             log_info("guidance: %s", l.c_str());
     }
@@ -367,6 +382,7 @@ void GuidanceLink::on_guide_availability(bool up)
         } else {
             card_.set_state(-1);
             box_ms_ = -1;
+            phone_.gone(PhoneGuidance::CarPlay);
             card_.set_provider(-1);
             provider_.store(-1);
             guiding_.store(-1);
@@ -475,14 +491,18 @@ void GuidanceLink::on_guiding(const std::shared_ptr<vsomeip::message> &msg, bool
 {
     const std::shared_ptr<vsomeip::payload> pl = msg ? msg->get_payload() : nullptr;
     const int v = pl ? u32_payload(pl->get_data(), pl->get_length()) : -1;
-    if (v < 0)
+    // An unreadable provider withdraws the authority of the previous one.
+    if (v < 0 && !provider)
         return;
     int was, now, before;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         was = card_.guiding();
         before = provider ? card_.provider() : card_.state();
-        if (provider && before != v) box_ms_ = -1;
+        if (provider && before != v) {
+            phone_.provider_changed(before, v);
+            box_ms_ = -1;
+        }
         if (provider)
             card_.set_provider(v);
         else
@@ -607,6 +627,8 @@ bool GuidanceLink::take(Maneuver *m)
          * each pass, as a hold's time runs out too (guided_card.h) */
         const int64_t now_ms = steady_ms();
         read_hook(now_ms);
+        state_snapshot_ = card_.state();
+        session_ = phone_.carplay(card_.provider(), now_ms);
         source = phone_.pick(card_.provider());
         const bool fresh = source >= 0 ? phone_.fresh(card_.provider(), now_ms)
                                        : box_ms_ >= 0 && now_ms >= box_ms_ && now_ms - box_ms_ <= 3000;
@@ -615,7 +637,7 @@ bool GuidanceLink::take(Maneuver *m)
         Maneuver shown;
         if (source >= 0) {
             const std::vector<Maneuver> &list = phone_.list((PhoneGuidance::Source)source);
-            if (!list.empty())
+            if (!list.empty() && (source != PhoneGuidance::CarPlay || session_.turn))
                 shown = list.front();
         } else {
             shown = card_.shown(now_ms);

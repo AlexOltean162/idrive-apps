@@ -113,7 +113,8 @@ std::string nav_json(const Maneuver &m)
 /* turn_card_blocked: why the turn card gets no manoeuvres
  * (cluster_nav_view.h), "" when nothing keeps them away; nav: nav_json's. */
 std::string status_line(const FeedStatus &s, const char *turn_card, const char *turn_card_blocked,
-                        const std::string &nav = std::string(), bool nav_live = false, bool quiet = false)
+                        const std::string &nav = std::string(), bool nav_live = false, bool quiet = false,
+                        int64_t ttl = -1)
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
@@ -135,6 +136,7 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            (s.guiding ? ",\"guiding\":1" : "") +
            /* and while it guides, what to draw on the HUD */
            (nav.empty() ? std::string() : ",\"nav\":" + nav) +
+           (ttl < 0 ? std::string() : ",\"nav_ttl_ms\":" + std::to_string(ttl)) +
            (quiet ? ",\"nav_quiet\":1" : "") +
            ",\"nav_live\":" + (nav_live ? "1" : "0") +
            ",\"turn_card\":" + json_escape(turn_card) +
@@ -507,7 +509,9 @@ int serve(Config cfg)
     bool last_active = true;
     bool last_live = false;
     bool last_frozen = false;
-    bool last_stream_lost = false;
+    bool last_stream_lost = false, previous_claim = false, previous_quiet = false;
+    const bool trace_nav = cfg.str("hud_nav_trace") == "1";
+    std::string last_trace;
     Picture last_picture = Picture::None;
     AltScreen::State alt_state = AltScreen::Unknown;
     int64_t alt_read_ms = 0;
@@ -573,6 +577,8 @@ int serve(Config cfg)
             if (s != alt_state)
                 log_info("CarPlay's alternate-screen connection: %s",
                          s == AltScreen::Connected ? "connected" : s == AltScreen::Absent ? "absent" : "not readable");
+            if (guided && alt_state == AltScreen::Connected && s == AltScreen::Absent)
+                guidance.disconnect_carplay();
             alt_state = s;
             alt_read_ms = now;
         }
@@ -594,12 +600,21 @@ int serve(Config cfg)
             feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
         }
         const VideoProducer::StreamState st = producer.update_live(live, now);
-        const bool phone = guided && guidance.fresh(provider) && !server.example_active() && !guidance.bmw_route() &&
-                           (provider == 1 || provider == 2) && guidance.guiding() == 1;
-        const bool quiet = phone && live && !st.frozen && guidance.quiet() && feed.maneuver().kind == Maneuver::None;
+        const bool transport = live && !st.frozen && !st.stream_lost;
+        if (guided && provider == 1 && last_live && !live) guidance.disconnect_carplay();
+        const auto &cp = guidance.carplay();
+        const bool valid = guided && !server.example_active() && !guidance.bmw_route() && guidance.guiding() == 1;
+        const bool supported = feed.maneuver().kind != Maneuver::None && hud_route_supported(feed.maneuver());
+        // CarPlay needs its own credential-checked hook. A BMW route-box echo
+        // or a running process is never proof of a projected route.
+        const bool phone = valid && (provider == 1 ? cp.eligible(transport, supported)
+                                                   : provider == 2 && guidance.fresh(provider));
+        const bool quiet = phone && (provider == 1 ? cp.silent()
+            : transport && guidance.quiet() && feed.maneuver().kind == Maneuver::None);
         feed.set_quiet(quiet);
-        feed.set_hud_stale(!server.example_active() && !phone &&
-                           (feed.maneuver().kind != Maneuver::None || provider > 0));
+        feed.set_hud_stale((provider == 1 && quiet && cp.phase != PhoneGuidance::Phase::Quiet) ||
+                           (!server.example_active() && !phone &&
+                            (feed.maneuver().kind != Maneuver::None || provider > 0)));
         producer.set_pictures(feed.wants_frames());
         feed.set_stream(live, st.frozen, st.picture);
         feed.set_picture_coming(producer.picture_pending());
@@ -632,23 +647,53 @@ int serve(Config cfg)
         const bool status_due = last_status_report < 0 || now - last_status_report >= 500 ||
                                 control_ev || renderer_ev || stream_changed || status_write_due;
         // Only an identified phone route may request the roadbook.
-        const bool nav_live = quiet || (phone && feed.maneuver().kind != Maneuver::None &&
-                                        hud_route_supported(feed.maneuver()));
-        if (status_due) {
+        const bool nav_live = quiet || (phone && supported);
+        if (trace_nav) {
+            const char *why = !valid ? "inactive" : provider != 1 ? "other-provider" : !transport ? "transport" :
+                !cp.session ? "no-session" : quiet ? "silent" : nav_live ? "instruction" : "unsupported-or-stale";
+            const std::string line = "route=" + std::to_string(cp.route) + " provider=" + std::to_string(provider) +
+                " guidance=" + std::to_string(guidance.guidance_state()) + " phase=" + std::to_string(int(cp.phase)) +
+                " session_fresh=" + std::to_string(cp.session) + " turn_fresh=" + std::to_string(cp.turn) +
+                " transport=" + std::to_string(transport) + " picture=" + std::to_string(int(st.picture)) +
+                " lease=" + std::to_string(nav_live) + " reason=" + why;
+            if (line != last_trace) log_info("HUDNAV ms=%lld %s", (long long)now, line.c_str());
+            last_trace = line;
+        }
+        const bool claim_changed = previous_claim != nav_live || previous_quiet != quiet;
+        previous_quiet = quiet;
+        previous_claim = nav_live;
+        if (status_due || claim_changed) {
             const FeedStatus fs = feed.status(producer.decode_status(), producer.stream_reason());
             active = live || control.owner_fd() >= 0 || fs.state != "idle" ||
                      (fs.hud_state != "off" && fs.hud_state != "idle");
+            // Bind each snapshot to the remaining hook lifetime, even if the daemon stops.
+            int64_t ttl = -1;
+            if (provider == 1 && nav_live) {
+                int64_t evidence = cp.session_at;
+                if (cp.turn || cp.phase == PhoneGuidance::Phase::Quiet)
+                    evidence = std::min(evidence, cp.turn_at);
+                if (cp.unresolved_at >= 0)
+                    evidence = std::min(evidence, cp.unresolved_at);
+                ttl = std::max<int64_t>(0, std::min<int64_t>(3000, 3000 - (now - evidence)));
+            }
             status = status_line(fs, card.name(),
                                  turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&
                                                        feed.card_has_map(),
                                                    guidance.guiding(), guidance.nav_view()),
-                                 nav_json(feed.maneuver()),
-                                 nav_live, quiet);
+                                 quiet || (provider == 1 && !nav_live) ? std::string() : nav_json(feed.maneuver()),
+                                 nav_live, quiet, ttl);
             /* The frame rate changes the status every second; the log keeps
              * to its state, reason and target, so the app's last lines are not
              * all status. */
+            // The live status carries road text. Never duplicate it into logs.
             if (status_log.due(fs, now))
-                log_info("status %s", status.c_str());
+                log_info("status %s", status_line(fs, card.name(), "", "", nav_live, quiet).c_str());
+            // Do not wait for the one-second status heartbeat on cancellation,
+            // reroute or a change between a turn and a silent lease.
+            if (claim_changed && !status_write_due) {
+                write_sibling_file(cfg.str("fifo_path"), "status.json", status);
+                last_status_json = status;
+            }
             server.report(status);
             last_status_report = now;
         } else {

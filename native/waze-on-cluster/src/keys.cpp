@@ -40,6 +40,7 @@ void define_keys(cld::Config *cfg)
     cfg->define("stream_rescue", "1");
     /* The phone's own guidance from libwocpatch's hooks (guidance_hook.h);
      * "": none. */
+    cfg->define("hud_nav_trace", "0");
     cfg->define("guidance_socket", "/run/waze-on-cluster/guidance.sock");
     cfg->define("state_file", "/var/opt/waze-on-cluster/state/waze-on-cluster.state.conf");
     cfg->define("map_state_file", "/var/opt/waze-on-cluster/map.state.conf");

@@ -1107,6 +1107,23 @@ static void hud_navigation_takeover()
     ok("HUD navigation claim always yields to non-roadbook content", c.find("take over") == std::string::npos &&
         c.find("release hud") != std::string::npos && !s.m.requested(2));
 
+    // 0x01000314 is the documented seat-belt warning. The other
+    // values are synthetic unknowns, not guesses about warning IDs.
+    for (uint64_t slot : {kHudSlot, uint64_t(0x321), uint64_t(0x322)}) {
+        for (uint64_t content : {0x01000314, 0x01000310, 0x01000688, 0x01000689}) {
+            Rig warn({}, true);
+            warn.m.want(2, true, true, false, false, false, true);
+            warn.m.tick(warn.now);
+            warn.m.on_shown(kPanelScene, warn.now);
+            joined();
+            warn.rows(slot, 2, {{content, 1}, {roadbook, 1}});
+            warn.m.tick(warn.now);
+            const std::string actions = joined();
+            ok("mixed warning/unknown and roadbook always yields despite yield 0",
+               actions.find("take over") == std::string::npos && !warn.m.requested(2) &&
+               warn.state(2) == TargetState::Waiting);
+        }
+    }
     Rig n({}, true);
     n.m.want(2, true, true);
     n.m.tick(n.now);

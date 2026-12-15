@@ -300,6 +300,80 @@ int main()
         ok("its process gone: not active, the route box again", !g.active(PhoneGuidance::CarPlay) && g.pick(1) == -1 && g.pick(-1) == -1);
     }
     {
+        PhoneGuidance g;
+        using Phase = PhoneGuidance::Phase;
+        auto state = [&](int v, int64_t t) { return feed(&g, update(v, "", 2, {}, 1), 100, t); };
+        ok("provider before phone grants nothing", !g.carplay(1, 0).eligible(true, true));
+        state(3, 10);
+        ok("phone before provider waits, then leases without showing a turn",
+           !g.carplay(-1, 11).eligible(true, true) && !g.carplay(0, 11).eligible(true, true) &&
+           g.carplay(1, 12).phase == Phase::Calculating && g.carplay(1, 12).eligible(true, false) &&
+           !g.carplay(1, 12).eligible(false, true) && !g.carplay(1, 12).turn);
+        for (int v : {4, 6, 5, 3, 1}) {
+            state(v, 20);
+            ok("loading, locating, proceed, reroute and first acquisition have no arrow",
+               g.carplay(1, 21).silent() && !g.carplay(1, 21).turn);
+        }
+        state(3, 25);
+        feed(&g, maneuver(2, 1, "C"), 100, 26);
+        feed(&g, update(1, "45", 2, {2}), 100, 27);
+        ok("first detail can precede route set during loading", g.carplay(1, 28).turn);
+        state(5, 29);
+        bool cycles = true;
+        for (int i = 0; i < 50; i++) {
+            const int t = 100 + i * 100;
+            feed(&g, update(1, "100", 2, {4}), 100, t);
+            cycles = cycles && g.carplay(1, t).phase == Phase::Acquiring;
+            feed(&g, maneuver(4, i % 2 ? 2 : 1, "A"), 100, t + 1);
+            cycles = cycles && g.carplay(1, t + 1).turn && !g.carplay(1, t + 1).eligible(true, false) &&
+                     g.carplay(1, t + 1).eligible(true, true);
+            state(5, t + 2);
+            cycles = cycles && g.carplay(1, t + 2).phase == Phase::Rerouting &&
+                     g.list(PhoneGuidance::CarPlay).empty();
+            state(1, t + 3);
+            cycles = cycles && !g.carplay(1, t + 3).turn;
+        }
+        ok("50 reroutes with reused turn index never resurrect the previous direction", cycles);
+        feed(&g, update(1, "70", 2, {3}), 100, 5200);
+        feed(&g, maneuver(3, 2, "B"), 100, 5201);
+        state(1, 8100);
+        ok("state renews route only", g.carplay(1, 8201).session && !g.carplay(1, 8201).turn &&
+           !g.carplay(1, 8201).eligible(true, true));
+        state(1, 8300);
+        ok("later state pulses never revive a lost turn", !g.carplay(1, 8300).eligible(true, true));
+        ok("silence expires without process death", !g.carplay(1, 11301).session);
+        feed(&g, update(1, "60", 2, {3}), 100, 11500);
+        feed(&g, maneuver(3, 2, "B"), 100, 11501);
+        feed(&g, update(1, "", 2, {}, 64), 100, 11600);
+        ok("wire zero count with no list flag removes the turn", g.carplay(1, 11601).phase == Phase::Quiet &&
+           g.list(PhoneGuidance::CarPlay).empty());
+        feed(&g, update(1, "", 2, {3}, 128), 100, 11700);
+        ok("after an empty list a reused index needs new detail", !g.carplay(1, 11700).turn);
+        bool motorway = true;
+        for (int t = 12000; t < 372000; t += 2000) {
+            feed(&g, update(1, "", 2, {}), 100, t);
+            motorway = motorway && g.carplay(1, t + 1999).phase == Phase::Quiet;
+        }
+        ok("six minutes of fresh empty lists keep a quiet route", motorway);
+        state(2, 372000);
+        ok("arrival releases immediately", g.carplay(1, 372000).phase == Phase::Arrival &&
+           !g.carplay(1, 372000).eligible(true, true));
+        state(3, 372001);
+        state(0, 372002);
+        ok("cancel during calculation releases", !g.carplay(1, 372002).eligible(true, true));
+        state(5, 372003);
+        g.provider_changed(1, 0);
+        ok("native guidance and return need new evidence", !g.carplay(1, 372004).session);
+        state(3, 372005);
+        feed(&g, maneuver(4, 1, "C"), 200, 372006);
+        ok("a different process cannot inherit the phone session", !g.carplay(1, 372006).session);
+        state(3, 372007);
+        ok("invalid route state revokes", !state(7, 372008) && !g.carplay(1, 372008).session);
+        state(3, 372009);
+        ok("broken packet from the current hook revokes", !g.on_datagram(nullptr, 0, 100, 372010) &&
+           !g.carplay(1, 372010).session);
+    }
+    {
         PhoneGuidance q;
         feed(&q, update(1, "", 2, {}), 100, 50);
         ok("only a fresh empty list from the current phone can be quiet",
@@ -307,6 +381,12 @@ int main()
         feed(&q, update(1, "", 2, {42}), 100, 60);
         ok("phone data expires even if the process stays alive", q.fresh(1, 60) && !q.fresh(1, 3061));
         ok("an unresolved instruction is not quiet", !q.quiet(1, 60));
+        PhoneGuidance lost;
+        for (int t = 0; t <= 4000; t += 500)
+            feed(&lost, update(1, "100", 2, {77}), 100, t);
+        ok("repeated unresolved index eventually returns to factory", !lost.carplay(1, 4000).eligible(true, true));
+        feed(&lost, maneuver(77, 2, "D"), 100, 4001);
+        ok("a late matching detail restores a fresh turn", lost.carplay(1, 4001).eligible(true, true));
         feed(&q, update(5, "", 2, {}), 100, 70);
         ok("rerouting is not quiet", !q.quiet(1, 70));
         feed(&q, someip(11, event_list({})), 200, 80);

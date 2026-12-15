@@ -121,7 +121,7 @@ struct Rig {
      * as cluster-render's main sets it. start: the remembered ceiling the
      * cap starts at (0: budget). */
     explicit Rig(uint64_t budget = 0, CompositorLimits lim = CompositorLimits(), bool share_hud = false,
-                 bool own_panel = false, uint64_t start = 0)
+                 bool own_panel = false, uint64_t start = 0, bool nav = false)
     {
         TargetSpec m;
         m.name = "map"; m.slot = 0x100; m.scene_id = 0x010004f0; m.width = W; m.height = H; m.linger_ms = 2000;
@@ -134,6 +134,7 @@ struct Rig {
         TargetSpec h;
         h.name = "hud"; h.slot = 0x323; h.scene_id = 0x01000400; h.width = 800; h.height = 480; h.linger_ms = 2000;
         h.share = share_hud;
+        h.hud_replace_navigation = nav;
         slots.add(m);
         slots.add(p);
         slots.add(h);
@@ -882,6 +883,33 @@ static void failure_hold()
  * own scene; its id refused, on the HUD's id, its scene unpublished, and
  * drawn again from its layers in a scene of that id once the HUD lets it
  * go. */
+static void hud_lease_loss()
+{
+    for (bool crash : {false, true}) {
+        Rig r(0, CompositorLimits(), false, true, 0, true);
+        std::string err;
+        LayerParams p = params(Klass::Overlay, R(0, 0, 8, 8));
+        p.hud_nav_until_ms = r.now + 3500;
+        const uint32_t id = r.comp->add_image(3, r.hud, p, 8, 8, 30, Sampling::Nearest, r.now, &err);
+        std::vector<uint8_t> pixels(8 * 8 * 4, 33);
+        static_cast<ImageLayer *>(r.comp->layer(3, id))->update({}, pixels.data(), pixels.size(), &err);
+        r.step(10);
+        r.slots.on_shown(0x01000400, r.now);
+        r.step(100);
+        ok("HUD live lease accepted", r.slots.requested(r.hud));
+        if (crash) {
+            r.comp->remove_owner(3);
+            r.step(1);
+            ok("HUD app connection lost releases before linger", !r.slots.requested(r.hud));
+        } else {
+            r.step(3389);
+            ok("HUD client frozen at 3499 ms still has its lease", r.slots.requested(r.hud));
+            r.step(1);
+            ok("HUD frozen client at 3500 ms releases despite visible layer", !r.slots.requested(r.hud));
+        }
+    }
+}
+
 static void panel_and_hud_together()
 {
     Rig r(0, CompositorLimits(), false, true);
@@ -4148,6 +4176,7 @@ int main()
     always_packed_scattered();
     always_packed_settles();
     failure_hold();
+    hud_lease_loss();
     panel_and_hud_together();
     image_failure_hides();
     exclusive_image_holds();

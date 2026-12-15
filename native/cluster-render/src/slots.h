@@ -336,6 +336,7 @@ struct TargetSpec {
     /* Parked behind the stock HMI's content while a layer contends: unmap
      * that content as the HMI (SlotManager, Port::take_over). */
     bool take_over_stock = false;
+    bool hud_nav_trace = false;
     bool hud_replace_navigation = false;  /* only allowlisted HUD roadbook scenes, while a live layer claims */
     /* A hold (SlotManager::follow): the name of the target it follows. Its
      * scene is never drawn and takes no client's layers. */
@@ -743,6 +744,7 @@ private:
     struct Target {
         TargetStatus status;
         bool wanted = false, contend = false, guide_hold = true;
+        bool trace_claim = false;
         bool nav_claim = false, nav_owned = false;
         bool yield = true;   /* no wanting layer has yield false (popup_blocks) */
         bool requested = false;

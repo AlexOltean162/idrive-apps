@@ -59,7 +59,7 @@ enum {
 
 const uint16_t kHasType = 1, kHasRoad = 2, kHasDescription = 4, kHasDistanceText = 16, kHasUnits = 32, kHasSide = 64,
                kHasExitAngle = 256;
-const uint16_t kUpdateState = 1, kUpdateDistanceText = 8, kUpdateUnits = 16, kUpdateList = 128;
+const uint16_t kUpdateState = 1, kUpdateDistance = 4, kUpdateDistanceText = 8, kUpdateUnits = 16, kUpdateCount = 64, kUpdateList = 128;
 
 }  // namespace
 
@@ -260,6 +260,34 @@ Maneuver carplay_maneuver(const CarPlayManeuver &c)
     return m;
 }
 
+PhoneGuidance::Session PhoneGuidance::carplay(int provider, int64_t now) const
+{
+    const State &s = src_[CarPlay];
+    Session out;
+    if (!(update_.fields & kUpdateState)) return out;
+    out.route = update_.state;
+    out.session_at = s.session_at;
+    out.turn_at = s.at;
+    out.unresolved_at = s.unresolved_at;
+    out.session = active(CarPlay) && s.session_at >= 0 && now >= s.session_at && now - s.session_at <= 3000;
+    out.turn = out.session && fresh(1, now) && !s.list.empty();
+    if (out.route == 0) return out;
+    if (out.route == 2) out.phase = Phase::Arrival;
+    else if (provider != 1) out.phase = Phase::Fallback;
+    else if (!out.session) out.phase = Phase::Unavailable;
+    else if (out.route == 3) out.phase = Phase::Calculating;
+    else if (out.route == 5) out.phase = Phase::Rerouting;
+    else if (out.route == 4 || out.route == 6) out.phase = Phase::Acquiring;
+    else if (out.route != 1) out.phase = Phase::Fallback;
+    else if (out.turn) out.phase = Phase::Active;
+    else if (quiet(1, now)) out.phase = Phase::Quiet;
+    else if (s.unresolved_at >= 0 && now >= s.unresolved_at && now - s.unresolved_at <= 3000 &&
+             (!(update_.fields & kUpdateList) || (fresh(1, now) && s.list.empty())))
+        out.phase = Phase::Acquiring;
+    else out.phase = Phase::Unavailable; // state-only traffic cannot keep a stale turn alive
+    return out;
+}
+
 bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now)
 {
     int kind = 0;
@@ -267,8 +295,10 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
     CarPlayManeuver m;
     SomeipCall c;
     LaneDump lanes;
-    if (!decode_hook(p, n, &kind, &u, &m, &c, &lanes))
+    if (pid <= 0 || !decode_hook(p, n, &kind, &u, &m, &c, &lanes)) {
+        if (pid == src_[CarPlay].pid) gone(CarPlay);
         return false;
+    }
     if (kind == kHookCarPlayLanesRaw) {
         if (lane_pid_ != pid) {   /* another carplay: its own few */
             lane_pid_ = pid;
@@ -297,7 +327,44 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
         }
         s.pid = pid;
         if (kind == kHookCarPlayUpdate) {
-            if (u.fields & (kUpdateDistanceText | kUpdateList)) s.at = now;
+            // send_update sets bit 128 only for a nonempty array. An
+            // explicitly sent zero count is an empty list, unlike omission.
+            if ((u.fields & kUpdateCount) && !u.count && u.list.empty()) u.fields |= kUpdateList;
+            if (((u.fields & kUpdateState) && u.state > 6) ||
+                ((u.fields & kUpdateUnits) && u.units > 4) ||
+                ((u.fields & 2) && u.maneuver_state > 3) ||
+                ((u.fields & kUpdateCount) && !u.count && !u.list.empty())) {
+                gone(CarPlay);
+                return false;
+            }
+            // Never reuse an index across a recalculation, terminal state or silence.
+            // Descriptions can precede the very first list.
+            const bool expired = s.session_at >= 0 && (now < s.session_at || now - s.session_at > 3000);
+            const bool boundary = (u.fields & kUpdateState) &&
+                (u.state == 0 || u.state == 2 || ((update_.fields & kUpdateState) && update_.state != u.state));
+            if (s.at >= 0 && (now < s.at || now - s.at > 3000)) {
+                maneuvers_.clear();
+                update_.fields &= ~kUpdateDistanceText;
+                update_.list.clear();
+                // Keep the expired timestamp as a tombstone until a new
+                // list. A state pulse must not turn a lost turn into cruise.
+                s.empty_at = -1;
+            }
+            if (expired || boundary) {
+                // Initial descriptions may arrive between loading and route
+                // set. Keep only those staged after the old route was cleared,
+                // and only when this update supplies the new list.
+                const bool staged = !expired && u.state == 1 && update_.list.empty() &&
+                                    (u.fields & kUpdateList) && !u.list.empty();
+                update_ = CarPlayUpdate();
+                if (!staged) maneuvers_.clear();
+                s.at = s.empty_at = s.session_at = s.unresolved_at = -1;
+            }
+            if (u.fields & (kUpdateState | kUpdateList | kUpdateDistanceText | kUpdateDistance)) s.session_at = now;
+            if ((u.fields & kUpdateList) && u.list.empty() && !update_.list.empty()) maneuvers_.clear();
+            if ((u.fields & kUpdateList) && u.list != update_.list && !(u.fields & kUpdateDistanceText))
+                update_.fields &= ~kUpdateDistanceText;
+            if ((u.fields & kUpdateList) || ((u.fields & kUpdateDistanceText) && !update_.list.empty())) s.at = now;
             /* fields an update leaves out keep their last value */
             if (u.fields & kUpdateState)
                 update_.state = u.state;
@@ -319,6 +386,12 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
         }
         s.guiding = (update_.fields & kUpdateState) && update_.state != 0 && update_.state != 2;
         rebuild_carplay();
+        // Repeated references to an index whose description never arrives
+        // cannot indefinitely renew an empty HUD. Count from the first miss.
+        if (update_.state != 1 || !s.list.empty() || s.empty_at >= 0)
+            s.unresolved_at = -1;
+        else if (s.unresolved_at < 0)
+            s.unresolved_at = now;
         return true;
     }
     State &s = src_[AndroidAuto];

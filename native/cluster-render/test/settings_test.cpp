@@ -236,6 +236,11 @@ int main()
            h.hud_replace_navigation && !h.take_over_stock &&
            h.take_over_contents == (std::vector<uint64_t>{0x01000200, 0x01000201, 0x01000210, 0x01000211}));
         h = TargetSpec();
+        ok("HUD numeric tracing is opt-in and independent of takeover",
+           hud(true, {}, &h) && !h.hud_nav_trace &&
+           hud(true, {"hud_nav_trace = 1", "hud_replace_navigation = 0"}, &h) &&
+           h.hud_nav_trace && !h.hud_replace_navigation && !h.take_over_stock);
+        h = TargetSpec();
         ok("HUD navigation replacement can be disabled", hud(true, {"hud_replace_navigation = 0"}, &h) &&
            !h.hud_replace_navigation && h.take_over_contents.empty());
         h = TargetSpec();

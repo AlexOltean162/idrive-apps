@@ -111,6 +111,25 @@ class PhoneGuidance {
 public:
     enum Source { CarPlay = 0, AndroidAuto = 1 };
 
+    enum class Phase { Idle, Calculating, Acquiring, Active, Quiet, Rerouting, Arrival, Unavailable, Fallback };
+    struct Session {
+        int route = -1;
+        Phase phase = Phase::Idle;
+        int64_t session_at = -1, turn_at = -1, unresolved_at = -1;
+        bool session = false, turn = false;
+        bool silent() const {
+            return phase == Phase::Calculating || phase == Phase::Acquiring ||
+                   phase == Phase::Quiet || phase == Phase::Rerouting;
+        }
+        bool eligible(bool transport, bool supported) const {
+            return transport && session && (silent() || (phase == Phase::Active && turn && supported));
+        }
+    };
+    Session carplay(int provider, int64_t now) const;
+    void provider_changed(int previous, int current) {
+        if (previous == 1 && current != 1) gone(CarPlay);
+    }
+
     /* A datagram from the process pid at now (ms); false if it was not one. */
     bool on_datagram(const uint8_t *p, size_t n, int pid, int64_t now);
     /* The process that sent a source's last datagram is gone: it says
@@ -165,8 +184,9 @@ private:
     struct State {
         int pid = 0;
         bool guiding = false;
+        int64_t session_at = -1;
         int64_t at = -1;
-        int64_t empty_at = -1;
+        int64_t empty_at = -1, unresolved_at = -1;
         std::vector<Maneuver> list;
     };
     void rebuild_carplay();

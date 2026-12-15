@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Separate credential-checked CarPlay session and turn freshness. Keep verified calculation and rerouting quiet, clear stale directions and report remaining evidence lifetime. Add opt-in HUDNAV diagnostics.
+
 ## 0.16.16
 
 Align the default G Series junction map before positioning it, keeping the top edge at pixel 100 on creation and after moving it back to centre.
