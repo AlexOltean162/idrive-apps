@@ -2067,7 +2067,7 @@ void Server::op_on_layer(Client &c, const std::string &op, uint32_t ref, Layer *
         return;
     }
     if (op == "set") {
-        if (!apply(l, j, &err, now_ms))
+        if (!apply(l, j, &err, cld::now_ms()))
             error(c, op, ref, err);
     } else if (op == "uniform") {
         op_uniform(c, ref, l, j);
