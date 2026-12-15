@@ -501,6 +501,23 @@ test('drawing: a route guiding with a manoeuvre: the readouts stay, the arrow, d
     x.r.setEnabled(false);
 });
 
+test('drawing: only live supported navigation renews HUD ownership, not previews or missing data', async () => {
+    const x = rig('hud:800x480', { guiding: 1, nav_live: 1, nav: { kind: 'left', dist: '200 m' } });
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.send({ stage: 'D', gear: 4, mode: 'comfort' });
+    await until('navigation claim', () => x.layer('navArrow').hud_nav_claim === 1, 2500);
+    const count = () => x.cr().calls.filter((c) => c[0] === 'set' && c[2].hud_nav_claim === 1).length;
+    const before = count();
+    await until('lease renewed without a new manoeuvre', () => count() > before, 2500);
+    x.st.value = { guiding: 1, nav_live: 0, nav: { kind: 'right', dist: '300 m' } };
+    await until('preview does not claim', () => x.layer('navArrow').hud_nav_claim === 0, 2500);
+    x.st.value = { guiding: 1, nav_live: 1, nav: { kind: 'other' } };
+    await until('unsupported manoeuvre yields', () => !x.shown().includes('navArrow'), 2500);
+    assert.strictEqual(x.layer('navArrow').hud_nav_claim, 0);
+    x.r.setEnabled(false);
+});
+
 test('drawing: the F Series HUD (480x240): the layout scaled; a hello without a HUD: nothing', async () => {
     assert.deepStrictEqual(hudSize('map:1088x480,hud:480x240'), { w: 480, h: 240 });
     assert.strictEqual(hudSize('map:1088x480,panel:1920x720'), null);

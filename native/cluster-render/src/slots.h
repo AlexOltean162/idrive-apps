@@ -336,6 +336,7 @@ struct TargetSpec {
     /* Parked behind the stock HMI's content while a layer contends: unmap
      * that content as the HMI (SlotManager, Port::take_over). */
     bool take_over_stock = false;
+    bool hud_replace_navigation = false;  /* only allowlisted HUD roadbook scenes, while a live layer claims */
     /* A hold (SlotManager::follow): the name of the target it follows. Its
      * scene is never drawn and takes no client's layers. */
     std::string follows;
@@ -576,7 +577,8 @@ public:
      * the holds that follow it hold (guide_hold) and lets it give way to the
      * stock pop-ups (yield), and whether any of its layers, visible or
      * not, has preload 1 (Preload, above). */
-    void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false);
+    void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false,
+              bool hud_nav_claim = false);
     /* After the compositor's wants: each hold is wanted, contending, exactly
      * while the target it follows is shown and its wanting layers let it
      * hold (none has guide_hold false), one of take_over_contents is mapped
@@ -741,6 +743,7 @@ private:
     struct Target {
         TargetStatus status;
         bool wanted = false, contend = false, guide_hold = true;
+        bool nav_claim = false, nav_owned = false;
         bool yield = true;   /* no wanting layer has yield false (popup_blocks) */
         bool requested = false;
         bool refused = false;        /* a hold whose slot the display refused: not asked for again */

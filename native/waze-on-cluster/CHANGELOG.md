@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+During live guidance the status file refreshes once per second even for an unchanged maneuver, and `nav_live` distinguishes live guidance from the layout/turn-card example.
+
 ## 0.16.10
 
 Lanes: a manoeuvre can carry its lanes (`Maneuver::lanes`: each lane's

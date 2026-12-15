@@ -434,7 +434,7 @@ bool animation_fields(const cr::Json &j, bool of_value, Animation *a, double *an
 }
 
 /* The client-settable parameters present in j, over *p. */
-bool layer_params(const cr::Json &j, LayerParams *p, std::string *err)
+bool layer_params(const cr::Json &j, LayerParams *p, std::string *err, int64_t now_ms)
 {
     LayerParams n = *p;
     if (j.count("class") && !klass_from_name(j.at("class"), &n.klass)) {
@@ -483,6 +483,16 @@ bool layer_params(const cr::Json &j, LayerParams *p, std::string *err)
         v = *f.field ? 1 : 0;
         if (!num(j, f.key, 0, 1, &v, err)) return false;
         *f.field = v != 0;
+    }
+    if (j.count("hud_nav_claim")) {
+        double claim = 0;
+        if (!num(j, "hud_nav_claim", 0, 1, &claim, err))
+            return false;
+        if (claim != 0 && claim != 1) {
+            *err = "hud_nav_claim must be 0 or 1";
+            return false;
+        }
+        n.hud_nav_until_ms = claim == 1 ? now_ms + 3500 : -1;
     }
     *p = n;
     return true;
@@ -1089,10 +1099,10 @@ std::string Server::scene_reason(const Client &c, uint32_t layer) const
     return "scene";
 }
 
-bool Server::apply(Layer *l, const cr::Json &j, std::string *err)
+bool Server::apply(Layer *l, const cr::Json &j, std::string *err, int64_t now_ms)
 {
     LayerParams p = l->params;
-    if (!layer_params(j, &p, err))
+    if (!layer_params(j, &p, err, now_ms))
         return false;
     /* An effect layer's render state; on other layers its fields are
      * ignored (a mesh part's is set by its part message). */
@@ -1163,7 +1173,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         lp.rect.w = cv->spec().w;
         lp.rect.h = cv->spec().h;
     }
-    if (!layer_params(j, &lp, &err)) {
+    if (!layer_params(j, &lp, &err, now_ms)) {
         error(c, "layer", ref, err);
         return;
     }
@@ -2057,7 +2067,7 @@ void Server::op_on_layer(Client &c, const std::string &op, uint32_t ref, Layer *
         return;
     }
     if (op == "set") {
-        if (!apply(l, j, &err))
+        if (!apply(l, j, &err, now_ms))
             error(c, op, ref, err);
     } else if (op == "uniform") {
         op_uniform(c, ref, l, j);

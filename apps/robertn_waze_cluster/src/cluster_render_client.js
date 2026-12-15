@@ -827,6 +827,8 @@ class ClusterRender extends EventEmitter {
         if (l.kind === 'effect') setLook(l.opts, opts);
         const m = { op: 'set', ref: ref };
         this._setFields(m, opts);
+        // A live navigation lease is never cached/replayed on reconnect.
+        if (opts.hud_nav_claim !== undefined) m.hud_nav_claim = flag(opts.hud_nav_claim);
         own.forEach((k) => { if (opts[k] !== undefined) m[k] = opts[k]; });
         this._send(m);
     }

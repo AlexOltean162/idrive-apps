@@ -651,6 +651,7 @@ private:
             uint32_t others_fps = 0;
             bool visible = false, exclusive = false, prewarm = false, preload = false;
             bool contend = false, guide_hold = true, yield = true;
+            bool hud_nav_claim = false, hud_nav_stale = false;
             bool ready = false, shown = false, refused = false;
             bool have = true, clean = true, aref = false;
         } arr_snap;

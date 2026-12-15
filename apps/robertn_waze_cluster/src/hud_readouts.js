@@ -44,6 +44,7 @@ const nav = require('./hud_nav.js');
 
 const STATUS_FILE = '/run/waze-on-cluster/status.json';
 const STATUS_POLL_MS = 1000;
+const STATUS_MAX_AGE_MS = 3500;
 const UPDATE_MS = 100;
 /* the test ends by itself after this long, should the page be left open */
 const TEST_MAX_MS = 10 * 60 * 1000;
@@ -176,7 +177,9 @@ function hudMapShown(st) {
  * that the status says nothing of (a waze-on-cluster before "nav"): BMW's guidance (its arrow, lanes and exit
  * symbols) shows in the same slot the readouts take, and there is nothing to draw in its place. */
 function stepAside(st) {
-    return hudMapShown(st) || !!(st && (st.guiding === 1 || st.bmw_route === 1) && !nav.navOf(st));
+    const n = nav.navOf(st);
+    return hudMapShown(st) || !!(st && (st.guiding === 1 || st.bmw_route === 1 || st.nav_live === 1) &&
+        (!n || n.kind === 'other'));
 }
 
 /* "panel:1920x720,hud:800x480" -> { w, h } of hud, or null */
@@ -194,12 +197,19 @@ class HudReadouts extends EventEmitter {
         this._signals = o.signals;
         this._makeRender = o.render;
         this._text = o.text || require('./cluster_render_text.js');
-        this._readStatus = o.readStatus || ((cb) => fs.readFile(STATUS_FILE, 'utf8', (err, s) => {
-            let st = null;
-            if (!err) {
-                try { st = JSON.parse(s); } catch (e) { st = null; }
-            }
-            cb(st);
+        this._readStatus = o.readStatus || ((cb) => fs.stat(STATUS_FILE, (err, stat) => {
+            if (err) return cb(null);
+            const age = Date.now() - stat.mtime.getTime();
+            fs.readFile(STATUS_FILE, 'utf8', (readErr, s) => {
+                let st = null;
+                if (!readErr) {
+                    try { st = JSON.parse(s); } catch (e) { st = null; }
+                }
+                // A stale live route must yield to factory guidance.
+                if (st && st.nav_live === 1 && (age < -1000 || age > STATUS_MAX_AGE_MS))
+                    return cb({ guiding: 1, nav_live: 0 });
+                cb(st);
+            });
         }));
         this._now = o.now || Date.now;
         this._model = new HudModel();
@@ -217,6 +227,9 @@ class HudReadouts extends EventEmitter {
         this._aside = false;
         this._nav = null;       /* the route's next manoeuvre (hud_nav.js navOf), null while none */
         this._navKey = '';
+        this._navClaim = false;
+        this._claimSent = false;
+        this._claimRenew = false;
         this._mode = 'comfort'; /* the view the nav layers are placed for */
         this._blindSeen = 0;
         this._dirty = false;
@@ -343,15 +356,18 @@ class HudReadouts extends EventEmitter {
         this._cr.connect();
         this._setState('connecting');
         const poll = () => this._readStatus((st) => {
+            if (!this._cr) return;
             const aside = stepAside(st);
             const n = nav.navOf(st);
             const key = n ? JSON.stringify(n) : '';
-            if (aside !== this._aside || key !== this._navKey) {
-                this._aside = aside;
-                this._nav = n;
-                this._navKey = key;
-                this._mark(true);
-            }
+            const claim = !!(st && st.nav_live === 1 && n && n.kind !== 'other' && !aside);
+            const changed = aside !== this._aside || key !== this._navKey || claim !== this._navClaim;
+            this._aside = aside;
+            this._nav = n;
+            this._navKey = key;
+            this._navClaim = claim;
+            this._claimRenew = claim;
+            if (changed || claim) this._mark(true);
         });
         poll();
         this._poll = setInterval(poll, STATUS_POLL_MS);
@@ -377,6 +393,10 @@ class HudReadouts extends EventEmitter {
         this._fontRefs = {};
         this._shown = {};
         this._sent = {};
+        this._nav = null;
+        this._navKey = '';
+        this._aside = false;
+        this._navClaim = this._claimSent = this._claimRenew = false;
         this._setState('off');
     }
 
@@ -423,6 +443,7 @@ class HudReadouts extends EventEmitter {
         this._shown = {};
         this._sent = {};
         this._built = size;
+        this._claimSent = false;
         const fonts = this._fonts = bakedFonts(this._text.Font);
         const base = { target: 'hud', klass: 'overlay', visible: 0 };
         Object.keys(LAYOUT).forEach((name) => {
@@ -453,9 +474,18 @@ class HudReadouts extends EventEmitter {
 
     _visible(name, on) {
         const l = this._layers[name];
-        if (!l || !l.ref || this._shown[name] === on) return;
+        const arrow = name === 'navArrow';
+        const claim = arrow && on && !this._test && this._navClaim;
+        const renew = arrow && (claim !== this._claimSent || (claim && this._claimRenew));
+        if (!l || !l.ref || (this._shown[name] === on && !renew)) return;
         this._shown[name] = on;
-        this._cr.set(l.ref, { visible: on ? 1 : 0 });
+        const opts = { visible: on ? 1 : 0 };
+        if (arrow) {
+            opts.hud_nav_claim = claim ? 1 : 0;
+            this._claimSent = claim;
+            this._claimRenew = false;
+        }
+        this._cr.set(l.ref, opts);
     }
 
     _string(name, s) {

@@ -232,6 +232,12 @@ int main()
                h.alt_slot == 0x373 && h.alt_width == 480 && h.alt_height == 240 && h.alt_yield_slots == f_yield);
         h = TargetSpec();
         ok("hud_slot = auto by default as well", hud(false, {}, &h) && h.slot == 0x323 && h.alt_slot == 0x373);
+        ok("HUD scoped navigation takeover: only documented roadbook scenes, never general takeover",
+           h.hud_replace_navigation && !h.take_over_stock &&
+           h.take_over_contents == (std::vector<uint64_t>{0x01000200, 0x01000201, 0x01000210, 0x01000211}));
+        h = TargetSpec();
+        ok("HUD navigation replacement can be disabled", hud(true, {"hud_replace_navigation = 0"}, &h) &&
+           !h.hud_replace_navigation && h.take_over_contents.empty());
         h = TargetSpec();
         ok("the F Series HUD's three lines in the local conf: taken as they are, no alternate",
            hud(true, {"hud_slot = 0x373", "hud_size = 480x240", "hud_yield_slots = 0x371,0x372"}, &h) &&

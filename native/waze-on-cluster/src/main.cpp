@@ -113,7 +113,7 @@ std::string nav_json(const Maneuver &m)
 /* turn_card_blocked: why the turn card gets no manoeuvres
  * (cluster_nav_view.h), "" when nothing keeps them away; nav: nav_json's. */
 std::string status_line(const FeedStatus &s, const char *turn_card, const char *turn_card_blocked,
-                        const std::string &nav = std::string())
+                        const std::string &nav = std::string(), bool nav_live = false)
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
@@ -134,6 +134,7 @@ std::string status_line(const FeedStatus &s, const char *turn_card, const char *
            (s.guiding ? ",\"guiding\":1" : "") +
            /* and while it guides, what to draw on the HUD */
            (nav.empty() ? std::string() : ",\"nav\":" + nav) +
+           ",\"nav_live\":" + (nav_live ? "1" : "0") +
            ",\"turn_card\":" + json_escape(turn_card) +
            ",\"turn_card_x\":" + std::to_string(s.card_x) + ",\"turn_card_y\":" + std::to_string(s.card_y) +
            ",\"turn_card_scale_pct\":" + std::to_string(s.card_scale_pct) +
@@ -149,6 +150,7 @@ class Server : public Control::Handler {
 public:
     Server(MapFeeds *feeds, GuideSetting *guide, TurnCardSetting *card) : feeds_(feeds), guide_(guide), card_(card) {}
     void set_control(Control *c) { control_ = c; }
+    bool example_active() const { return choice_.example(); }
 
     /* cluster and hud turn the map on each off or on ("on"), hud also sizes
      * and places the HUD's; the map itself comes and goes with the stream.
@@ -626,7 +628,8 @@ int serve(Config cfg)
                                  turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&
                                                        feed.card_has_map(),
                                                    guidance.guiding(), guidance.nav_view()),
-                                 nav_json(feed.maneuver()));
+                                 nav_json(feed.maneuver()),
+                                 guided && guidance.guiding() == 1 && !server.example_active());
             /* The frame rate changes the status every second; the log keeps
              * to its state, reason and target, so the app's last lines are not
              * all status. */
@@ -672,10 +675,11 @@ int serve(Config cfg)
                 errs_logged_ms = now;
             }
             const bool status_changed = status != last_status_json;
-            if (status_changed) {
+            // The HUD uses the status file's mtime as a heartbeat, including
+            // while a maneuver is unchanged. Older clients ignore this refresh.
+            if (status_changed || (guided && guidance.guiding() == 1))
                 write_sibling_file(cfg.str("fifo_path"), "status.json", status);
-                last_status_json = status;
-            }
+            last_status_json = status;
             /* The framing probe and the renderer's own status (targets, the
              * map layer's writes, the upload cap), for the diagnostics. When
              * completely idle, skip the 1 s probe rebuild/rewrite and report

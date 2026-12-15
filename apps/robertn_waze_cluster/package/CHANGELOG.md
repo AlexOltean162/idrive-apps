@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The custom HUD arrow requests a short navigation-only ownership lease during live supported guidance. Preview, unknown or stale guidance does not claim the factory HUD; the lease is not replayed on reconnect. Update the renderer and Maps on cluster tool together.
+
 ## 0.7.5
 
 **Route guidance on the HUD, with the readouts**: while a route guides,

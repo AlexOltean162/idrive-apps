@@ -179,7 +179,7 @@ private:
     /* set, uniform, bind, part, transform, animate and stop. */
     void op_on_layer(Client &c, const std::string &op, uint32_t ref, Layer *l, const cr::Json &j);
     void op_uniform(Client &c, uint32_t ref, Layer *l, const cr::Json &j);
-    bool apply(Layer *l, const cr::Json &j, std::string *err);
+    bool apply(Layer *l, const cr::Json &j, std::string *err, int64_t now_ms);
     /* The loss guard's name for c's app: its hello's, "?" for none. */
     static std::string app_key(const Client &c) { return c.app.empty() ? std::string("?") : c.app; }
     /* The targets c draws on: a visible layer or scene content there. */

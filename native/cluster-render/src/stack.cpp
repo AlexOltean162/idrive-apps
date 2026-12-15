@@ -53,6 +53,9 @@ Arrangement arrange(std::vector<StackItem> items)
         r.preload = r.preload || it.preload;
         if (it.visible && it.ready)
             (i < floor ? r.suspended : r.drawn).push_back(it.id);
+        // Prewarm, hidden or suspended layers cannot take navigation ownership.
+        r.hud_nav_claim = r.hud_nav_claim || (it.visible && it.ready && i >= floor && it.hud_nav_claim);
+        r.hud_nav_stale = r.hud_nav_stale || (it.visible && it.hud_nav_stale);
         if (it.visible && (it.ready || it.prewarm)) {
             r.wanted = true;
             r.contend = r.contend || it.contend;

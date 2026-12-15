@@ -191,6 +191,7 @@ void define_keys(cld::Config *cfg)
     cfg->define("panel_take_over_stock", "0");
     cfg->define("hud_linger_ms", "3000");
     cfg->define("hud_take_over_stock", "0");
+    cfg->define("hud_replace_navigation", "1");
     /* the stock pop-up slots each target gives way to, and how long after */
     cfg->define("map_yield_slots", "0x111");
     cfg->define("panel_yield_slots", "");
@@ -395,6 +396,12 @@ bool load_targets(const cld::Config &cfg, int generation, std::vector<TargetSpec
         if (generation == 7 && name == "hud" && !hud_rules(&t, &why)) {
             log_warn("target hud left out: %s", why.c_str());
             continue;
+        }
+        // Only the four documented HUD roadbook scenes, and only with a live
+        // navigation lease. Never enable the general stock-content takeover.
+        if (generation == 7 && name == "hud" && cfg.str("hud_replace_navigation") == "1") {
+            t.hud_replace_navigation = true;
+            t.take_over_contents = {0x01000200, 0x01000201, 0x01000210, 0x01000211};
         }
         /* Only scene ids the KOMBI is known to take: others (7702, 7703)
          * made it restart the cluster and the HUD. On iDrive 8, the ones

@@ -213,13 +213,32 @@ bool SlotManager::popup_blocks(int i, int64_t now_ms)
 {
     Target &t = t_[i];
     const TargetSpec &spec = specs_[i];
-    if (!t.yield) {
+    // Navigation replacement must never override a non-navigation popup, even
+    // when another layer asks not to yield.
+    const bool nav_claim = spec.hud_replace_navigation && t.nav_claim;
+    if (!t.yield && !nav_claim) {
         if (t.popup_ms >= 0)
             log_info("target %s: a layer keeps it shown (yield 0); asking again", spec.name.c_str());
         t.popup_ms = -1;
         return false;
     }
     bool shown = false;
+    if (nav_claim) {
+        const auto own = slots_.find(spec.slot);
+        if (own != slots_.end())
+            for (const SlotInfo &r : own->second)
+                if (r.content && r.content != spec.scene_id && r.map_status && !takes(i, r.content))
+                    shown = true;
+        // Check the physical HUD's popup slots even if local settings omit one.
+        const uint64_t first = spec.slot == 0x373 ? 0x371 : 0x321;
+        for (uint64_t slot : {first, first + 1}) {
+            const auto rows = slots_.find(slot);
+            if (rows != slots_.end())
+                for (const SlotInfo &r : rows->second)
+                    if (r.content && !takes(i, r.content) && (r.map_status == 1 || r.map_status == 2))
+                        shown = true;
+        }
+    }
     /* Stock content parked behind ours in our own slot (the HMI mapped its
      * content after ours: Google Maps' turn cards on the HUD) - a target
      * that doesn't contend gives way to it, or the HMI moves that content
@@ -265,10 +284,11 @@ bool SlotManager::yields(int i, int64_t now_ms)
     return true;
 }
 
-void SlotManager::want(int i, bool wanted, bool contend, bool guide_hold, bool yield, bool preload)
+void SlotManager::want(int i, bool wanted, bool contend, bool guide_hold, bool yield, bool preload, bool hud_nav_claim)
 {
     t_[i].wanted = wanted && !t_[i].refused;
-    t_[i].contend = t_[i].wanted && contend;
+    t_[i].nav_claim = t_[i].wanted && specs_[i].hud_replace_navigation && hud_nav_claim;
+    t_[i].contend = t_[i].wanted && (contend || t_[i].nav_claim);
     t_[i].guide_hold = guide_hold;
     t_[i].yield = yield;
     t_[i].preload = preload && !t_[i].refused;
@@ -668,6 +688,7 @@ void SlotManager::set(int i, TargetState s, Holder h, const std::string &reason,
 void SlotManager::take_down(int i, int64_t now_ms)
 {
     Target &t = t_[i];
+    t.nav_owned = false;
     if (!t.requested && !t.kept && !t.loaded)
         return;
     if (port_->available()) {
@@ -1290,11 +1311,18 @@ void SlotManager::take_over(int i, int64_t now_ms)
 {
     Target &t = t_[i];
     const TargetSpec &spec = specs_[i];
-    if (!spec.take_over_stock || !t.contend || (now_ms < t.takeover_ms && !t.lock_takeover))
+    const bool nav_take = spec.hud_replace_navigation && t.nav_claim;
+    if ((!spec.take_over_stock && !nav_take) || !t.contend || (now_ms < t.takeover_ms && !t.lock_takeover))
         return;
     const SlotInfo *row = holder_row(i);
     if (!row || holder_of(row->content, row->slot) != Holder::Stock)
         return;
+    // The HUD may never unmap a non-roadbook scene, or take over without
+    // a current navigation lease. This check is independent of popup logic.
+    if (spec.hud_replace_navigation && (!nav_take || !takes(i, row->content) || locked(i)))
+        return;
+    if (nav_take)
+        t.nav_owned = true;
     /* Copies: a take-over's answer can replace the rows. */
     std::vector<SlotInfo> unmapped(1, *row), behind;
     if (!spec.follows.empty()) {
@@ -1824,11 +1852,23 @@ void SlotManager::tick(int64_t now_ms)
             continue;
         }
 
+        // The last real navigation layer has gone (or its lease expired).
+        // Release immediately even when gear/RPM or another overlay still wants
+        // the HUD, so the HMI can restore the roadbook scene it parked behind us.
+        if (spec.hud_replace_navigation) {
+            if (t.nav_owned && !t.nav_claim) {
+                log_info("target hud: navigation lease ended; releasing to stock guidance");
+                release(i, now_ms);
+                continue;
+            }
+            if (t.nav_claim && (t.requested || t.kept || t.loaded))
+                t.nav_owned = true;
+        }
         /* Stock content shown in a slot the target gives way to (a pop-up,
          * the assisted driving view), or (on such a target) stock content
          * parked behind it while it doesn't contend: out of the display at
          * once and not asked for until it has gone. */
-        if (!spec.yield_slots.empty()) {
+        if (!spec.yield_slots.empty() || (spec.hud_replace_navigation && t.nav_claim)) {
             if (t.wanted && popup_blocks(i, now_ms)) {
                 if (s == TargetState::Acquiring || s == TargetState::Parked || s == TargetState::Shown ||
                     s == TargetState::Lingering || t.kept || (t.loaded && !t.load_done)) {
@@ -2055,7 +2095,7 @@ int64_t SlotManager::wake_in_ms(int64_t now_ms) const
                 at(t.since_ms + kStartTimeoutMs);
             break;
         case TargetState::Parked:
-            if (specs_[i].take_over_stock && t.contend)
+            if ((specs_[i].take_over_stock || (specs_[i].hud_replace_navigation && t.nav_claim)) && t.contend)
                 at(t.takeover_ms);
             at(slot_poll_ms_);
             break;

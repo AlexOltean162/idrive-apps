@@ -253,7 +253,7 @@ struct Rig {
     FakeScenes scenes;
     SlotManager m{&port, &scenes};
     int64_t now = 100000;
-    explicit Rig(std::vector<uint64_t> map_yield_slots = {})
+    explicit Rig(std::vector<uint64_t> map_yield_slots = {}, bool hud_nav = false)
     {
         TargetSpec map;
         map.name = "map"; map.slot = kMapSlot; map.scene_id = kMapScene; map.width = 1088; map.height = 480;
@@ -265,6 +265,11 @@ struct Rig {
         panel.height = 720; panel.linger_ms = 3000;
         TargetSpec hud;
         hud.name = "hud"; hud.slot = kHudSlot; hud.scene_id = kPanelScene; hud.width = 800; hud.height = 480;
+        if (hud_nav) {
+            hud.hud_replace_navigation = true;
+            hud.take_over_contents = {0x01000200, 0x01000201, 0x01000210, 0x01000211};
+            hud.yield_slots = {0x321, 0x322};
+        }
         m.add(map);
         m.add(panel);
         m.add(hud);
@@ -1070,6 +1075,46 @@ static void take_over()
     p.run(10000);
     ok("a target without take_over_stock never unmaps", joined().find("take over") == std::string::npos &&
                                                            p.state(1) == TargetState::Parked);
+}
+
+static void hud_navigation_takeover()
+{
+    const uint64_t roadbook = 0x01000210, popup = 0x01000600;
+    Rig r({}, true);
+    r.m.want(2, true, false, true, true, false, true);
+    r.m.tick(r.now);
+    r.rows(kHudSlot, 2, {{roadbook, 1}, {kPanelScene, 3}});
+    r.m.on_parked(kPanelScene, r.now);
+    joined();
+    r.m.tick(r.now);
+    ok("HUD live claim takes only the stock roadbook", joined().find("take over hud 0x1000210") != std::string::npos);
+    r.rows(kHudSlot, 2, {{kPanelScene, 1}, {roadbook, 3}});
+    r.m.on_shown(kPanelScene, r.now);
+    r.m.tick(r.now);
+    joined();
+    r.m.want(2, true, false);
+    r.m.tick(r.now);
+    ok("HUD claim ended: releases without linger", joined().find("release hud") != std::string::npos && !r.m.requested(2));
+
+    Rig s({}, true);
+    s.m.want(2, true, false, true, false, false, true);
+    s.m.tick(s.now);
+    s.rows(kHudSlot, 2, {{popup, 1}, {kPanelScene, 3}});
+    s.m.on_parked(kPanelScene, s.now);
+    joined();
+    s.m.tick(s.now);
+    const std::string c = joined();
+    ok("HUD navigation claim always yields to non-roadbook content", c.find("take over") == std::string::npos &&
+        c.find("release hud") != std::string::npos && !s.m.requested(2));
+
+    Rig n({}, true);
+    n.m.want(2, true, true);
+    n.m.tick(n.now);
+    n.rows(kHudSlot, 2, {{roadbook, 1}, {kPanelScene, 3}});
+    n.m.on_parked(kPanelScene, n.now);
+    joined();
+    n.m.tick(n.now);
+    ok("HUD no live lease: generic contend cannot unmap navigation", joined().find("take over") == std::string::npos);
 }
 
 /* The map shown, then a lock (a door-open or check-control warning):
@@ -5189,6 +5234,7 @@ int main()
     parked_then_shown();
     hidden_slot();
     take_over();
+    hud_navigation_takeover();
     lock_then_take_overs();
     brief_shows_back_off();
     take_overs_restart_when_shown();

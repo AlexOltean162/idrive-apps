@@ -43,6 +43,7 @@ struct StackItem {
     bool visible = true, ready = false, exclusive = false, prewarm = false, contend = false, guide_hold = true;
     bool yield = true, preload = false;
     bool shown = true;   /* its pixels are on the display (Layer::on_display) */
+    bool hud_nav_claim = false, hud_nav_stale = false;
 };
 
 struct Arrangement {
@@ -50,6 +51,7 @@ struct Arrangement {
     std::vector<uint32_t> drawn;       /* visible, ready and not below a drawn, shown exclusive layer */
     std::vector<uint32_t> suspended;   /* visible and ready, but below a drawn, shown exclusive layer */
     bool wanted = false, contend = false, guide_hold = true, yield = true, preload = false;
+    bool hud_nav_claim = false, hud_nav_stale = false;
 };
 
 Arrangement arrange(std::vector<StackItem> items);

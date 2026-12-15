@@ -2270,6 +2270,8 @@ bool Compositor::arrangement_needed(int64_t now_ms) const
         if (p.klass != s.klass || p.z != s.z || p.others_fps != s.others_fps || p.visible != s.visible ||
             p.exclusive != s.exclusive || p.prewarm != s.prewarm || p.preload != s.preload ||
             p.contend != s.contend || p.guide_hold != s.guide_hold || p.yield != s.yield ||
+            (p.hud_nav_until_ms > now_ms) != s.hud_nav_claim ||
+            (p.hud_nav_until_ms >= 0 && p.hud_nav_until_ms <= now_ms) != s.hud_nav_stale ||
             l.ready(now_ms) != s.ready || (l.on_display() && !e.fx_wait) != s.shown || !l.refusal().empty() != s.refused)
             return true;
         if (!e.binds.empty() && (assets_have(e) != s.have || assets_clean(e) != s.clean ||
@@ -2320,6 +2322,8 @@ void Compositor::arrange(int64_t now_ms)
             s.prewarm = p.prewarm;
             s.preload = p.preload;
             s.contend = p.contend;
+            s.hud_nav_claim = p.hud_nav_until_ms > now_ms;
+            s.hud_nav_stale = p.hud_nav_until_ms >= 0 && p.hud_nav_until_ms <= now_ms;
             s.guide_hold = p.guide_hold;
             s.yield = p.yield;
             s.ready = l.ready(now_ms);
@@ -2339,6 +2343,8 @@ void Compositor::arrange(int64_t now_ms)
             it.prewarm = p.prewarm;
             it.preload = p.preload;
             it.contend = p.contend;
+            it.hud_nav_claim = s.hud_nav_claim;
+            it.hud_nav_stale = s.hud_nav_stale;
             it.guide_hold = p.guide_hold;
             it.yield = p.yield;
             it.shown = s.shown;
@@ -2356,13 +2362,20 @@ void Compositor::arrange(int64_t now_ms)
             /* The target's scene is the content's file: it wants the
              * target, and every layer waits (state()) unless they are
              * drawn over the file. */
-            if (layers_wait((int)ti))
+            if (layers_wait((int)ti)) {
                 t.arr.drawn.clear();
+                t.arr.hud_nav_claim = false;
+            }
             t.arr.wanted = true;
             t.arr.contend = t.arr.contend || scenes_[sc].contend;
         }
         fade((int)ti, t, now_ms);
-        slots_->want((int)ti, t.arr.wanted, t.arr.contend, t.arr.guide_hold, t.arr.yield, t.arr.preload);
+        // A frozen app can leave visible layers on its open socket. An
+        // expired navigation claim must release the whole HUD, not leave the
+        // stale arrow or its distance visible with the factory scene hidden.
+        const bool nav_stale = slots_->targets()[ti].hud_replace_navigation && t.arr.hud_nav_stale;
+        slots_->want((int)ti, !nav_stale && t.arr.wanted, t.arr.contend, t.arr.guide_hold,
+                     t.arr.yield, !nav_stale && t.arr.preload, !nav_stale && t.arr.hud_nav_claim);
         if (!t.graph)
             continue;
         const bool cv = t.composite && t.composite->attached();
@@ -3424,9 +3437,13 @@ int64_t Compositor::wake_in_ms(int64_t now_ms) const
         const double frac = fx_tokens_ - std::floor(fx_tokens_);
         at(std::max<int64_t>(1, (int64_t)((1.0 - frac) * shader_pace_ms_ + 0.999)));
     }
-    for (const auto &kv : layers_)
-        if (slots_->flushing(kv.second.layer->target()))
-            at(kv.second.layer->wake_in_ms(now_ms));
+    for (const auto &kv : layers_) {
+        const Layer &l = *kv.second.layer;
+        if (l.params.hud_nav_until_ms > now_ms)
+            at(l.params.hud_nav_until_ms - now_ms);
+        if (slots_->flushing(l.target()))
+            at(l.wake_in_ms(now_ms));
+    }
     if (!canvases_.empty())
         for (const auto &ck : canvases_)
             for (const auto &kv : ck.second.layers)
