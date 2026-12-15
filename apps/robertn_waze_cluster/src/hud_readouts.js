@@ -477,7 +477,8 @@ class HudReadouts extends EventEmitter {
         const upper = this._split && (name === 'navArrow' || name === 'navDist');
         const w = limit(at.w === undefined ? r.w : at.w, Math.min(8, r.w), upper ? 400 : BASE_W);
         const h = limit(at.h === undefined ? height : at.h, name === 'gearLine' ? 1 : Math.min(8, height), name === 'gearLine' ? 8 : upper ? 150 : BASE_H);
-        let x = limit(at.x, 0, BASE_W - w);
+        /* the left glow mirrors the right: a size change keeps its inner (right) edge */
+        let x = limit(name === 'glowL' ? at.x + r.w - w : at.x, 0, BASE_W - w);
         let top = limit(at.y, 0, BASE_H - h);
         if (upper) {
             top = limit(top, 0, Math.max(0, 150 - h));
@@ -485,8 +486,14 @@ class HudReadouts extends EventEmitter {
         }
         // Keep custom content clear of the factory speed column. Side
         // markers retain their paired edge placement.
+        // Something laid out above the column (lanes, the rev band) stays
+        // above it when moved or grown, rather than jumping right onto the
+        // arrow; anything else moves right of it.
         if (name === 'glowL') x = Math.min(x, Math.max(0, 152 - w));
-        else if (top + h > 150 && top < 380) x = Math.max(352, x);
+        else if (top + h > 150 && top < 380 && x < 352) {
+            if (y + height <= 150 && h <= 150) top = 150 - h;
+            else x = 352;
+        }
         const rect = { x: Math.round(x * sx), y: Math.round(top * sy),
             w: Math.max(1, Math.round(Math.min(w, name === 'glowL' ? 152 - x : BASE_W - x) * sx)), h: Math.max(1, Math.round(h * sy)) };
         return rect;
@@ -711,6 +718,8 @@ class HudReadouts extends EventEmitter {
         f.dur = ms;
         const end = this._look(name, to);
         const prop = l.text ? 'u_color' : 'u_alpha';
+        /* a text's u_color is premultiplied (the service does that for color(), not for an animation) */
+        const key = (c) => l.text ? [c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3]] : c;
         if (!ms || typeof this._cr.animate !== 'function') {
             if (l.anim && typeof this._cr.stop === 'function') this._cr.stop(l.ref, l.anim);
             l.anim = 0;
@@ -723,7 +732,7 @@ class HudReadouts extends EventEmitter {
         if (l.text) l.text.color(end);
         else this._cr.uniform(l.ref, prop, end);
         l.anim = this._cr.animate(l.ref, { anim: l.anim, property: 'uniform', name: prop,
-            keys: [[0].concat(start), [Math.round(ms)].concat(end)], loop: 0,
+            keys: [[0].concat(key(start)), [Math.round(ms)].concat(key(end))], loop: 0,
             interp: this._cr.curves ? 'ease_in_out' : 'linear' });
     }
 

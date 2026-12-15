@@ -92,11 +92,20 @@ int main()
         ok("destination far: shut", !a.open(0));
         a.update(m(Maneuver::ArriveLeft, "150 m"), 100);
         ok("destination threshold: opens", a.open(100));
-        HudGate j;
-        Maneuver junction = m(Maneuver::Right, "180 m");
+        HudGateConfig jc;
+        jc.turn_m = 250;
+        jc.complex_m = 400;
+        HudGate j(jc);
+        Maneuver junction = m(Maneuver::Right, "380 m");
         junction.roads = {-90, 0, 90};
         j.update(junction, 0);
-        ok("complex junction near: map opens", j.open(0));
+        ok("an ordinary crossroads is not complex: shut at 380 m", !j.open(0));
+        junction.roads = {-135, -45, 0, 90};
+        j.update(junction, 50);
+        ok("complex junction near: map opens", j.open(50));
+        HudGate never;   /* turn_m 0: turns never */
+        never.update(junction, 0);
+        ok("turns never open it: complex ones neither", !never.open(0));
         j.update(m(Maneuver::ExitLeft, "100 m"), 100);
         ok("exit immediately yields, no linger over lane guidance", !j.open(100));
         HudGateConfig c;

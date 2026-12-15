@@ -1112,6 +1112,77 @@ test('signals: MDrive programme tracks D to S to M to D', () => {
 });
 
 /* the unit links only the modules mgu-app.json lists: a module the app requires and it doesn't is refused at install */
+test('drawing: a text\'s fade animates its colour premultiplied, as the service draws it', async () => {
+    const x = rig('hud:800x480');
+    const anims = [];
+    x.r._fadeMs = 200;
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    x.cr().animate = (ref, o) => { anims.push(Object.assign({ ref: ref }, o)); return o.anim || anims.length; };
+    x.send({ stage: 'D', gear: 4, mode: 'comfort' });
+    x.r._draw();
+    const a = anims.filter((m) => m.ref === x.r._layers.gear.ref).pop();
+    const c = x.r._fx.gear.color;
+    assert.deepStrictEqual(a.keys[0].slice(1), [0, 0, 0, 0], 'from nothing, not from full brightness');
+    assert.deepStrictEqual(a.keys[1].slice(1), [c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3]]);
+    x.r.setEnabled(false);
+});
+
+test('layout: moving or growing what sits above BMW\'s speed keeps it above, not pushed onto the arrow', async () => {
+    const x = rig('hud:800x480', null, lay.move(lay.normalize(null), 'nav', 0, 1));
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    const lanes = x.r._rect('navLanes', x.r._layoutOf('navLanes'));
+    assert.strictEqual(lanes.x, LAYOUT.navLanes.x, 'the lanes stay left of the arrow');
+    assert(lanes.y + lanes.h <= 150, 'and above the speed column');
+    x.r.setEnabled(false);
+    /* what is laid out beside the column still moves right of it */
+    const g = rig('hud:800x480');
+    g.r.setEnabled(true);
+    await until('ready', () => g.r.state() === 'waiting');
+    assert(g.r._rect('gear', { x: 200, y: 200, w: 100, h: 40 }).x >= 352);
+    g.r.setEnabled(false);
+});
+
+test('layout: narrower blind-spot glows keep their inner edges, the pair symmetric', async () => {
+    const x = rig('hud:800x480', null, lay.resize(lay.normalize(null), 'blind', 'width', -20));
+    x.r.setEnabled(true);
+    await until('ready', () => x.r.state() === 'waiting');
+    const l = x.r._rect('glowL', x.r._layoutOf('glowL'));
+    const r = x.r._rect('glowR', x.r._layoutOf('glowR'));
+    assert.deepStrictEqual([l.x + l.w, l.w, r.x, r.w], [LAYOUT.glowL.x + LAYOUT.glowL.w, 20, LAYOUT.glowR.x, 20]);
+    x.r.setEnabled(false);
+});
+
+test('mirror lamps: stopped and started while still connecting: one link, the old one shut down', async () => {
+    const { MirrorLamps } = require('../src/hud_mirror.js');
+    const made = [];
+    const build = () => {
+        const p = { shut: false, subs: 0, init: () => Promise.resolve(),
+            sendTasuResponse: { subscribe: () => { p.subs++; return Promise.resolve(); } },
+            sendTasuRequest: () => Promise.resolve({}), shutdown: () => { p.shut = true; } };
+        let go;
+        p.waitUntilAvailable = () => new Promise((res) => { go = res; });
+        p.go = () => go();
+        made.push(p);
+        return Promise.resolve(p);
+    };
+    const m = new MirrorLamps({ build: build, onChange: () => {} });
+    m.start();
+    await until('first connecting', () => made.length === 1 && made[0].go);
+    m.stop();
+    m.start();
+    await until('second connecting', () => made.length === 2);
+    await sleep(10);
+    made[0].go();
+    made[1].go();
+    await until('ready', () => m._p === made[1]);
+    await sleep(10);
+    assert(made[0].shut, 'the link from before the stop is shut down');
+    assert(!made[1].shut && m._p === made[1]);
+    m.stop();
+});
+
 test('packaging: every app module a module requires is in mgu-app.json', () => {
     const fs = require('fs');
     const path = require('path');

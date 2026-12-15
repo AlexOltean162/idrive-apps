@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Fixes: text fades (the gear, distances, road names) now ease in and out
+instead of jumping to full brightness, the colour animated premultiplied as
+cluster-render draws it. Moving or growing route guidance or the rev band
+on the layout page keeps them above BMW's speed instead of pushing the
+lanes onto the arrow. Narrower blind-spot glows stay symmetric. Switching
+the readouts off and on while the mirror lamps' diagnostic link is still
+connecting no longer leaves a second link and its retries running.
+
 ## 0.7.13
 
 Expire HUD navigation snapshots when the remaining phone evidence expires. Retain the previous age limit with older tools.

@@ -97,6 +97,8 @@ class MirrorLamps {
     start() {
         if (!this._stopped) return;
         this._stopped = false;
+        /* a connection still under way from before the last stop is not ours any more */
+        this._gen = (this._gen || 0) + 1;
         this._connect(RETRY_MS);
         this._timer = setInterval(() => this._tick(), 100);
         if (this._timer.unref) this._timer.unref();
@@ -104,6 +106,7 @@ class MirrorLamps {
 
     stop() {
         this._stopped = true;
+        this._gen = (this._gen || 0) + 1;
         clearInterval(this._timer);
         clearTimeout(this._retry);
         if (this._pending) clearTimeout(this._pending.timer);
@@ -129,27 +132,30 @@ class MirrorLamps {
 
     _connect(retryMs) {
         if (this._stopped) return;
+        const gen = this._gen;
+        const gone = () => this._stopped || gen !== this._gen;
         let p = null;
         Promise.resolve()
             .then(() => this._build(IFACE, INSTANCE))
             .then((x) => { if (!x) throw new Error('no proxy'); p = x; return p.init(); })
             .then(() => (typeof p.waitUntilAvailable === 'function' ? p.waitUntilAvailable(AVAILABLE_MS) : null))
             .then(() => {
-                if (this._stopped) { if (p.shutdown) p.shutdown(); return; }
-                const on = (v) => this._receive(v);
+                if (gone()) { if (p.shutdown) p.shutdown(); return; }
+                const on = (v) => { if (!gone()) this._receive(v); };
                 if (p.sendTasuResponse && typeof p.sendTasuResponse.subscribe === 'function') return Promise.resolve(p.sendTasuResponse.subscribe(on)).then(() => p);
                 if (typeof p.subscribe === 'function') return Promise.resolve(p.subscribe({ name: 'sendTasuResponse', onReceive: on })).then(() => p);
                 throw new Error('no sendTasuResponse');
             })
             .then((x) => {
-                if (!x || this._stopped) return;
+                if (!x) return;
+                if (gone()) { if (typeof x.shutdown === 'function') Promise.resolve().then(() => x.shutdown()).catch(() => {}); return; }
                 this._p = x;
                 this._reason = 'ready';
                 this._log.info('HUD readouts: blind spot from the mirror lamps (BDC D347) ready');
             })
             .catch((e) => {
                 if (p && typeof p.shutdown === 'function') Promise.resolve().then(() => p.shutdown()).catch(() => {});
-                if (this._stopped) return;
+                if (gone()) return;
                 this._reason = 'diagnostic link unavailable';
                 this._log.info(`HUD readouts: mirror lamps unavailable (${e && e.message}); again in ${Math.round(retryMs / 1000)} s`);
                 this._retry = setTimeout(() => this._connect(Math.min(retryMs * 2, RETRY_MAX_MS)), retryMs);

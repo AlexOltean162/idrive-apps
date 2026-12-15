@@ -337,34 +337,34 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
                 gone(CarPlay);
                 return false;
             }
-            // Never reuse an index across a recalculation, terminal state or silence.
-            // Descriptions can precede the very first list.
+            // Never reuse an index across a recalculation or a terminal
+            // state. Leaving route set (1) for any other state, or a
+            // repeated 0 or 2, clears the route; coming back to 1 keeps what
+            // was staged since (descriptions and the list can come during
+            // loading or rerouting, before or after the state update), so a
+            // route that arrives over several updates is not lost.
+            // Silence only ages the data: the phone describes each
+            // manoeuvre once, so a quiet stretch (a long road, a light) must
+            // not delete descriptions it will not send again. Stale data
+            // cannot claim the HUD (the clocks below), it just comes back
+            // with the next update.
             const bool expired = s.session_at >= 0 && (now < s.session_at || now - s.session_at > 3000);
-            const bool boundary = (u.fields & kUpdateState) &&
+            const bool boundary = (u.fields & kUpdateState) && u.state != 1 &&
                 (u.state == 0 || u.state == 2 || ((update_.fields & kUpdateState) && update_.state != u.state));
-            if (s.at >= 0 && (now < s.at || now - s.at > 3000)) {
-                maneuvers_.clear();
-                update_.fields &= ~kUpdateDistanceText;
-                update_.list.clear();
-                // Keep the expired timestamp as a tombstone until a new
-                // list. A state pulse must not turn a lost turn into cruise.
-                s.empty_at = -1;
-            }
-            if (expired || boundary) {
-                // Initial descriptions may arrive between loading and route
-                // set. Keep only those staged after the old route was cleared,
-                // and only when this update supplies the new list.
-                const bool staged = !expired && u.state == 1 && update_.list.empty() &&
-                                    (u.fields & kUpdateList) && !u.list.empty();
+            if (boundary) {
                 update_ = CarPlayUpdate();
-                if (!staged) maneuvers_.clear();
-                s.at = s.empty_at = s.session_at = s.unresolved_at = -1;
+                maneuvers_.clear();
             }
+            if (expired || boundary)
+                s.at = s.empty_at = s.session_at = s.unresolved_at = -1;
             if (u.fields & (kUpdateState | kUpdateList | kUpdateDistanceText | kUpdateDistance)) s.session_at = now;
             if ((u.fields & kUpdateList) && u.list.empty() && !update_.list.empty()) maneuvers_.clear();
             if ((u.fields & kUpdateList) && u.list != update_.list && !(u.fields & kUpdateDistanceText))
                 update_.fields &= ~kUpdateDistanceText;
-            if ((u.fields & kUpdateList) || ((u.fields & kUpdateDistanceText) && !update_.list.empty())) s.at = now;
+            /* the current turn's own distance, or a new list, renews it */
+            if ((u.fields & kUpdateList) ||
+                ((u.fields & (kUpdateDistanceText | kUpdateDistance)) && !update_.list.empty()))
+                s.at = now;
             /* fields an update leaves out keep their last value */
             if (u.fields & kUpdateState)
                 update_.state = u.state;

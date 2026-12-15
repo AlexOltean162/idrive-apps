@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Fix: the end of a HUD navigation lease that never took BMW's roadbook over
+(calculating, a quiet stretch, a short gap in the phone's guidance) no
+longer takes the whole HUD down while the gear and car-ahead readouts
+still want it, so they stop blinking out and fading back in. A lease that
+did take the roadbook over, or whose app froze or went, still releases at
+once.
+
 ## 0.9.11
 
 Add optional numeric HUDNAV slot and lease diagnostics. Preserve the four roadbook IDs and warning priority.

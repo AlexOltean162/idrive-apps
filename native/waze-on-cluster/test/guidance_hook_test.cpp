@@ -387,6 +387,35 @@ int main()
         ok("repeated unresolved index eventually returns to factory", !lost.carplay(1, 4000).eligible(true, true));
         feed(&lost, maneuver(77, 2, "D"), 100, 4001);
         ok("a late matching detail restores a fresh turn", lost.carplay(1, 4001).eligible(true, true));
+        /* The phone describes a manoeuvre once. A long road with only its
+         * distance counting down, a quiet stretch, a reroute in steps: the
+         * turn comes back from the next update, never re-described. */
+        PhoneGuidance r;
+        feed(&r, update(1, "12 km", 2, {5}), 100, 0);
+        feed(&r, maneuver(5, 2, "M50"), 100, 1);
+        bool counting = true;
+        for (int t = 1000; t <= 60000; t += 1000) {
+            feed(&r, update(1, "", 2, {5}, 4), 100, t);
+            counting = counting && r.carplay(1, t + 999).eligible(true, true);
+        }
+        ok("only the distance number for a minute: the turn stays", counting);
+        ok("a quiet stretch ages it out", !r.carplay(1, 65000).eligible(true, true));
+        feed(&r, update(1, "", 2, {5}, 4), 100, 70000);
+        ok("the next distance after silence brings the turn back, not re-described",
+           r.carplay(1, 70000).eligible(true, true) && !r.list(PhoneGuidance::CarPlay).empty() &&
+           r.list(PhoneGuidance::CarPlay).front().road == "M50");
+        feed(&r, update(1, "", 2, {5}, 1 | 8), 100, 75000);
+        ok("distance text alone after a gap too", r.carplay(1, 75000).eligible(true, true));
+        feed(&r, update(5, "", 2, {}, 1), 100, 76000);
+        feed(&r, maneuver(9, 1, "N7"), 100, 76001);
+        feed(&r, update(1, "", 2, {}, 1), 100, 76002);
+        ok("rerouting clears the old turn", !r.carplay(1, 76002).turn);
+        feed(&r, update(1, "300", 2, {9}), 100, 76003);
+        ok("a reroute in steps (detail, state, then list) keeps the new turn",
+           r.carplay(1, 76003).turn && r.list(PhoneGuidance::CarPlay).front().road == "N7");
+        feed(&r, update(5, "", 2, {}, 1), 100, 77000);
+        feed(&r, update(1, "300", 2, {5}), 100, 77001);
+        ok("an index from before the reroute is not reused", !r.carplay(1, 77001).turn);
         feed(&q, update(5, "", 2, {}), 100, 70);
         ok("rerouting is not quiet", !q.quiet(1, 70));
         feed(&q, someip(11, event_list({})), 200, 80);

@@ -694,7 +694,7 @@ void SlotManager::set(int i, TargetState s, Holder h, const std::string &reason,
 void SlotManager::take_down(int i, int64_t now_ms)
 {
     Target &t = t_[i];
-    t.nav_owned = false;
+    t.nav_owned = t.nav_leased = false;
     if (!t.requested && !t.kept && !t.loaded)
         return;
     if (port_->available()) {
@@ -1876,16 +1876,24 @@ void SlotManager::tick(int64_t now_ms)
                      (unsigned long long)spec.slot, int(t.nav_claim), t.nav_claim ? "lease-start" : "lease-end");
         }
         // The last real navigation layer has gone (or its lease expired).
-        // Release immediately even when gear/RPM or another overlay still wants
-        // the HUD, so the HMI can restore the roadbook scene it parked behind us.
+        // After we took a roadbook over (take_over sets nav_owned), or when
+        // nothing else wants the HUD (the app frozen or gone): release at
+        // once, without linger, so the HMI can bring the roadbook back and
+        // no stale arrow stays. A lease that took nothing over, with gear
+        // or another overlay still wanting the HUD, leaves it as it is:
+        // stock content parked behind is yielded to as without a lease,
+        // instead of every short gap in the phone's guidance taking the
+        // readouts down and fading them in again.
         if (spec.hud_replace_navigation) {
-            if (t.nav_owned && !t.nav_claim) {
+            if (!t.nav_claim && (t.nav_owned || (t.nav_leased && !t.wanted))) {
                 log_info("target hud: navigation lease ended; releasing to stock guidance");
                 release(i, now_ms);
                 continue;
             }
-            if (t.nav_claim && (t.requested || t.kept || t.loaded))
-                t.nav_owned = true;
+            if (!t.nav_claim)
+                t.nav_leased = false;
+            else if (t.requested || t.kept || t.loaded)
+                t.nav_leased = true;
         }
         /* Stock content shown in a slot the target gives way to (a pop-up,
          * the assisted driving view), or (on such a target) stock content

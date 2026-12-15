@@ -1096,6 +1096,21 @@ static void hud_navigation_takeover()
     r.m.tick(r.now);
     ok("HUD claim ended: releases without linger", joined().find("release hud") != std::string::npos && !r.m.requested(2));
 
+    /* A silent lease (calculating, a quiet stretch) that never took a
+     * roadbook over: its end leaves the readouts' HUD alone. */
+    Rig q({}, true);
+    q.m.want(2, true, false, true, true, false, true);
+    q.m.tick(q.now);
+    q.rows(kHudSlot, 2, {{kPanelScene, 1}});
+    q.m.on_shown(kPanelScene, q.now);
+    q.m.tick(q.now);
+    const std::string held = joined();
+    q.m.want(2, true, false);
+    q.m.tick(q.now);
+    ok("HUD lease ended without a takeover: no release, the overlays stay",
+       held.find("take over") == std::string::npos && joined().find("release hud") == std::string::npos &&
+       q.m.requested(2));
+
     Rig s({}, true);
     s.m.want(2, true, false, true, false, false, true);
     s.m.tick(s.now);

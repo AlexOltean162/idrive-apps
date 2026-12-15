@@ -601,14 +601,14 @@ int serve(Config cfg)
         }
         const VideoProducer::StreamState st = producer.update_live(live, now);
         const bool transport = live && !st.frozen && !st.stream_lost;
-        if (guided && provider == 1 && last_live && !live) guidance.disconnect_carplay();
         const auto &cp = guidance.carplay();
         const bool valid = guided && !server.example_active() && !guidance.bmw_route() && guidance.guiding() == 1;
         const bool supported = feed.maneuver().kind != Maneuver::None && hud_route_supported(feed.maneuver());
         // CarPlay needs its own credential-checked hook. A BMW route-box echo
         // or a running process is never proof of a projected route.
         const bool phone = valid && (provider == 1 ? cp.eligible(transport, supported)
-                                                   : provider == 2 && guidance.fresh(provider));
+                                                   : provider == 2 && transport && guidance.on_hook() &&
+                                                         guidance.fresh(provider));
         const bool quiet = phone && (provider == 1 ? cp.silent()
             : transport && guidance.quiet() && feed.maneuver().kind == Maneuver::None);
         feed.set_quiet(quiet);

@@ -746,6 +746,7 @@ private:
         bool wanted = false, contend = false, guide_hold = true;
         bool trace_claim = false;
         bool nav_claim = false, nav_owned = false;
+        bool nav_leased = false;   /* a claim was live while we held the HUD */
         bool yield = true;   /* no wanting layer has yield false (popup_blocks) */
         bool requested = false;
         bool refused = false;        /* a hold whose slot the display refused: not asked for again */

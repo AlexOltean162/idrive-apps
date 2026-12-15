@@ -19,7 +19,8 @@
  *                 default: never, BMW's exit sign and lanes stay
  *   turn_m        any other turn; 0: turns never open it
  *
- * Complex turns with supplied junction geometry use complex_m; arrival uses arrival_m.
+ * Complex turns (four or more other roads reported) use complex_m when turns
+ * open it at all; arrival uses arrival_m.
  * Straight on and unknown instructions never open the gate. The same manoeuvre (kind,
  * exit, side and road) keeps it open while its distance is up to a quarter
  * past the threshold (GPS jitter) or not shown (the navigation's "now").
@@ -169,7 +170,11 @@ public:
         case Maneuver::SharpLeft:
         case Maneuver::SlightRight:
         case Maneuver::Right:
-        case Maneuver::SharpRight: return m.roads.size() >= 3 && cfg_.complex_m > cfg_.turn_m ? cfg_.complex_m : cfg_.turn_m;
+        case Maneuver::SharpRight:
+            /* turn_m 0: turns never. An ordinary crossroads already reports
+             * three other roads; complex is more than that. */
+            if (!cfg_.turn_m) return 0;
+            return m.roads.size() >= 4 && cfg_.complex_m > cfg_.turn_m ? cfg_.complex_m : cfg_.turn_m;
         default: return 0;
         }
     }

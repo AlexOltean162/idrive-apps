@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+Fixes: CarPlay's guidance is no longer lost mid-route. The current turn
+stays fresh on updates that carry only its distance (a long road counting
+down); a quiet stretch only ages the data, and the next update brings the
+turn back, since the phone describes each manoeuvre once and would not
+send it again. A reroute that arrives over several updates (descriptions,
+then route set, then the list) keeps its new turns. A short video stall no
+longer wipes the guidance (the stream still has to be live to claim the
+HUD). Android Auto claims the HUD only from its own hook with a live
+stream, not from BMW's route box alone. hud_junction_turn_m 0 means turns
+never open the HUD map again, complex junctions included, and only a
+junction with four or more other roads counts as complex (an ordinary
+crossroads reports three).
+
 ## 0.16.17
 
 Separate credential-checked CarPlay session and turn freshness. Keep verified calculation and rerouting quiet, clear stale directions and report remaining evidence lifetime. Add opt-in HUDNAV diagnostics.
