@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Fix the source package manifest to include `hud_mirror.js`, allowing the head unit to resolve the app's local module imports during installation.
+
 ## 0.7.6
 
 The custom HUD arrow requests a short navigation-only ownership lease during live supported guidance. Preview, unknown or stale guidance does not claim the factory HUD; the lease is not replayed on reconnect. Update the renderer and Maps on cluster tool together.
