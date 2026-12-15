@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.11
+
 Extend the speed rail across the gear and following distance. Show the next instruction beside the default G Series junction map with a matching daemon. Keep fresh, explicitly empty routes quiet. Clear expired following data and discard callbacks from old connections. Avoid inferring D from a numeric gear. Restore the transitive renderer dependency.
 
 ## 0.7.10

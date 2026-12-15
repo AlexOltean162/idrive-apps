@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.15
+
 Use the right half of the G Series navigation area for the default HUD map. Adjust junction distances, leave the preview up for 2.5 seconds after passing and default to 125% zoom unless overridden. Require recent phone guidance for the HUD lease, distinguish empty lists from unresolved events and stop treating a missing turn as straight.
 
 ## 0.16.14
