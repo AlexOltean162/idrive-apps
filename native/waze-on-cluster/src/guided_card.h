@@ -67,6 +67,23 @@ public:
         provider_ = provider;
         follow();
     }
+    /* A guidanceState (provider false) or guidingProvider event's value as
+     * read; false, nothing changed, for an unreadable one (v < 0). An
+     * unreadable value says nothing: taken as "no provider", it would make a
+     * phone's route read as BMW's own (bmw_route, with guidanceState active),
+     * and the map would step aside on the cluster and the HUD lose its
+     * guidance until the next readable event (on the car: the next route).
+     * Only the service going away (set_provider(-1)) makes it unknown. */
+    bool on_event(bool provider, int v)
+    {
+        if (v < 0)
+            return false;
+        if (provider)
+            set_provider(v);
+        else
+            set_state(v);
+        return true;
+    }
     int state() const { return state_; }
     int provider() const { return provider_; }
     /* 1 guiding, 0 not, -1 not known */

@@ -368,6 +368,16 @@ int main()
         a.set_provider(-1);
         ok("neither known: not known", a.guiding() == -1);
 
+        /* an unreadable event mid-route: CarPlay's route stays CarPlay's */
+        GuidedCard u;
+        u.on_event(false, 2);
+        u.on_event(true, 1);
+        ok("CarPlay guiding, guidanceState active: no BMW route", !u.bmw_route() && u.guiding() == 1);
+        ok("an unreadable guidingProvider: ignored, still CarPlay's, the map not stepping aside",
+           !u.on_event(true, -1) && u.provider() == 1 && !u.bmw_route() && u.guiding() == 1);
+        ok("an unreadable guidanceState: ignored too", !u.on_event(false, -1) && u.state() == 2);
+        ok("a readable none: CarPlay's guidance over, BMW's route", u.on_event(true, 0) && u.bmw_route());
+
         /* BMW's own route, for the map stepping aside (MapFeeds::set_bmw_route) */
         GuidedCard r;
         ok("nothing known: no BMW route", !r.bmw_route());

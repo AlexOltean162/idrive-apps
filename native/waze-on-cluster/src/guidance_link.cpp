@@ -491,9 +491,11 @@ void GuidanceLink::on_guiding(const std::shared_ptr<vsomeip::message> &msg, bool
 {
     const std::shared_ptr<vsomeip::payload> pl = msg ? msg->get_payload() : nullptr;
     const int v = pl ? u32_payload(pl->get_data(), pl->get_length()) : -1;
-    // An unreadable provider withdraws the authority of the previous one.
-    if (v < 0 && !provider)
+    /* an unreadable value changes nothing (GuidedCard::on_event) */
+    if (v < 0) {
+        log_info("guidance: the navigation's %s unreadable, ignored", provider ? "guidingProvider" : "guidanceState");
         return;
+    }
     int was, now, before;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -503,10 +505,7 @@ void GuidanceLink::on_guiding(const std::shared_ptr<vsomeip::message> &msg, bool
             phone_.provider_changed(before, v);
             box_ms_ = -1;
         }
-        if (provider)
-            card_.set_provider(v);
-        else
-            card_.set_state(v);
+        card_.on_event(provider, v);
         now = card_.guiding();
         guiding_.store(now);
         bmw_route_.store(card_.bmw_route());
