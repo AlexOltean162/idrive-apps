@@ -58,15 +58,15 @@ const COLOR_MS = 160;
 
 const COLORS = {};
 COLORS[TONE.white] = [1, 1, 1, 1];
-COLORS[TONE.amber] = [1, 0.66, 0.12, 1];
-COLORS[TONE.red] = [1, 0.26, 0.2, 1];
-COLORS[TONE.dim] = [0.68, 0.7, 0.72, 1];
+COLORS[TONE.amber] = [1, 0.78, 0.20, 1];
+COLORS[TONE.red] = [1, 0.40, 0.30, 1];
+COLORS[TONE.dim] = [0.85, 0.88, 0.91, 1];
 /* the route's glacier blue; the car ahead at a safe gap; the gear; a second line (the road) */
 const ACCENT = 'accent', SAFE = 'safe', STEEL = 'steel', SUB = 'sub';
-COLORS[ACCENT] = [0.43, 0.66, 1, 1];
-COLORS[SAFE] = [0.36, 0.89, 0.64, 1];
-COLORS[STEEL] = [0.62, 0.7, 0.78, 1];
-COLORS[SUB] = [0.76, 0.79, 0.82, 1];
+COLORS[ACCENT] = [0.35, 0.92, 1, 1];
+COLORS[SAFE] = [0.50, 1, 0.72, 1];
+COLORS[STEEL] = [0.93, 0.97, 1, 1];
+COLORS[SUB] = [0.93, 0.96, 1, 1];
 
 const PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
 const BOX = 'float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; ' +
@@ -90,8 +90,8 @@ void main() {
     float glass = seg(p, vec2(0.0, 9.5), vec2(13.0, 9.5));
     float lamp = seg(p, vec2(11.5, 14.5), vec2(15.0, 14.5));
     float tyre = seg(p, vec2(15.0, 20.5), vec2(15.0, 23.0));
-    float car = min(min(cabin, body), min(min(glass, lamp), tyre)) - 0.85;
-    float road = min(seg(p, vec2(0.0, 27.5), vec2(13.0, 27.5)), seg(p, vec2(0.0, 31.5), vec2(9.0, 31.5))) - 0.85;
+    float car = min(min(cabin, body), min(min(glass, lamp), tyre)) - 1.15;
+    float road = min(seg(p, vec2(0.0, 27.5), vec2(13.0, 27.5)), seg(p, vec2(0.0, 31.5), vec2(9.0, 31.5))) - 1.15;
     float c = 1.0 - smoothstep(-0.55, 0.55, car);
     float r = (1.0 - smoothstep(-0.55, 0.55, road)) * (1.0 - c);
     vec4 col = c * u_body + r * u_color;
@@ -139,14 +139,14 @@ void main() {
 const GEAR_LINE_FS = PREC + `varying vec2 v_uv;
 uniform float u_alpha;
 void main() {
-    gl_FragColor = vec4(0.94, 0.94, 0.90, u_alpha * 0.9 * (1.0 - smoothstep(0.82, 1.0, v_uv.x)));
+    gl_FragColor = vec4(1.0, 1.0, 1.0, u_alpha * (1.0 - smoothstep(0.92, 1.0, v_uv.x)));
 }`;
 
 /* the hairline between the time gap and the car ahead's distance and closing speed */
 const GAP_RULE_FS = PREC + `varying vec2 v_uv;
 uniform float u_alpha;
 void main() {
-    gl_FragColor = vec4(0.5, 0.56, 0.62, u_alpha * 0.85);
+    gl_FragColor = vec4(0.85, 0.91, 0.96, u_alpha);
 }`;
 
 /* the closing speed's sign: a chevron up (closing), down (pulling away), or two bars (steady); u_dir 1, -1, 0 */
@@ -227,13 +227,13 @@ const LAYOUT = {
     /* comfort, one row under the line: the gear right of BMW's speed; the car ahead, its time gap (its unit
      * after it, smaller), a hairline, then its distance over its closing speed */
     gear: { font: 'gear', x: 360, base: 375, w: 70, align: 'left' },
-    /* on BMW's line above its speed (x 221-348, y 341, 2 high), from a little inside its end */
-    gearLine: { x: 336, y: 341, w: 352, h: 2 },
+    /* Raised to match the factory speed rail on the G-Series HUD. */
+    gearLine: { x: 336, y: 329, w: 352, h: 3 },
     car: { x: 432, y: 347, w: 40, h: 33 },
     gap: { font: 'mid', x: 482, base: 373, w: 80, align: 'left' },
     /* after: drawn right after that text, by gap pixels, on its baseline (x and base only a starting guess) */
     gapUnit: { font: 'unit', after: 'gap', gap: 3, x: 536, base: 373, w: 24, align: 'left' },
-    gapRule: { x: 580, y: 347, w: 1, h: 32 },
+    gapRule: { x: 580, y: 347, w: 2, h: 32 },
     gapM: { font: 'tiny', x: 592, base: 358, w: 96, align: 'left' },
     relIcon: { x: 592, y: 364, w: 9, h: 11 },
     rel: { font: 'tiny', x: 605, base: 375, w: 83, align: 'left' },
@@ -276,7 +276,7 @@ const NO_FADE = ['navClaim', 'navLanes', 'glowL', 'glowR'];
 // Keep left-hand instructions above the factory speed/cruise column.
 const SPLIT = {
     navArrow: { x: 150, y: 100, w: 48, h: 48 },
-    navDist: { x: 210, base: 138, w: 182 },
+    navDist: { x: 210, base: 138, w: 146 },
     navRoad: { x: 352, base: 252, w: 288 },
     navLanes: { x: 408, y: 266 },
 };
@@ -541,8 +541,9 @@ class HudReadouts extends EventEmitter {
             else if (left < VISIBLE.x0) at.x += Math.min(VISIBLE.x0 - left, Math.max(0, VISIBLE.x1 - right));
         }
         const upper = this._split && (name === 'navArrow' || name === 'navDist');
-        const w = limit(at.w === undefined ? r.w : at.w, Math.min(8, r.w), upper ? 400 : BASE_W);
-        const h = limit(at.h === undefined ? height : at.h, name === 'gearLine' ? 1 : Math.min(8, height), name === 'gearLine' ? 8 : upper ? 150 : BASE_H);
+        const underMap = this._split && (name === 'navRoad' || name === 'navLanes');
+        const w = limit(at.w === undefined ? r.w : at.w, Math.min(8, r.w), upper ? (name === 'navDist' ? 244 : 288) : underMap ? 336 : BASE_W);
+        const h = limit(at.h === undefined ? height : at.h, name === 'gearLine' ? 1 : Math.min(8, height), name === 'gearLine' ? 8 : upper ? 50 : underMap ? 101 : BASE_H);
         /* the left glow mirrors the right: a size change keeps its inner (right) edge */
         /* held inside the part of the HUD the driver sees (VISIBLE): a move or size
          * on the layout page never puts anything where it is cut off */
@@ -550,7 +551,11 @@ class HudReadouts extends EventEmitter {
         let top = limit(at.y, VISIBLE.y0, Math.max(VISIBLE.y0, VISIBLE.y1 - h));
         if (upper) {
             top = limit(top, VISIBLE.y0, Math.max(VISIBLE.y0, 150 - h));
-            x = limit(x, VISIBLE.x0, Math.max(VISIBLE.x0, 400 - w));
+            x = limit(x, VISIBLE.x0, Math.max(VISIBLE.x0, (name === 'navDist' ? 356 : 400) - w));
+        } else if (underMap) {
+            // The real map can fill [400,688) × [100,228); keep labels below it.
+            top = limit(top, 228, Math.max(228, LAYOUT.gearLine.y - h));
+            x = limit(x, 352, Math.max(352, VISIBLE.x1 - w));
         }
         // Keep custom content clear of the factory speed column. Side
         // markers retain their paired edge placement.
@@ -583,7 +588,8 @@ class HudReadouts extends EventEmitter {
         const left = align === 'right' ? lead.x + lead.w - width : align === 'center' ? lead.x + (lead.w - width) / 2 : lead.x;
         const base = lead.y + lf.base * k * sy;
         const w = Math.round(r.w * k * sx), h = Math.max(1, Math.round(uf.lineHeight * k * sy));
-        const x = Math.min(Math.round(left + width + (s ? r.gap * k * sx : 0)), Math.round(VISIBLE.x1 * sx) - w);
+        const right = this._split && name === 'navUnit' ? 400 : VISIBLE.x1;
+        const x = Math.min(Math.round(left + width + (s ? r.gap * k * sx : 0)), Math.round(right * sx) - w);
         return { x: Math.max(0, x), y: Math.round(base - uf.base * k * sy), w: Math.max(1, w), h: h };
     }
 
@@ -632,8 +638,10 @@ class HudReadouts extends EventEmitter {
             const key = n ? JSON.stringify(n) : '';
             /* live guidance has the HUD: BMW's own arrows and lane bar give way, whether our arrow or the map shows */
             const claim = quietRoute(st) || !!(st && st.nav_live === 1 && nav.canDraw(n) && !aside);
-            // Only use the new layout with a daemon reporting this geometry.
-            const split = map && st.hud_split === 1 && st.hud_x === 0 && st.hud_y === 0 && st.hud_width_pct === 0;
+            // New daemons report the actual bounded video geometry. Older ones
+            // only support the split with their default size and position.
+            const split = map && ('hud_split_safe' in st ? st.hud_split_safe === 1 :
+                st.hud_split === 1 && st.hud_x === 0 && st.hud_y === 0 && st.hud_width_pct === 0);
             const changed = split !== this._splitAvailable || aside !== this._aside || key !== this._navKey || claim !== this._navClaim || map !== this._mapShown;
             this._splitAvailable = split;
             this._aside = aside;
@@ -1087,7 +1095,7 @@ class HudReadouts extends EventEmitter {
         }
         NAV_PARTS.forEach((p) => { want[p] = !(sport && NAV_NOT_SPORT.indexOf(p) >= 0); });
         want.navLanes = nav.hasLaneGuidance(n);
-        // Older daemons and custom placements retain exclusive map handoff.
+        // Older daemons with unbounded custom placements retain exclusive map handoff.
         want.navDist = want.navDist && !!dist.n;
         want.navUnit = want.navUnit && !!dist.n && !!dist.unit;
         want.navRoad = want.navRoad && !!nav.roadLabel(n);

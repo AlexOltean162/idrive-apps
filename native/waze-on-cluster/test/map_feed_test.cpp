@@ -973,12 +973,15 @@ static void hud_and_cluster_share()
     Rig b(false, 6000, false, true, true);
     b.feed.reset();
     b.sc.targets[2].share = true;
+    // Exercise the uncapped custom-size path on a generic 16:9 HUD.
+    b.sc.targets[2].width = 800;
+    b.sc.targets[2].height = 450;
     b.sc.budget.max_bps = 2500 * 1024;
     b.start();
     FeedConfig fc;
     fc.socket = b.path;
     fc.video.level_bits = 0;
-    fc.hud_width_pct = 70;   /* 560x244 on the 800x480 HUD */
+    fc.hud_width_pct = 70;   /* 560x244 on the generic HUD */
     MapFeeds feeds(fc, true, true, 10);
     feeds.set_stream(true, false, Picture::Shown);
     std::vector<uint8_t> spare;
@@ -1411,8 +1414,8 @@ static void renderer_hud_resized()
     run();
     unsigned right = 0, bottom = 0;
     const bool first = extent(r.layer_op(), &right, &bottom);
-    ok("HUD resized: the layer first made for 800x480, in the guidance's corner (its right at 688, from 100 down, at most 192 high)",
-       first && right == 688 && bottom > 100 && bottom <= 292);
+    ok("HUD resized: the layer first made for 800x480, in the guidance's corner (its right at 688, from 100 down, at most 128 high)",
+       first && right == 688 && bottom > 100 && bottom <= 228);
     r.targets = "map:1088x480,panel:1920x720,hud:480x240";
     r.hang_up();
     run();
@@ -1441,7 +1444,7 @@ static void renderer_hud_resized()
     r.hang_up();
     run();
     ok("HUD resized back to 800x480: in the guidance's corner as before",
-       extent(r.layer_op(), &right, &bottom) && right == 688 && bottom > 100 && bottom <= 292);
+       extent(r.layer_op(), &right, &bottom) && right == 688 && bottom > 100 && bottom <= 228);
     r.targets = "map:1088x480,panel:1920x720,hud:353x203";
     r.hang_up();
     run();
@@ -2198,72 +2201,74 @@ int main()
     feeds.set_hud_width(100);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("100 %: held to the widest, 85 % (680x300), the picture's shape kept, in the corner (8,100)",
-       hl && hl->params.rect.w == 680 && hl->params.rect.h == 300 && hl->params.rect.x == 8 && hl->params.rect.y == 100 &&
-           feeds.status("decode").hud_width_pct == 85);
-    feeds.set_hud_width(40);
+    ok("100 % saved as 85 %, but the G-Series map stays inside its 288x128 viewport",
+       hl && hl->params.rect.w == 288 && hl->params.rect.h == 124 &&
+           hl->params.rect.x == 400 && hl->params.rect.y == 100 &&
+           feeds.status("decode").hud_width_pct == 85 && feeds.status("decode").hud_split_safe);
+    feeds.set_hud_width(20);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("40 %: resized live, in the corner", hl && hl->params.rect.w == 320 && hl->params.rect.h == 140 &&
-                                           hl->params.rect.x == 368 && hl->params.rect.y == 100);
-    /* the frame goes at the size it is shown: 320x140, 67,200 B instead of 783,360 */
-    crs::FakeGraph *g40 = b.gpu.graph("hud");
+    ok("20 %: resized live, in the right corner", hl && hl->params.rect.w == 160 &&
+       hl->params.rect.h == 68 && hl->params.rect.x == 528 && hl->params.rect.y == 100);
+    /* The frame is scaled to its actual destination, rather than spanning the full HUD. */
+    crs::FakeGraph *g20 = b.gpu.graph("hud");
     bool small = false;
-    if (g40)
-        for (const auto &kv : g40->shown.buffers)
-            small = small || (kv.second.f == crs::TexFormat::R8 && kv.second.px.size() == 320u * 210);
-    ok("40 %: the HUD's texture is the scaled frame, 320x140 (67,200 B)", small);
+    if (g20)
+        for (const auto &kv : g20->shown.buffers)
+            small = small || (kv.second.f == crs::TexFormat::R8 && kv.second.px.size() == 160u * 102);
+    ok("20 %: the HUD's texture is the scaled 160x68 frame", small);
     ok("the size leaves the cluster's map alone", layer_on(0) && layer_on(0)->params.rect.w == 1088);
     feeds.set_hud(false);
     bpump(2500, &f2);
     ok("HUD off again: its layer gone, the cluster's map as it was", !layer_on(2) && layer_on(0) && shown_r8("map", f2));
     feeds.set_hud(true);
     bpump(2500, &f2);
-    ok("a HUD feed made later takes the size", layer_on(2) && layer_on(2)->params.rect.w == 320);
+    ok("a HUD feed made later takes the size", layer_on(2) && layer_on(2)->params.rect.w == 160);
     feeds.set_hud_width(0);
     bpump(300, &f2);
     ok("0: back to the default box", layer_on(2) && layer_on(2)->params.rect.w == default_w);
 
     /* ---- where the HUD map is ---- */
-    feeds.set_hud_width(40);
+    feeds.set_hud_width(20);
     bpump(300, &f2);
-    const crs::Layer *at40 = layer_on(2);
-    const uint32_t ref40 = at40 ? at40->id() : 0;
-    feeds.set_hud_offset(100, -50);
+    const crs::Layer *at20 = layer_on(2);
+    const uint32_t ref20 = at20 ? at20->id() : 0;
+    feeds.set_hud_offset(-100, 30);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("moved: 100 right, 50 up from the corner (368,100 -> 468,50)", hl && hl->params.rect.x == 468 && hl->params.rect.y == 50 &&
-                                                                          hl->params.rect.w == 320 && hl->params.rect.h == 140);
-    ok("moved: the same layer, only its place changed (no new texture)", hl && hl->id() == ref40);
-    ok("moved: the status carries the offset", feeds.status("decode").hud_offset_x == 100 && feeds.status("decode").hud_offset_y == -50);
+    ok("moved within the right viewport, without changing its texture dimensions",
+       hl && hl->params.rect.x == 428 && hl->params.rect.y == 130 &&
+       hl->params.rect.w == 160 && hl->params.rect.h == 68 && hl->id() == ref20);
+    ok("moved: the status carries the actual offset and confirms split safety",
+       feeds.status("decode").hud_offset_x == -100 && feeds.status("decode").hud_offset_y == 30 &&
+       feeds.status("decode").hud_split_safe);
     feeds.set_hud_offset(800, 800);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("moved too far: held inside the HUD (its bottom right corner)",
-       hl && hl->params.rect.x + hl->params.rect.w == 800 && hl->params.rect.y + hl->params.rect.h >= 479 && hl->params.rect.y + hl->params.rect.h <= 480);
-    ok("moved too far: the offset reported as far as it goes (112,239 for 320x141 from 368,100)",
-       feeds.status("decode").hud_offset_x == 112 && feeds.status("decode").hud_offset_y == 239);
+    ok("moved too far: held inside the viewport (its bottom right corner)",
+       hl && hl->params.rect.x + hl->params.rect.w == 688 && hl->params.rect.y + hl->params.rect.h == 228);
+    ok("moved too far: the reported offset is clamped",
+       feeds.status("decode").hud_offset_x == 0 && feeds.status("decode").hud_offset_y == 60);
     feeds.set_hud_offset(-800, -800);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("moved too far the other way: the top left corner", hl && hl->params.rect.x == 0 && hl->params.rect.y == 0);
+    ok("moved too far the other way: the viewport's top left corner, not the HUD's",
+       hl && hl->params.rect.x == 400 && hl->params.rect.y == 100);
     feeds.set_hud_offset(-30, 20);
     feeds.set_hud_width(60);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("resized while moved: the new size, still moved (60 %: 480 wide in the corner at 208,100, so 178,120)",
-       hl && hl->params.rect.w == 480 && hl->params.rect.x == 178 && hl->params.rect.y == 120);
-    feeds.set_hud_offset(-200, 0);
+    ok("resized while moved: the larger map is still bounded",
+       hl && hl->params.rect.w == 288 && hl->params.rect.x == 400 && hl->params.rect.y == 104 &&
+       feeds.status("decode").hud_split_safe);
+    feeds.set_hud_offset(-100, 0);
     feeds.set_hud_width(85);
     bpump(300, &f2);
-    feeds.set_hud_width(40);
+    feeds.set_hud_width(20);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("moved, made larger (held to the left edge) and smaller again: back where it was asked (368-200 = 168)",
-       hl && hl->params.rect.x == 168 && feeds.status("decode").hud_offset_x == -200);
-    feeds.set_hud_offset(-30, 20);
-    feeds.set_hud_width(60);
-    bpump(300, &f2);
+    ok("moved, made larger and smaller again: back where it was asked",
+       hl && hl->params.rect.x == 428 && feeds.status("decode").hud_offset_x == -100);
     ok("the offset leaves the cluster's map alone", layer_on(0) && layer_on(0)->params.rect.x == 0 && layer_on(0)->params.rect.y == 0);
     feeds.set_hud_offset(0, 0);
     feeds.set_hud_width(0);

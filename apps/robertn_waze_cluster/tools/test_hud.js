@@ -824,7 +824,7 @@ test('layout: every element at 0 by default; a move kept within its limits; a re
     assert.deepStrictEqual(lay.move(off, 'nothing', 5, 5), off, 'an unknown element: nothing moves');
     assert.deepStrictEqual(none.gear, { x: 0, y: 0 }, 'a move gives a new object');
     /* The speed rail is fixed even when gear and car move independently. */
-    assert.deepStrictEqual(lay.place('gearLine', LAYOUT.gearLine, lay.move(off, 'gear', 30, 40)), {x: 336, y: 341});
+    assert.deepStrictEqual(lay.place('gearLine', LAYOUT.gearLine, lay.move(off, 'gear', 30, 40)), {x: 336, y: 329});
     Object.keys(LAYOUT).forEach((n) => assert(lay.elementOf(n), `${n} is in an element`));
     assert.deepStrictEqual(lay.place('gap', LAYOUT.gap, off), { x: LAYOUT.gap.x - 30, y: LAYOUT.gap.y + 10 });
     assert.deepStrictEqual(lay.place('car', LAYOUT.car, off), { x: LAYOUT.car.x - 30, y: LAYOUT.car.y + 10 }, 'the car ahead moves as one');
@@ -1033,15 +1033,27 @@ test('drawing: explicit empty route, split map, unknown fallback and stale state
         assert(x.shown().includes('gearLine') && !x.shown().includes('gear'));
         assert.strictEqual(x.layer('gearLine').w, LAYOUT.gearLine.w);
         const st = {nav_live:1, guiding:1, hud:1, hud_state:'showing', hud_split:1,
-            hud_width_pct:0, hud_x:0, hud_y:0, nav:{kind:'right',dist:'150 m',road:'Quay'}};
+            hud_width_pct:85, hud_x:-500, hud_y:200, hud_split_safe:1, nav:{kind:'right',dist:'150 m',road:'Quay'}};
         x.st.value = st;
         await until('split', () => x.r._split);
         for (const name of ['navArrow','navRoad','navDist']) {
             const l = x.layer(name);
             assert(l.visible && l.hud_nav_arrow === 0);
             assert(l.x >= 352 || l.y + l.h <= 150);
-            assert(l.x + l.w <= 400 || l.y >= 224);
+            assert(l.x + l.w <= 400 || l.y >= 228);
         }
+        const unit = x.layer('navUnit');
+        assert(unit.x + unit.w <= 400, 'the distance unit stays outside the map');
+        x.st.value = Object.assign({}, st, {hud_split_safe:0});
+        await until('unbounded legacy layout', () => !x.r._split);
+        const legacy = Object.assign({}, st, {hud_width_pct:0,hud_x:0,hud_y:0});
+        delete legacy.hud_split_safe;
+        x.st.value = legacy;
+        await until('legacy default', () => x.r._split);
+        x.st.value = Object.assign({}, st, {hud_split_safe:0});
+        await until('unbounded again', () => !x.r._split);
+        x.st.value = Object.assign({}, st);
+        await until('bounded custom settings', () => x.r._split);
         x.st.value = Object.assign({}, st, {hud_state:'idle'});
         await until('map closed', () => !x.r._split);
         assert.strictEqual(x.layer('navArrow').x, LAYOUT.navArrow.x);

@@ -90,6 +90,7 @@
 #include "freeze_watch.h"
 #include "map_rect.h"
 #include "map_geometry.h"
+#include "hud_map_rect.h"
 
 namespace woc {
 
@@ -103,13 +104,6 @@ const unsigned kHudMaxPct = 85;
  * fitted box. */
 const uint32_t kFSeriesHudWidth = 480, kFSeriesHudHeight = 240;
 const unsigned kHudStandardPct = 57;
-/* The G Series HUD's scene (800x480): the map sits in the corner where the
- * HUD readouts draw the route's next turn (robertn_waze_cluster
- * src/hud_readouts.js, its top right: x up to kHudCornerRight, y from
- * kHudCornerTop), so the gear, the car ahead and BMW's own speed stay beside
- * it. Its default size: kHudCornerWidth wide, at most kHudCornerHeight high. */
-const uint32_t kGSeriesHudWidth = 800, kGSeriesHudHeight = 480;
-const uint32_t kHudCornerRight = 688, kHudCornerTop = 100, kHudCornerWidth = 288, kHudCornerHeight = 192;
 /* The HUD map's zoom: 100 % (the whole picture) to this. */
 const unsigned kHudZoomMinPct = 100, kHudZoomMaxPct = 400;
 
@@ -123,7 +117,8 @@ struct FeedConfig {
      * the picture's shape, at most the HUD's), centred; on the 800x480 HUD in
      * its top right corner (kHudCornerRight, kHudCornerTop). 0: the kit's
      * fitted box (about 57 %), kHudStandardPct on the F Series HUD, the
-     * corner's own size (kHudCornerWidth) on the 800x480 HUD. */
+     * corner's own size (kHudCornerWidth) on the 800x480 HUD. The latter
+     * is capped to that corner for every setting. */
     unsigned hud_width_pct = 0;
     /* On the HUD: the map moved from its usual place (centred, or the 800x480
      * HUD's corner), in the HUD scene's pixels (+x right, +y down), held
@@ -183,6 +178,7 @@ struct FeedStatus {
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     bool hud_junctions = false;    /* the HUD map near junctions only (hud_gate.h) */
     unsigned hud_zoom_pct = 100;   /* the HUD map's zoom setting */
+    bool hud_split_safe = false; /* actual HUD video quad fits the G-Series right viewport */
     bool hud_standby = false;      /* and hidden now: no junction close, BMW's own guidance shows */
     bool guiding = false;          /* a manoeuvre to show: the navigation guides (or the app's example) */
     int card_x = 0, card_y = 0;    /* the turn card moved from its usual place (MapFeeds) */
