@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.16
+
 A new look for the HUD, in the style of a modern head-up display: Inter
 instead of Roboto Condensed, lighter and rounder, with units smaller after
 their numbers. Route guidance is glacier blue: the arrow (its bend now
