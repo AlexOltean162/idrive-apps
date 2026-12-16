@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.11
+
 Add optional numeric HUDNAV slot and lease diagnostics. Preserve the four roadbook IDs and warning priority.
 
 ## 0.9.10

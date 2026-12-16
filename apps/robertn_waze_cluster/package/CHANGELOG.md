@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.13
+
 Expire HUD navigation snapshots when the remaining phone evidence expires. Retain the previous age limit with older tools.
 
 ## 0.7.12

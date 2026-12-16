@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.17
+
 Separate credential-checked CarPlay session and turn freshness. Keep verified calculation and rerouting quiet, clear stale directions and report remaining evidence lifetime. Add opt-in HUDNAV diagnostics.
 
 ## 0.16.16
