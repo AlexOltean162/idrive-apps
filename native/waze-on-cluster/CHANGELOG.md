@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On the 800×480 HUD, keep map video inside the upper-right viewport, including saved sizes and offsets; report confirmed split geometry so the app retains the guidance alongside it. Other HUD sizes and the cluster map are unchanged.
+
 ## 0.16.19
 
 Fix: an unreadable "which app guides" event from the car is ignored again,

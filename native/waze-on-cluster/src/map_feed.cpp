@@ -145,9 +145,9 @@ void MapFeed::make_layer()
     /* The map area: all of the map slot's scene, the centred 1088x480 of a
      * whole-panel one, a fitted centre on the HUD. */
     crk::QuadRect q = quad(tw, th);
-    if (cfg_.rect.set() && cfg_.rect.fits(tw, th))
+    if (cfg_.target != "hud" && cfg_.rect.set() && cfg_.rect.fits(tw, th))
         q = crk::QuadRect{cfg_.rect.x, cfg_.rect.y, cfg_.rect.w, cfg_.rect.h};
-    else if (cfg_.rect.set())
+    else if (cfg_.target != "hud" && cfg_.rect.set())
         log_warn("render: map_rect %u,%u,%u,%u is outside %s (%ux%u); the map area instead", cfg_.rect.x,
                  cfg_.rect.y, cfg_.rect.w, cfg_.rect.h, cfg_.target.c_str(), tw, th);
     /* The HUD, shown smaller than the decoded frame: the frame is scaled to
@@ -416,8 +416,8 @@ void MapFeed::remake_layer()
  * the HUD with a size set (or the F Series HUD's 480x240), that width (the
  * picture's shape kept, at most the HUD's height), centred; on the 800x480
  * HUD in the route guidance's corner, top right (kHudCornerRight,
- * kHudCornerTop), kHudCornerWidth wide unless a size is set; on the HUD then
- * moved by the offset, held inside the scene. */
+ * kHudCornerTop), at most kHudCornerWidth wide; on the G-Series, the offsets
+ * are held inside that corner; on other HUDs, inside the scene. */
 crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
 {
     if (cfg_.target != "hud" || !cfg_.video.w || !cfg_.video.h)
@@ -427,23 +427,8 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
     const bool g_series = tw == kGSeriesHudWidth && th == kGSeriesHudHeight;
     const unsigned pct = !cfg_.hud_width_pct && f_series ? kHudStandardPct : cfg_.hud_width_pct;
     if (g_series) {
-        uint64_t w = pct ? (uint64_t)tw * (pct > kHudMaxPct ? kHudMaxPct : pct) / 100 : kHudCornerWidth;
-        uint64_t h = (w * cfg_.video.h + cfg_.video.w / 2) / cfg_.video.w;
-        const uint64_t hmax = pct ? th : kHudCornerHeight;
-        if (h > hmax) {
-            h = hmax;
-            w = (h * cfg_.video.w + cfg_.video.h / 2) / cfg_.video.h;
-        }
-        // Anchor the default split preview before applying any offset.
-        // Centring a 124 px texture in a 127 px box shifts it down a pixel
-        // on creation, but not when set_hud_offset() reuses quad().
-        if (!pct && cfg_.scale_down && w >= 64 && h >= 32 && w <= cfg_.video.w && h <= cfg_.video.h) {
-            w &= ~uint64_t(3);
-            h &= ~uint64_t(3);
-        }
-        const uint64_t x = w < kHudCornerRight ? kHudCornerRight - w : 0;
-        const uint64_t y = kHudCornerTop + h <= th ? kHudCornerTop : th - h;
-        q = crk::QuadRect{(uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h};
+        return hud_split_quad(cfg_.video.w, cfg_.video.h, pct, cfg_.hud_offset_x, cfg_.hud_offset_y,
+                              cfg_.scale_down, &placed_x_, &placed_y_);
     } else if (!pct) {
         q = crk::map_quad(tw, th, cfg_.video.w, cfg_.video.h);
     } else {
@@ -936,6 +921,11 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     FeedStatus s;
     s.target = drawn_target();
     s.hosted = hosted();
+    s.hud_split_safe = layer_ && cfg_.target == "hud" && !s.hosted &&
+        made_w_ == kGSeriesHudWidth && made_h_ == kGSeriesHudHeight &&
+        lo_.x >= (int)(kHudCornerRight - kHudCornerWidth) && lo_.y >= (int)kHudCornerTop &&
+        (uint64_t)lo_.x + lo_.w <= kHudCornerRight &&
+        (uint64_t)lo_.y + lo_.h <= kHudCornerTop + kHudCornerHeight;
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_offset_x = placed_x_;
     s.hud_keep_shown = cfg_.hud_keep_shown;

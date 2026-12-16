@@ -189,9 +189,9 @@ $(BUILD)/host/video_producer_test: $(VP_SRC) $(wildcard src/*.h) test/fake_msdk.
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -I$(KIT) -I$(CR)/src -Iabi/include -o $@ $(VP_SRC) -lpthread
 
-$(BUILD)/host/map_rect_test: test/map_rect_test.cpp src/map_rect.h
+$(BUILD)/host/map_rect_test: test/map_rect_test.cpp src/map_rect.h src/hud_map_rect.h $(KIT)/map_geometry.h
 	mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/map_rect_test.cpp
+	$(CXX) $(CXXFLAGS) -Isrc -I$(KIT) -o $@ test/map_rect_test.cpp
 
 $(BUILD)/host/nal_reader_test: test/nal_reader_test.cpp src/nal_reader.cpp src/nal_reader.h src/bit_reader.h
 	mkdir -p $(@D)

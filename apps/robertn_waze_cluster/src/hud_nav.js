@@ -442,13 +442,13 @@ void main() {
     float d = min(way, tipd);
     float aa = mix(1.5 / 80.0, 1.5 / 24.0, u_small);
     float body = 1.0 - smoothstep(-aa, aa, d);
-    float side = (1.0 - smoothstep(-aa, aa, grey)) * (1.0 - body) * 0.32;
+    float side = (1.0 - smoothstep(-aa, aa, grey)) * (1.0 - body) * 0.50;
     /* glacier blue, the stroke paler where it comes in (the bottom) than at its head; the other roads grey */
-    float rise = mix(0.6, 1.0, smoothstep(-0.9, 0.4, p.y));
+    float rise = mix(0.90, 1.0, smoothstep(-0.9, 0.4, p.y));
     float headIn = 1.0 - smoothstep(-aa, aa, tipd);
-    vec3 accent = vec3(0.43, 0.66, 1.0);
-    vec3 col = body > 0.0 ? accent : vec3(0.62, 0.68, 0.74);
-    float a = max(body * max(rise, headIn) * mix(1.0, 0.85, u_small), side);
+    vec3 accent = vec3(0.35, 0.92, 1.0);
+    vec3 col = body > 0.0 ? accent : vec3(0.87, 0.91, 0.95);
+    float a = max(body * max(rise, headIn) * mix(1.0, 0.95, u_small), side);
     gl_FragColor = vec4(col, a * u_alpha);
 }`;
 
@@ -465,8 +465,8 @@ void main() {
     float cap = length(vec2(x - clamp(x, 1.0, max(1.0, len - 1.0)), y)) - 0.95;
     float filled = (1.0 - smoothstep(-0.2, 0.2, cap)) * step(0.001, u_fill);
     /* glacier blue filled, the rest a grey track */
-    vec3 col = mix(vec3(0.42, 0.5, 0.58), vec3(0.43, 0.66, 1.0), filled);
-    gl_FragColor = vec4(col, max(filled, track * 0.55) * u_alpha);
+    vec3 col = mix(vec3(0.65, 0.72, 0.79), vec3(0.35, 0.92, 1.0), filled);
+    gl_FragColor = vec4(col, max(filled, track * 0.75) * u_alpha);
 }`;
 
 /* The lanes (see the header): a row of up to MAX_LANES lanes, against the
@@ -547,13 +547,13 @@ void main() {
     float edge = abs(p.x - x0 - li * cw);
     float dash = step(0.45, fract(p.y * 2.5)) * (1.0 - smoothstep(0.03, 0.07, edge)) * step(0.5, li);
     /* the lanes to be in glacier blue, the others steel grey: no glow, the HUD blurs it */
-    vec3 col = meta.x > 1.5 ? vec3(0.43, 0.66, 1.0) : vec3(0.62, 0.68, 0.74);
-    float body = all * (meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.75 : 0.5) * mix(0.35, 1.0, lit / max(all, 0.001));
+    vec3 col = meta.x > 1.5 ? vec3(0.35, 0.92, 1.0) : vec3(0.87, 0.91, 0.95);
+    float body = all * (meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.9 : 0.7) * mix(0.35, 1.0, lit / max(all, 0.001));
     /* Small underline makes the preferred lane recognisable without colour. */
     float preferred = step(1.5, meta.x) * (1.0 - smoothstep(0.06, 0.12, abs(p.y - 0.08))) *
         (1.0 - smoothstep(cw * 0.32, cw * 0.42, abs(p.x - x0 - (li + 0.5) * cw)));
     float alpha = max(max(body, preferred * 0.9), dash * 0.45);
-    vec3 rgb = all > 0.0 || preferred > 0.0 ? col : vec3(0.55, 0.6, 0.66);
+    vec3 rgb = all > 0.0 || preferred > 0.0 ? col : vec3(0.75, 0.81, 0.88);
     gl_FragColor = vec4(rgb, alpha * u_alpha);
 }`;
 

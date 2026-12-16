@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 mlurker@gmail.com
 #include "map_rect.h"
+#include "hud_map_rect.h"
 
 #include <stdio.h>
 
@@ -62,6 +63,24 @@ int main()
     expect(!host_crop(slot, 1088, 480, MapRect{1088, 0, 100, 100}, at, &c, &p) &&
                !host_crop(MapRect{}, 1088, 480, slot, at, &c, &p),
            "host: missing the map");
+
+    // Pure geometry regression: even extreme saved settings cannot put
+    // video on the left, above the visible area or on the readout row.
+    int px, py;
+    auto q = hud_split_quad(1088, 480, 85, 0, 0, true, &px, &py);
+    expect(q.x == 400 && q.y == 100 && q.w == 288 && q.h == 124, "wide saved setting fits right viewport");
+    q = hud_split_quad(1088, 480, 20, -100, 30, true, &px, &py);
+    expect(q.x == 428 && q.y == 130 && q.w == 160 && q.h == 68 && px == -100 && py == 30,
+           "smaller map can still move in the viewport");
+    for (unsigned pct : {0u, 20u, 30u, 40u, 85u, 100u})
+        for (auto size : {crk::QuadRect{0,0,1088,480}, crk::QuadRect{0,0,1088,720}, crk::QuadRect{0,0,320,480}})
+            for (int x : {-800, 0, 800})
+                for (int y : {-800, 0, 800})
+                    for (bool scale : {false, true}) {
+                        q = hud_split_quad(size.w, size.h, pct, x, y, scale, &px, &py);
+                        expect(q.x >= 400 && q.y >= 100 && q.w > 0 && q.h > 0 &&
+                               q.x + q.w <= 688 && q.y + q.h <= 228, "all map quads fit");
+                    }
 
     if (failures)
         return 1;

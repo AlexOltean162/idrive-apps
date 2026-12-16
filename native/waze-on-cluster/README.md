@@ -272,7 +272,10 @@ end does not come while its page is in the background.
 both or neither (**Off**), at once. On the HUD the frames are scaled on the
 head unit to the size shown (**Size**, 30 % to 85 % of the HUD's width, or
 Standard, about 57 %), moved by **Position**, the corners rounded and a
-night map's background made black, which the HUD shows as nothing. With
+night map's background made black, which the HUD shows as nothing. On the
+800×480 G-Series HUD, the map is limited to the upper-right 288×128
+viewport, so larger saved size and position values are constrained there;
+smaller maps can still move within it. Other HUD sizes retain their sizing. With
 both, the HUD gets up to half the upload budget, only what it uses. The
 HUD map steps aside while BMW's HUD lists and pop-ups show (never for route guidance),
 unless **Keep HUD map over BMW's pop-ups** is ticked. **Own settings for
