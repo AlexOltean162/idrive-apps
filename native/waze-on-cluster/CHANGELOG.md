@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.18
+
 Fixes: CarPlay's guidance is no longer lost mid-route. The current turn
 stays fresh on updates that carry only its distance (a long road counting
 down); a quiet stretch only ages the data, and the next update brings the

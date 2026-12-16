@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.12
+
 Fix: the end of a HUD navigation lease that never took BMW's roadbook over
 (calculating, a quiet stretch, a short gap in the phone's guidance) no
 longer takes the whole HUD down while the gear and car-ahead readouts

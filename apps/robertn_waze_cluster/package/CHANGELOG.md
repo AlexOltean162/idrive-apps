@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.14
+
 Fixes: text fades (the gear, distances, road names) now ease in and out
 instead of jumping to full brightness, the colour animated premultiplied as
 cluster-render draws it. Moving or growing route guidance or the rev band
