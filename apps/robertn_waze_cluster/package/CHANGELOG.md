@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+A new look for the HUD, in the style of a modern head-up display: Inter
+instead of Roboto Condensed, lighter and rounder, with units smaller after
+their numbers. Route guidance is glacier blue: the arrow (its bend now
+rounded, sharp turns longer so the head stays clear), the lane to take, the
+distance's unit and a thin bar under the road name that fills over the last
+800 m. The guidance sits as one group about the HUD's middle. The bottom row
+runs on BMW's own line above its speed, our line starting over BMW's so the
+two read as one; under it the gear in steel blue, the car ahead as an
+outline over two lines of road, the time gap large (green when safe, amber
+or red when closing), then a hairline and the distance and closing speed
+stacked at the right.
+
 ## 0.7.15
 
 Layout fixes, found by rendering every view with the app's own shaders and

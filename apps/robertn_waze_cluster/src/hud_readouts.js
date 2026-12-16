@@ -61,25 +61,41 @@ COLORS[TONE.white] = [1, 1, 1, 1];
 COLORS[TONE.amber] = [1, 0.66, 0.12, 1];
 COLORS[TONE.red] = [1, 0.26, 0.2, 1];
 COLORS[TONE.dim] = [0.68, 0.7, 0.72, 1];
+/* the route's glacier blue; the car ahead at a safe gap; the gear; a second line (the road) */
+const ACCENT = 'accent', SAFE = 'safe', STEEL = 'steel', SUB = 'sub';
+COLORS[ACCENT] = [0.43, 0.66, 1, 1];
+COLORS[SAFE] = [0.36, 0.89, 0.64, 1];
+COLORS[STEEL] = [0.62, 0.7, 0.78, 1];
+COLORS[SUB] = [0.76, 0.79, 0.82, 1];
 
 const PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
 const BOX = 'float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; ' +
     'return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }\n';
 
-/* Mirrored rear profile with a sloping windscreen, lamps and two tyres. */
+/* The car ahead from behind, in outline: the cabin, the body with its lamps, the tyres, and two lines of
+ * road under it. u_body the outline's colour, u_color the road's (the gap's tone). In a 40 x 33 layer. */
 const CAR_FS = PREC + BOX + `
 varying vec2 v_uv;
 uniform vec4 u_color;
+uniform vec4 u_body;
 uniform float u_alpha;
+float seg(vec2 p, vec2 a, vec2 b) {
+    vec2 v = b - a;
+    return length(p - a - v * clamp(dot(p - a, v) / max(dot(v, v), 0.001), 0.0, 1.0));
+}
 void main() {
-    vec2 p = vec2(abs(v_uv.x - 0.5) * 46.0, v_uv.y * 44.0);
-    float cabin = max(max(9.0 - p.y, p.y - 20.0), p.x - 10.0 - 0.48 * (p.y - 9.0));
-    float body = box(vec2(p.x, p.y - 25.0), vec2(19.0, 6.5), 3.0);
-    float rim = min(abs(body), abs(cabin));
-    float tyre = box(p - vec2(14.5, 33.0), vec2(3.0, 2.5), 1.0);
-    float lamp = box(p - vec2(12.5, 24.5), vec2(3.7, 1.5), 0.7);
-    float d = min(rim - 1.3, min(tyre, lamp));
-    gl_FragColor = vec4(u_color.rgb, u_color.a * u_alpha * (1.0 - smoothstep(-0.55, 0.55, d)));
+    vec2 p = vec2(abs(v_uv.x - 0.5) * 40.0, v_uv.y * 33.0);
+    float cabin = min(seg(p, vec2(0.0, 1.5), vec2(8.0, 1.5)), seg(p, vec2(8.0, 1.5), vec2(14.5, 9.5)));
+    float body = abs(box(p - vec2(0.0, 15.0), vec2(18.0, 5.5), 3.0));
+    float glass = seg(p, vec2(0.0, 9.5), vec2(13.0, 9.5));
+    float lamp = seg(p, vec2(11.5, 14.5), vec2(15.0, 14.5));
+    float tyre = seg(p, vec2(15.0, 20.5), vec2(15.0, 23.0));
+    float car = min(min(cabin, body), min(min(glass, lamp), tyre)) - 0.85;
+    float road = min(seg(p, vec2(0.0, 27.5), vec2(13.0, 27.5)), seg(p, vec2(0.0, 31.5), vec2(9.0, 31.5))) - 0.85;
+    float c = 1.0 - smoothstep(-0.55, 0.55, car);
+    float r = (1.0 - smoothstep(-0.55, 0.55, road)) * (1.0 - c);
+    vec4 col = c * u_body + r * u_color;
+    gl_FragColor = vec4(col.rgb / max(c + r, 0.001), max(c * u_body.a, r * u_color.a) * u_alpha);
 }`;
 
 /* A small schematic in the layout test only. No video, stream, route
@@ -118,11 +134,19 @@ void main() {
     gl_FragColor = vec4(col,edge*u_alpha);
 }`;
 
-/* Adjustable continuation across both readouts. Never paint over factory speed. */
+/* BMW's own line above its speed, carried on to the right: its left end over BMW's, solid, so the two read
+ * as one line; its right end fades out. */
 const GEAR_LINE_FS = PREC + `varying vec2 v_uv;
 uniform float u_alpha;
 void main() {
-    gl_FragColor = vec4(0.94, 0.94, 0.90, u_alpha * 0.9);
+    gl_FragColor = vec4(0.94, 0.94, 0.90, u_alpha * 0.9 * (1.0 - smoothstep(0.82, 1.0, v_uv.x)));
+}`;
+
+/* the hairline between the time gap and the car ahead's distance and closing speed */
+const GAP_RULE_FS = PREC + `varying vec2 v_uv;
+uniform float u_alpha;
+void main() {
+    gl_FragColor = vec4(0.5, 0.56, 0.62, u_alpha * 0.85);
 }`;
 
 /* the closing speed's sign: a chevron up (closing), down (pulling away), or two bars (steady); u_dir 1, -1, 0 */
@@ -200,14 +224,19 @@ const CLAIM_FS = PREC + 'varying vec2 v_uv;\nvoid main() { gl_FragColor = vec4(0
 /* what the driver sees of the 800x480 HUD */
 const VISIBLE = { x0: 112, y0: 100, x1: 688, y1: 380 };
 const LAYOUT = {
-    /* comfort: the gear right of BMW's speed; the car ahead at the right, its closing speed under the distance */
-    gear: { font: 'mid', x: 364, base: 363, w: 96, align: 'left' },
-    /* the divider high enough that the distance and its second line (closing speed or metres) don't touch */
-    gearLine: { x: 352, y: 322, w: 336, h: 2 },
-    car: { x: 508, y: 331, w: 46, h: 44 },
-    gap: { font: 'mid', x: 566, base: 357, h: 35, w: 122, align: 'left' },
-    relIcon: { x: 554, y: 362, w: 10, h: 12 },
-    rel: { font: 'small', x: 566, base: 377, h: 23, w: 122, align: 'left' },
+    /* comfort, one row under the line: the gear right of BMW's speed; the car ahead, its time gap (its unit
+     * after it, smaller), a hairline, then its distance over its closing speed */
+    gear: { font: 'gear', x: 360, base: 375, w: 70, align: 'left' },
+    /* on BMW's line above its speed (x 221-348, y 341, 2 high), from a little inside its end */
+    gearLine: { x: 336, y: 341, w: 352, h: 2 },
+    car: { x: 432, y: 347, w: 40, h: 33 },
+    gap: { font: 'mid', x: 482, base: 373, w: 80, align: 'left' },
+    /* after: drawn right after that text, by gap pixels, on its baseline (x and base only a starting guess) */
+    gapUnit: { font: 'unit', after: 'gap', gap: 3, x: 536, base: 373, w: 24, align: 'left' },
+    gapRule: { x: 580, y: 347, w: 1, h: 32 },
+    gapM: { font: 'tiny', x: 592, base: 358, w: 96, align: 'left' },
+    relIcon: { x: 592, y: 364, w: 9, h: 11 },
+    rel: { font: 'tiny', x: 605, base: 375, w: 83, align: 'left' },
     /* Sport: the rev band across the top, the gear big in the middle, g at the right, the rest below */
     rev: { x: 150, y: 100, w: 500, h: 48 },
     big: { font: 'big', x: 372, base: 252, w: 174, align: 'center' },
@@ -220,21 +249,25 @@ const LAYOUT = {
     /* the blind spot, at the visible HUD's left and right edges */
     glowL: { x: 112, y: 195, w: 40, h: 44 },
     glowR: { x: 648, y: 195, w: 40, h: 44 },
-    /* a route's next manoeuvre, top right: the arrow, the distance beside it, the road under the distance, the
-     * road; in Sport (sport:) smaller, where the rev band was */
-    navArrow: { x: 362, y: 104, w: 68, h: 68, sport: { x: 362, y: 104, w: 44, h: 44 } },
-    navDist: { font: 'dist', x: 444, base: 142, w: 244, align: 'left', sport: { x: 414, base: 142, w: 170 } },
-    navRoad: { font: 'road', x: 444, base: 174, w: 244, align: 'left' },
-    /* the lanes, a row left of the arrow, above BMW's column */
-    navLanes: { x: 150, y: 104, w: 200, h: 46 },
+    /* a route's next manoeuvre across the top: the lanes, the arrow (both above BMW's column), the distance
+     * (its unit after it in blue), the road under it and the bar that fills as the turn nears, the group
+     * about the HUD's middle; in Sport
+     * (sport:) smaller, where the rev band was */
+    navArrow: { x: 352, y: 100, w: 64, h: 64, sport: { x: 362, y: 104, w: 44, h: 44 } },
+    navDist: { font: 'dist', x: 424, base: 144, w: 160, align: 'left', sport: { x: 414, base: 142, w: 170 } },
+    navUnit: { font: 'unit', after: 'navDist', gap: 5, x: 514, base: 144, w: 44, align: 'left' },
+    navRoad: { font: 'road', x: 426, base: 172, w: 262, align: 'left' },
+    navBar: { x: 426, y: 181, w: 190, h: 4 },
+    /* the lanes against the arrow, a row above BMW's column */
+    navLanes: { x: 150, y: 104, w: 190, h: 46 },
     navClaim: { x: 398, y: 238, w: 4, h: 4 },
 };
 /* the route's layers, and those of them Sport leaves out */
-const NAV_PARTS = ['navArrow', 'navDist', 'navRoad', 'navLanes'];
-const NAV_NOT_SPORT = ['navRoad'];
+const NAV_PARTS = ['navArrow', 'navDist', 'navUnit', 'navRoad', 'navBar', 'navLanes'];
+const NAV_NOT_SPORT = ['navRoad', 'navBar'];
 /* the pieces each view shows */
 const SHOWS = {
-    comfort: ['gear', 'gearLine', 'car', 'gap', 'relIcon', 'rel'],
+    comfort: ['gear', 'gearLine', 'car', 'gap', 'gapUnit', 'gapRule', 'gapM', 'relIcon', 'rel'],
     sport: ['gearLine', 'rev', 'big', 'rpm', 'g', 'gText', 'sportGap', 'temps'],
     aside: [],
 };
@@ -247,7 +280,7 @@ const SPLIT = {
     navRoad: { x: 352, base: 252, w: 288 },
     navLanes: { x: 408, y: 266 },
 };
-const MAP_REPLACED = ['navArrow', 'navDist', 'navRoad'];
+const MAP_REPLACED = ['navArrow', 'navDist', 'navUnit', 'navRoad', 'navBar'];
 
 /* the baked fonts (src/hud_font_data.js) as Font tables, made once */
 let fontsCache = null;
@@ -272,6 +305,12 @@ function bakedFonts(Font) {
 }
 
 /* waze-on-cluster's status: is the HUD map on screen? */
+/* "210 m" as { n: '210', unit: 'm' }; a string without a unit all number */
+function splitUnit(s) {
+    const m = /^\s*([\d.,]+)\s*(\S*)\s*$/.exec(String(s || ''));
+    return m ? { n: m[1], unit: m[2] } : { n: String(s || ''), unit: '' };
+}
+
 function hudMapShown(st) {
     return !!(st && st.hud === 1 && st.hud_state === 'showing' && !st.hud_standby && !st.bmw_route);
 }
@@ -465,7 +504,7 @@ class HudReadouts extends EventEmitter {
         const o = { x: rc.x, y: rc.y };
         if (String(rc.w) !== was[2] || String(rc.h) !== was[3]) Object.assign(o, { w: rc.w, h: rc.h });
         this._cr.set(l.ref, o);
-        if (name === 'navLanes') this._uniform(name, 'u_aspect', [rc.w / rc.h]);
+        if (name === 'navLanes' || name === 'navBar') this._uniform(name, 'u_aspect', [rc.w / rc.h]);
     }
 
     /* a layer's rect on the HUD built for: its layout, moved, scaled (a text's h its font's line, its y its
@@ -482,6 +521,7 @@ class HudReadouts extends EventEmitter {
     _rect(name, r) {
         const size = this._built;
         const sx = size.w / BASE_W, sy = size.h / BASE_H;
+        if (r.after) return this._after(name, r, sx, sy);
         const { y, height, at } = this._moved(name, r);
         const limit = (v, min, max) => Math.max(min, Math.min(v, max));
         /* A group (the car ahead, the route guidance) moved past what the
@@ -518,6 +558,8 @@ class HudReadouts extends EventEmitter {
         // above it when moved or grown, rather than jumping right onto the
         // arrow; anything else moves right of it.
         if (name === 'glowL') x = Math.min(x, Math.max(0, 152 - w));
+        /* the line joins BMW's: it starts over BMW's own, never further left */
+        else if (name === 'gearLine') x = Math.max(x, 300);
         else if (top + h > 150 && top < 380 && x < 352) {
             /* (the split view's distance line is 51 high: its box starts a pixel above, its digits inside) */
             if (y + height <= 150 && h <= 150) top = 150 - h;
@@ -526,6 +568,23 @@ class HudReadouts extends EventEmitter {
         const rect = { x: Math.round(x * sx), y: Math.round(top * sy),
             w: Math.max(1, Math.round(Math.min(w, name === 'glowL' ? 152 - x : BASE_W - x) * sx)), h: Math.max(1, Math.round(h * sy)) };
         return rect;
+    }
+
+    /* a unit right after its number (r.after, the number's layer): on its baseline, r.gap pixels on, as the
+     * number is now; sized as the number is */
+    _after(name, r, sx, sy) {
+        const fonts = bakedFonts(this._text.Font);
+        const lead = this._rect(r.after, this._layoutOf(r.after));
+        const lf = fonts[LAYOUT[r.after].font], uf = fonts[r.font];
+        const k = lead.h / (lf.lineHeight * sy);
+        const s = this._sent[r.after + ':s'] || '';
+        const align = LAYOUT[r.after].align;
+        const width = lf.measure(s, lead.h, 0).width;
+        const left = align === 'right' ? lead.x + lead.w - width : align === 'center' ? lead.x + (lead.w - width) / 2 : lead.x;
+        const base = lead.y + lf.base * k * sy;
+        const w = Math.round(r.w * k * sx), h = Math.max(1, Math.round(uf.lineHeight * k * sy));
+        const x = Math.min(Math.round(left + width + (s ? r.gap * k * sx : 0)), Math.round(VISIBLE.x1 * sx) - w);
+        return { x: Math.max(0, x), y: Math.round(base - uf.base * k * sy), w: Math.max(1, w), h: h };
     }
 
     _start() {
@@ -698,16 +757,17 @@ class HudReadouts extends EventEmitter {
                     rc, { align: r.align, maxGlyphs: name === 'navRoad' ? 40 : 24, color: [1, 1, 1, a0] }));
                 this._layers[name] = { ref: text.ref, text: text };
             } else {
-                const src = { car: CAR_FS, gearLine: GEAR_LINE_FS, relIcon: REL_FS, rev: REV_FS, g: G_FS, glowL: GLOW_FS, glowR: GLOW_FS,
-                    navArrow: nav.NAV_FS, navLanes: nav.LANES_FS,
+                const src = { car: CAR_FS, gearLine: GEAR_LINE_FS, gapRule: GAP_RULE_FS, relIcon: REL_FS, rev: REV_FS, g: G_FS,
+                    glowL: GLOW_FS, glowR: GLOW_FS, navArrow: nav.NAV_FS, navLanes: nav.LANES_FS, navBar: nav.BAR_FS,
                     navClaim: CLAIM_FS }[name];
                 const opts = Object.assign({}, layerBase, rc, { fs: src });
                 const ref = cr.effect(opts);
                 this._layers[name] = { ref: ref };
                 if (name !== 'navClaim') cr.uniform(ref, 'u_alpha', [a0]);
                 if (name === 'navArrow') cr.uniform(ref, 'u_small', [0]);
-                if (name === 'navLanes') cr.uniform(ref, 'u_aspect', [rc.w / rc.h]);
+                if (name === 'navLanes' || name === 'navBar') cr.uniform(ref, 'u_aspect', [rc.w / rc.h]);
                 if (name === 'car' || name === 'relIcon') cr.uniform(ref, 'u_color', COLORS[TONE.white]);
+                if (name === 'car') cr.uniform(ref, 'u_body', COLORS[TONE.white]);
                 if (name === 'glowL' || name === 'glowR') cr.uniform(ref, 'u_side', [name === 'glowL' ? 0 : 1]);
                 if (name === 'rev') cr.uniform(ref, 'u_red', [REV_RED]);
             }
@@ -875,19 +935,32 @@ class HudReadouts extends EventEmitter {
         const a = v.ahead;
         if (v.mode === 'comfort') {
             this._string('gear', v.gear);
+            this._color('gear', STEEL);
             if (!v.gear) want.gear = false;
             if (a) {
-                this._string('gap', a.headway || a.text);
-                this._color('gap', a.tone);
-                this._color('car', a.tone);
-                this._string('rel', a.headway ? a.text : a.rel);
-                this._color('rel', a.headway ? TONE.dim : a.relTone);
-                this._color('relIcon', a.relTone);
-                if (a.dir !== null && !a.headway) this._uniform('relIcon', 'u_dir', [a.dir]);
-                if (!a.headway && !a.rel) want.rel = false;
-                if (a.headway || a.dir === null) want.relIcon = false;
+                /* the time gap (else the distance) big, its unit after it; a safe gap green */
+                const big = splitUnit(a.headway || a.text);
+                const tone = a.tone === TONE.white ? SAFE : a.tone;
+                this._string('gap', big.n);
+                this._string('gapUnit', big.unit);
+                this._place('gapUnit');
+                this._color('gap', tone);
+                this._color('gapUnit', tone);
+                this._color('car', tone);
+                this._uniform('car', 'u_body', COLORS[tone === SAFE ? TONE.white : tone]);
+                /* stacked at the right: the distance (when the time gap is the big one), the closing speed */
+                this._string('gapM', a.headway ? a.text : '');
+                this._string('rel', a.rel);
+                this._color('rel', a.relTone === TONE.white ? SUB : a.relTone);
+                this._color('relIcon', a.relTone === TONE.white ? SUB : a.relTone);
+                if (a.dir !== null) this._uniform('relIcon', 'u_dir', [a.dir]);
+                if (!a.headway) want.gapM = false;
+                if (!a.rel) want.rel = false;
+                if (!a.rel || a.dir === null) want.relIcon = false;
+                if (!big.unit) want.gapUnit = false;
+                if (!want.gapM && !want.rel) want.gapRule = false;
             } else {
-                want.car = want.gap = want.rel = want.relIcon = false;
+                want.car = want.gap = want.gapUnit = want.gapRule = want.gapM = want.rel = want.relIcon = false;
             }
         } else if (v.mode === 'sport') {
             this._uniform('rev', 'u_rev', [v.rev]);
@@ -996,9 +1069,16 @@ class HudReadouts extends EventEmitter {
         const sport = v.mode === 'sport';
         const u = nav.arrowUniforms(n);
         Object.keys(u).forEach((k) => this._uniform('navArrow', k, u[k]));
-        this._string('navDist', nav.drawable(this._fonts.dist, n.dist));
+        const dist = splitUnit(n.dist);
+        this._string('navDist', nav.drawable(this._fonts.dist, dist.n));
+        this._string('navUnit', nav.drawable(this._fonts.unit, dist.unit));
+        this._place('navUnit');
+        this._color('navUnit', ACCENT);
         const road = this._rect('navRoad', this._layoutOf('navRoad'));
         this._string('navRoad', nav.fit(this._fonts.road, nav.roadLabel(n), road.w * this._fonts.road.lineHeight / road.h));
+        this._color('navRoad', SUB);
+        const fill = nav.barFill(n.dist);
+        if (fill !== null) this._uniform('navBar', 'u_fill', [fill]);
         if (nav.hasLaneGuidance(n)) {
             const lu = nav.laneUniforms(n.lanes);
             this._uniform('navLanes', 'u_ang', lu.u_ang, { type: 'vec4' });
@@ -1008,8 +1088,11 @@ class HudReadouts extends EventEmitter {
         NAV_PARTS.forEach((p) => { want[p] = !(sport && NAV_NOT_SPORT.indexOf(p) >= 0); });
         want.navLanes = nav.hasLaneGuidance(n);
         // Older daemons and custom placements retain exclusive map handoff.
-        want.navDist = want.navDist && !!n.dist;
+        want.navDist = want.navDist && !!dist.n;
+        want.navUnit = want.navUnit && !!dist.n && !!dist.unit;
         want.navRoad = want.navRoad && !!nav.roadLabel(n);
+        /* the bar under the road, from BAR_M out; not with the HUD map beside it */
+        want.navBar = want.navBar && want.navRoad && fill !== null && !split;
         /* Replace the instruction immediately, then ease the new arrow and
          * labels in. No stale turn, no distance-tick flickering, no delay to
          * lane/safety information. The compositor owns map visibility. */
@@ -1027,4 +1110,4 @@ class HudReadouts extends EventEmitter {
 }
 
 module.exports = { HudReadouts, checkedStatus, hudMapShown, stepAside, hudSize, LAYOUT, SHOWS, NAV_PARTS, NAV_NOT_SPORT, TEST_MAX_MS, CAR_FS, DEMO_FS, REL_FS,
-    REV_FS, G_FS, GLOW_FS, CLAIM_FS, STATUS_FILE, FADE_MS, COLORS, MAP_REPLACED };
+    REV_FS, G_FS, GLOW_FS, CLAIM_FS, GAP_RULE_FS, STATUS_FILE, FADE_MS, COLORS, MAP_REPLACED, splitUnit, ACCENT, SAFE, STEEL, SUB };

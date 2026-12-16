@@ -283,7 +283,7 @@ uniform vec4 u_r1;
 uniform float u_small;
 uniform float u_alpha;
 const float PI = 3.14159265;
-const float W = 0.082;     /* the way to go, half its width */
+const float W = 0.12;      /* the way to go, half its width */
 const float G = 0.045;      /* a road not taken */
 vec2 dir(float a) { return vec2(sin(a), cos(a)); }
 float seg(vec2 p, vec2 a, vec2 b) {
@@ -295,8 +295,9 @@ float seg(vec2 p, vec2 a, vec2 b) {
 float head(vec2 p, vec2 t, vec2 f) {
     vec2 r = vec2(f.y, -f.x);
     vec2 q = vec2(abs(dot(p - t, r)), dot(p - t, f));
-    /* Rounded open chevron, joined to the stem at its tip. */
-    return min(seg(q, vec2(0.0, 0.0), vec2(0.26, -0.29)), seg(q, vec2(0.0, -0.34), vec2(0.0, 0.0))) - W;
+    /* A solid head, its corners just rounded, wider than the stem it ends. */
+    vec2 n = normalize(vec2(0.40, 0.34));
+    return max(dot(q - vec2(0.0, -0.04), n), -(q.y + 0.40)) - 0.04;
 }
 float isk(float k) { return 1.0 - step(0.5, abs(u_kind - k)); }
 /* a road from c out at angle a, when there is one */
@@ -340,16 +341,29 @@ void main() {
         /* straight on, the turns: in from the bottom, bent at the junction, out at u_a */
         vec2 f = dir(u_a);
         float turn = abs(u_a);
-        /* a sharper turn bends lower, so its head stays in the square */
-        vec2 c = vec2(-0.30 * sin(u_a) * smoothstep(0.3, 1.6, turn), mix(0.02, -0.30, smoothstep(0.5, 2.4, turn)));
-        float len = mix(0.88, 0.62, smoothstep(0.3, 2.4, turn));
+        /* a sharper turn bends lower, so its head stays in the square; a sharp one, its way out back down,
+         * bends high and runs long, its head clear of the bend */
+        float back = smoothstep(1.8, 2.4, turn);
+        vec2 c = vec2(-0.30 * sin(u_a) * smoothstep(0.3, 1.6, turn), mix(mix(0.10, -0.24, smoothstep(0.5, 2.4, turn)), 0.30, back));
+        float len = mix(mix(0.88, 0.62, smoothstep(0.3, 2.4, turn)), 1.12, back);
         vec2 t = c + f * len;
-        vec2 b0 = vec2(c.x, -0.94);
-        way = turn < 0.05 ? seg(p, base, vec2(0.0, 0.56)) - W : min(seg(p, b0, c), seg(p, c, t - f * 0.24)) - W;
+        vec2 b0 = vec2(c.x, -0.84);
+        /* the bend rounded: an arc of radius R tangent to the way in (up) and the way out (f) */
+        float k = min(0.30, 0.26 * tan(turn * 0.5));
+        float R = k / max(tan(turn * 0.5), 0.001);
+        float side = sign(sin(u_a));
+        vec2 t1 = c - vec2(0.0, k), t2 = c + f * k;
+        vec2 o = t1 + vec2(side * R, 0.0);
+        vec2 v1 = t1 - o, v2 = t2 - o, q = p - o;
+        float span = v1.x * v2.y - v1.y * v2.x;
+        bool within = (v1.x * q.y - v1.y * q.x) * span >= 0.0 && (q.x * v2.y - q.y * v2.x) * span >= 0.0;
+        float bend = within ? abs(length(q) - R) : 9.0;
+        way = turn < 0.05 ? seg(p, vec2(0.0, -0.84), vec2(0.0, 0.56)) - W
+            : min(min(seg(p, b0, t1), bend), seg(p, t2, t - f * 0.24)) - W;
         if (turn < 0.05) t = vec2(0.0, 0.86);
         /* Connect the stroke to the new open head; only real side roads. */
         vec2 ff = turn < 0.05 ? vec2(0.0, 1.0) : f;
-        way = min(way, seg(p, t - ff * 0.34, t) - W);
+        way = min(way, seg(p, t - ff * 0.34, t - ff * 0.30) - W);
         tipd = head(p, t, ff);
         grey = roads(p, c, 0.65);
     } else if (u_kind < 8.5) {
@@ -429,8 +443,13 @@ void main() {
     float aa = mix(1.5 / 80.0, 1.5 / 24.0, u_small);
     float body = 1.0 - smoothstep(-aa, aa, d);
     float side = (1.0 - smoothstep(-aa, aa, grey)) * (1.0 - body) * 0.32;
-    vec3 col = mix(vec3(1.0), vec3(0.86), u_small);
-    gl_FragColor = vec4(col, max(body * mix(1.0, 0.85, u_small), side) * u_alpha);
+    /* glacier blue, the stroke paler where it comes in (the bottom) than at its head; the other roads grey */
+    float rise = mix(0.6, 1.0, smoothstep(-0.9, 0.4, p.y));
+    float headIn = 1.0 - smoothstep(-aa, aa, tipd);
+    vec3 accent = vec3(0.43, 0.66, 1.0);
+    vec3 col = body > 0.0 ? accent : vec3(0.62, 0.68, 0.74);
+    float a = max(body * max(rise, headIn) * mix(1.0, 0.85, u_small), side);
+    gl_FragColor = vec4(col, a * u_alpha);
 }`;
 
 /* the countdown bar: a hairline track, filled to u_fill as a capsule; u_aspect the layer's width over its height */
@@ -442,10 +461,12 @@ void main() {
     /* in half-heights: y -1..1 across, x 0..2*aspect along */
     float x = v_uv.x * u_aspect * 2.0, y = (v_uv.y - 0.5) * 2.0;
     float len = u_fill * u_aspect * 2.0;
-    float track = 1.0 - smoothstep(0.3, 0.6, abs(y));
+    float track = 1.0 - smoothstep(0.55, 0.85, abs(y));
     float cap = length(vec2(x - clamp(x, 1.0, max(1.0, len - 1.0)), y)) - 0.95;
     float filled = (1.0 - smoothstep(-0.2, 0.2, cap)) * step(0.001, u_fill);
-    gl_FragColor = vec4(vec3(1.0), max(filled, track * 0.3) * u_alpha);
+    /* glacier blue filled, the rest a grey track */
+    vec3 col = mix(vec3(0.42, 0.5, 0.58), vec3(0.43, 0.66, 1.0), filled);
+    gl_FragColor = vec4(col, max(filled, track * 0.55) * u_alpha);
 }`;
 
 /* The lanes (see the header): a row of up to MAX_LANES lanes, against the
@@ -507,7 +528,8 @@ void main() {
         if (float(i) == li) { ang = u_ang[i]; meta = u_meta[i]; }
     }
     /* the lane's own square, its arrows kept inside it (narrower lanes drawn smaller) */
-    vec2 q = vec2(p.x - x0 - (li + 0.5) * cw, p.y - 1.0) / (cw / 1.5);
+    /* (a little smaller than the lane, clear of the underline under it) */
+    vec2 q = vec2(p.x - x0 - (li + 0.5) * cw, p.y - 1.08) / (cw / 1.8);
     float aa = 2.4 / 48.0;
     float lit = 0.0, all = 0.0, dmin = 9.0;
     for (int k = 0; k < 4; k++) {
@@ -524,14 +546,14 @@ void main() {
     /* the lane lines between the lanes, dashed */
     float edge = abs(p.x - x0 - li * cw);
     float dash = step(0.45, fract(p.y * 2.5)) * (1.0 - smoothstep(0.03, 0.07, edge)) * step(0.5, li);
-    /* the lanes to be in white, the others faint grey: no glow, the HUD blurs it */
-    vec3 col = meta.x > 1.5 ? vec3(1.0) : vec3(0.8);
-    float body = all * (meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.65 : 0.25) * mix(0.35, 1.0, lit / max(all, 0.001));
+    /* the lanes to be in glacier blue, the others steel grey: no glow, the HUD blurs it */
+    vec3 col = meta.x > 1.5 ? vec3(0.43, 0.66, 1.0) : vec3(0.62, 0.68, 0.74);
+    float body = all * (meta.x > 1.5 ? 1.0 : meta.x > 0.5 ? 0.75 : 0.5) * mix(0.35, 1.0, lit / max(all, 0.001));
     /* Small underline makes the preferred lane recognisable without colour. */
     float preferred = step(1.5, meta.x) * (1.0 - smoothstep(0.06, 0.12, abs(p.y - 0.08))) *
         (1.0 - smoothstep(cw * 0.32, cw * 0.42, abs(p.x - x0 - (li + 0.5) * cw)));
-    float alpha = max(max(body, preferred * 0.9), dash * 0.28);
-    vec3 rgb = all > 0.0 ? col : vec3(0.75);
+    float alpha = max(max(body, preferred * 0.9), dash * 0.45);
+    vec3 rgb = all > 0.0 || preferred > 0.0 ? col : vec3(0.55, 0.6, 0.66);
     gl_FragColor = vec4(rgb, alpha * u_alpha);
 }`;
 

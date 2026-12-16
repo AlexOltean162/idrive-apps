@@ -163,12 +163,13 @@ BMW's arrows.
   Raslin777's HUD Blindspot app does.
 - **Fades:** every readout fades in and out (about a quarter of a second)
   and changes colour smoothly, instead of appearing and vanishing at once.
-- **Type:** Roboto Condensed Bold, laid out on shared baselines so the
-  gear, the distance and the route line up.
+- **Type:** Inter (Regular and Medium), laid out on shared baselines so the
+  gear, the distance and the route line up. Units (the distance's m, the
+  time gap's s) are smaller, the distance's in the route's glacier blue.
 - **While a route guides**, the readouts stay and the next manoeuvre
   shows above them (a preview, BMW's speed in grey:
-  [docs/hud-route-guidance-preview.png](docs/hud-route-guidance-preview.png)): a clean rounded white arrow, the distance in large type, and the road it
-  leads to (accents included, `Sráid Mhór`). No countdown bar or secondary turn row. Each manoeuvre has its own shape: straight on;
+  [docs/hud-route-guidance-preview.png](docs/hud-route-guidance-preview.png)): a rounded glacier-blue arrow, the distance in large type, the road it
+  leads to (accents included, `Sráid Mhór`) and, from 800 m out, a thin bar under the road that fills as the turn nears. No secondary turn row. Each manoeuvre has its own shape: straight on;
   slight, normal and sharp turns either way, drawn at the junction's real
   angle with its other roads in grey (where the phone says them: Apple
   Maps through CarPlay); U-turns over the left or the right; a fork's two
@@ -370,7 +371,7 @@ Enter starts or stops a fake CarPlay stream.
 | `src/hud_readouts.js` | the HUD readouts drawn through cluster-render's `hud` target |
 | `src/hud_setting.js` | their switch and layout, kept in the app's folder |
 | `src/hud_layout.js` | the HUD layout page's elements, their moves, and the test's made-up values |
-| `src/hud_font_data.js` | their font, Roboto Condensed Bold baked by `tools/hud_font.py` (`LICENSE-Roboto.txt`, Apache 2.0) |
+| `src/hud_font_data.js` | their font, Inter Regular and Medium baked by `tools/hud_font.py` (`LICENSE-Inter.txt`, SIL Open Font License 1.1) |
 | `src/cluster_render_client.js`, `src/cluster_render_text.js` | copies of `native/cluster-render/js/` (`test_hud.js` checks they match) |
 | `tools/` | build, fakes, tests, icon |
 | `package/` | the package tree (manifest, RHMI UI, config, CHANGELOG) |
