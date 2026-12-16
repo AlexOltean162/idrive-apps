@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.15
+
 Layout fixes, found by rendering every view with the app's own shaders and
 fonts: the car ahead's distance and the line under it (closing speed or
 metres) no longer overlap (the divider and the distance a few pixels

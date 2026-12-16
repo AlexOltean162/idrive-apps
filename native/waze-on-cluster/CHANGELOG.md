@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.19
+
 Fix: an unreadable "which app guides" event from the car is ignored again,
 as before 0.16.17. Taken as "no app", it made a phone's route read as
 BMW's own while BMW's guidance state was active: the map stepped aside on
