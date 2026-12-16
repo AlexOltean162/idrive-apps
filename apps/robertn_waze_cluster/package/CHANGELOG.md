@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Layout fixes, found by rendering every view with the app's own shaders and
+fonts: the car ahead's distance and the line under it (closing speed or
+metres) no longer overlap (the divider and the distance a few pixels
+higher); in Sport the g gauge no longer sits under the right blind-spot
+glow; the layout page keeps everything inside the part of the HUD the
+driver sees, a group (the car ahead, the route guidance) stopping there as
+a whole instead of its parts piling up at the edge.
+
 ## 0.7.14
 
 Fixes: text fades (the gear, distances, road names) now ease in and out

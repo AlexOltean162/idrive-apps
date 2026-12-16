@@ -807,7 +807,7 @@ test('layout: every element at 0 by default; a move kept within its limits; a re
     assert.deepStrictEqual(lay.move(off, 'nothing', 5, 5), off, 'an unknown element: nothing moves');
     assert.deepStrictEqual(none.gear, { x: 0, y: 0 }, 'a move gives a new object');
     /* The speed rail is fixed even when gear and car move independently. */
-    assert.deepStrictEqual(lay.place('gearLine', LAYOUT.gearLine, lay.move(off, 'gear', 30, 40)), {x: 352, y: 329});
+    assert.deepStrictEqual(lay.place('gearLine', LAYOUT.gearLine, lay.move(off, 'gear', 30, 40)), {x: 352, y: 322});
     Object.keys(LAYOUT).forEach((n) => assert(lay.elementOf(n), `${n} is in an element`));
     assert.deepStrictEqual(lay.place('gap', LAYOUT.gap, off), { x: LAYOUT.gap.x - 30, y: LAYOUT.gap.y + 10 });
     assert.deepStrictEqual(lay.place('car', LAYOUT.car, off), { x: LAYOUT.car.x - 30, y: LAYOUT.car.y + 10 }, 'the car ahead moves as one');
@@ -854,12 +854,19 @@ test('drawing: the layers where the layout says, moved at once when it changes, 
     assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, ty('gear') - 20], 'built where it was moved to');
     assert.deepStrictEqual([x.layer('gap').x, x.layer('gap').y], [LAYOUT.gap.x, ty('gap')]);
     const before = x.cr().calls.length;
-    x.r.setOffsets(lay.move(lay.move(x.r.offsets(), 'ahead', -10, 6), 'blind', 8, 0));
+    x.r.setOffsets(lay.move(lay.move(x.r.offsets(), 'ahead', -10, -6), 'blind', 0, 8));
     const sets = x.cr().calls.slice(before).filter((c) => c[0] === 'set' && c[2].x !== undefined);
     assert.deepStrictEqual(sets.map((c) => Object.keys(x.r._layers).find((n) => x.r._layers[n].ref === c[1])).sort(),
         ['car', 'gap', 'glowL', 'glowR', 'rel', 'relIcon'], 'only what moved is sent');
-    assert.deepStrictEqual([x.layer('car').x, x.layer('car').y], [LAYOUT.car.x - 10, LAYOUT.car.y + 6]);
-    assert.deepStrictEqual([x.layer('glowL').x, x.layer('glowR').x], [LAYOUT.glowL.x - 8, LAYOUT.glowR.x + 8]);
+    assert.deepStrictEqual([x.layer('car').x, x.layer('car').y], [LAYOUT.car.x - 10, LAYOUT.car.y - 6]);
+    assert.deepStrictEqual([x.layer('glowL').y, x.layer('glowR').y], [LAYOUT.glowL.y + 8, LAYOUT.glowR.y + 8]);
+    /* the glows sit at the visible HUD's edges: moved outward, they stay where they are seen */
+    x.r.setOffsets(lay.move(x.r.offsets(), 'blind', 8, 0));
+    assert.deepStrictEqual([x.layer('glowL').x, x.layer('glowR').x], [LAYOUT.glowL.x, LAYOUT.glowR.x]);
+    /* nothing moved below what the driver sees */
+    x.r.setOffsets(lay.move(x.r.offsets(), 'ahead', 0, 40));
+    assert(x.layer('rel').y + x.layer('rel').h <= 380 && x.layer('car').y + x.layer('car').h <= 380);
+    x.r.setOffsets(lay.move(lay.move(x.r.offsets(), 'ahead', 0, -40), 'blind', -8, 0));
     assert.deepStrictEqual([x.layer('gear').x, x.layer('gear').y], [LAYOUT.gear.x + 30, ty('gear') - 20], 'the gear kept');
     const n = x.cr().calls.length;
     x.r.setOffsets(x.r.offsets());
@@ -1142,6 +1149,23 @@ test('layout: moving or growing what sits above BMW\'s speed keeps it above, not
     await until('ready', () => g.r.state() === 'waiting');
     assert(g.r._rect('gear', { x: 200, y: 200, w: 100, h: 40 }).x >= 352);
     g.r.setEnabled(false);
+});
+
+test('layout: nothing drawn over anything else: the car ahead\'s two lines, the g gauge and the right glow', () => {
+    /* ink rows of a text in its baked font, as text_layer.cpp places glyphs */
+    const ink = (name, s) => {
+        const r = LAYOUT[name], f = FONT_DATA[r.font], g = new Map(f.glyphs.map((x) => [x[0], x]));
+        let top = Infinity, bottom = -Infinity;
+        for (const ch of s) { const x = g.get(ch.codePointAt(0)); if (x && x[2]) { top = Math.min(top, x[4]); bottom = Math.max(bottom, x[4] + x[2]); } }
+        const y = r.base - f.base;
+        return [y + top, y + bottom];
+    };
+    for (const [gap, rel] of [['33 m', '4 km/h'], ['1.8 s', '44 m'], ['120 m', '15 km/h']]) {
+        assert(ink('gap', gap)[1] < ink('rel', rel)[0], `"${gap}" clear of "${rel}" under it`);
+        assert(ink('gap', gap)[0] > LAYOUT.gearLine.y + LAYOUT.gearLine.h, `"${gap}" clear of the divider`);
+        assert(ink('rel', rel)[1] <= 380, `"${rel}" inside the visible HUD`);
+    }
+    assert(LAYOUT.g.x + LAYOUT.g.w <= LAYOUT.glowR.x, 'the g gauge clear of the right glow');
 });
 
 test('layout: narrower blind-spot glows keep their inner edges, the pair symmetric', async () => {

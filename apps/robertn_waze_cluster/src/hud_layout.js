@@ -143,4 +143,12 @@ function fakeCar(ms, view, now) {
     };
 }
 
-module.exports = { ELEMENTS, MAX_X, MAX_Y, STEP, FINE_STEP, normalize, move, resize, reset, place, fakeCar, elementOf: (p) => ofPart[p] || null };
+/* the parts that move together with part p: its group's (the outermost element holding it) */
+function groupParts(p) {
+    const e = ofPart[p];
+    if (!e) return [p];
+    return (parent[e.id] || e).parts;
+}
+
+module.exports = { ELEMENTS, MAX_X, MAX_Y, STEP, FINE_STEP, normalize, move, resize, reset, place, fakeCar, groupParts,
+    elementOf: (p) => ofPart[p] || null };

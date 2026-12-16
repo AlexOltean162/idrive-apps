@@ -39,7 +39,7 @@
 const fs = require('fs');
 const EventEmitter = require('events');
 const { HudModel, TONE, REV_RED } = require('./hud_model.js');
-const { normalize, place, fakeCar } = require('./hud_layout.js');
+const { normalize, place, fakeCar, groupParts } = require('./hud_layout.js');
 const nav = require('./hud_nav.js');
 
 const STATUS_FILE = '/run/waze-on-cluster/status.json';
@@ -197,20 +197,24 @@ const CLAIM_FS = PREC + 'varying vec2 v_uv;\nvoid main() { gl_FragColor = vec4(0
 
 /* Where each piece goes on the 800x480 HUD: x, y, w, h; a text by its baseline (base) and its font's line.
  * BMW draws its speed, speed limit and cruise control at x 120-350, y 150-380: the readouts keep out. */
+/* what the driver sees of the 800x480 HUD */
+const VISIBLE = { x0: 112, y0: 100, x1: 688, y1: 380 };
 const LAYOUT = {
     /* comfort: the gear right of BMW's speed; the car ahead at the right, its closing speed under the distance */
     gear: { font: 'mid', x: 364, base: 363, w: 96, align: 'left' },
-    gearLine: { x: 352, y: 329, w: 336, h: 2 },
+    /* the divider high enough that the distance and its second line (closing speed or metres) don't touch */
+    gearLine: { x: 352, y: 322, w: 336, h: 2 },
     car: { x: 508, y: 331, w: 46, h: 44 },
-    gap: { font: 'mid', x: 566, base: 365, h: 35, w: 122, align: 'left' },
+    gap: { font: 'mid', x: 566, base: 357, h: 35, w: 122, align: 'left' },
     relIcon: { x: 554, y: 362, w: 10, h: 12 },
     rel: { font: 'small', x: 566, base: 377, h: 23, w: 122, align: 'left' },
     /* Sport: the rev band across the top, the gear big in the middle, g at the right, the rest below */
     rev: { x: 150, y: 100, w: 500, h: 48 },
     big: { font: 'big', x: 372, base: 252, w: 174, align: 'center' },
     rpm: { font: 'small', x: 372, base: 284, w: 174, align: 'center' },
-    g: { x: 556, y: 160, w: 104, h: 104 },
-    gText: { font: 'small', x: 528, base: 290, w: 160, align: 'center' },
+    /* clear of the right blind-spot glow (x 648) */
+    g: { x: 544, y: 162, w: 100, h: 100 },
+    gText: { font: 'small', x: 514, base: 290, w: 160, align: 'center' },
     sportGap: { font: 'small', x: 372, base: 311, w: 308, align: 'right' },
     temps: { font: 'small', x: 372, base: 356, w: 308, align: 'right' },
     /* the blind spot, at the visible HUD's left and right edges */
@@ -466,23 +470,47 @@ class HudReadouts extends EventEmitter {
 
     /* a layer's rect on the HUD built for: its layout, moved, scaled (a text's h its font's line, its y its
      * baseline less the font's) */
-    _rect(name, r) {
-        const size = this._built;
-        const sx = size.w / BASE_W, sy = size.h / BASE_H;
+    /* a part where its layout and the offsets put it, before any limit */
+    _moved(name, r) {
         const font = r.font ? bakedFonts(this._text.Font)[r.font] : null;
         const y = font && typeof r.base === 'number' ? r.base - font.base : r.y;
         const height = r.h || font.lineHeight;
         const at = place(name, { x: r.x, y: y, w: r.w, h: height }, this._offsets);
+        return { y, height, at, w: at.w === undefined ? r.w : at.w, h: at.h === undefined ? height : at.h };
+    }
+
+    _rect(name, r) {
+        const size = this._built;
+        const sx = size.w / BASE_W, sy = size.h / BASE_H;
+        const { y, height, at } = this._moved(name, r);
         const limit = (v, min, max) => Math.max(min, Math.min(v, max));
+        /* A group (the car ahead, the route guidance) moved past what the
+         * driver sees stops there as a whole, its parts where they are to
+         * each other, rather than each part piling up against the edge. */
+        if (!/^glow/.test(name) && name !== 'navClaim' && this._offsets) {
+            let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;
+            groupParts(name).forEach((p) => {
+                if (/^glow/.test(p) || p === 'navClaim' || !LAYOUT[p]) return;
+                const m = this._moved(p, this._layoutOf(p));
+                top = Math.min(top, m.at.y); bottom = Math.max(bottom, m.at.y + m.h);
+                left = Math.min(left, m.at.x); right = Math.max(right, m.at.x + m.w);
+            });
+            if (bottom > VISIBLE.y1) at.y -= Math.min(bottom - VISIBLE.y1, Math.max(0, top - VISIBLE.y0));
+            else if (top < VISIBLE.y0) at.y += Math.min(VISIBLE.y0 - top, Math.max(0, VISIBLE.y1 - bottom));
+            if (right > VISIBLE.x1) at.x -= Math.min(right - VISIBLE.x1, Math.max(0, left - VISIBLE.x0));
+            else if (left < VISIBLE.x0) at.x += Math.min(VISIBLE.x0 - left, Math.max(0, VISIBLE.x1 - right));
+        }
         const upper = this._split && (name === 'navArrow' || name === 'navDist');
         const w = limit(at.w === undefined ? r.w : at.w, Math.min(8, r.w), upper ? 400 : BASE_W);
         const h = limit(at.h === undefined ? height : at.h, name === 'gearLine' ? 1 : Math.min(8, height), name === 'gearLine' ? 8 : upper ? 150 : BASE_H);
         /* the left glow mirrors the right: a size change keeps its inner (right) edge */
-        let x = limit(name === 'glowL' ? at.x + r.w - w : at.x, 0, BASE_W - w);
-        let top = limit(at.y, 0, BASE_H - h);
+        /* held inside the part of the HUD the driver sees (VISIBLE): a move or size
+         * on the layout page never puts anything where it is cut off */
+        let x = limit(name === 'glowL' ? at.x + r.w - w : at.x, VISIBLE.x0, Math.max(VISIBLE.x0, VISIBLE.x1 - w));
+        let top = limit(at.y, VISIBLE.y0, Math.max(VISIBLE.y0, VISIBLE.y1 - h));
         if (upper) {
-            top = limit(top, 0, Math.max(0, 150 - h));
-            x = limit(x, 0, Math.max(0, 400 - w));
+            top = limit(top, VISIBLE.y0, Math.max(VISIBLE.y0, 150 - h));
+            x = limit(x, VISIBLE.x0, Math.max(VISIBLE.x0, 400 - w));
         }
         // Keep custom content clear of the factory speed column. Side
         // markers retain their paired edge placement.
@@ -491,6 +519,7 @@ class HudReadouts extends EventEmitter {
         // arrow; anything else moves right of it.
         if (name === 'glowL') x = Math.min(x, Math.max(0, 152 - w));
         else if (top + h > 150 && top < 380 && x < 352) {
+            /* (the split view's distance line is 51 high: its box starts a pixel above, its digits inside) */
             if (y + height <= 150 && h <= 150) top = 150 - h;
             else x = 352;
         }
