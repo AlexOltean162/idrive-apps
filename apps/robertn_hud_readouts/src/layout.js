@@ -4,8 +4,7 @@
  * Where the driver put each readout: per element of the layout page's
  * drop-down, an offset from its place (x, y, HUD pixels of the 800x480
  * layout) and a size (scale, per cent, about its middle). The blind-spot
- * glows move as a pair, mirrored: right moves the left glow right and the
- * right glow left (both inwards).
+ * icons move as a mirrored pair. Moving right brings both inwards.
  *
  *   normalize(saved)                      -> a whole layout, every value within bounds
  *   move(layout, element, dx, dy)         -> the layout with that element moved
@@ -19,7 +18,7 @@ const ELEMENTS = [
     ['gear', 'Gear', ['gear']],
     ['ahead', 'Car ahead', ['ahead']],
     ['rail', 'Line under the speed', ['rail']],
-    ['blind', 'Blind-spot glows', ['blindL', 'blindR']],
+    ['blind', 'Blind-spot icons', ['blindL', 'blindR']],
     ['rev', 'Rev band (Sport)', ['rev']],
     ['sportGear', 'Gear and rpm (Sport)', ['sportGear']],
     ['g', 'G-forces (Sport)', ['g']],

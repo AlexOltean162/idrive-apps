@@ -194,10 +194,11 @@ class Hud extends EventEmitter {
 
     /* the element's place on this HUD: its rect moved and sized as the driver set it, scaled to the HUD's size */
     _rect(name) {
-        const r = layout.place(name, ELEMENTS[name].rect, this._layout);
-        /* Keep the right warning below the junction viewport and road label,
-         * beside the lane strip. Leave the driver's saved offsets untouched. */
-        if (name === 'blindR' && this._top && r.x + r.w > 352 && r.y < 252 && r.y + r.h > 100) {
+        /* Place the pair from the right side, where the junction map constrains
+         * both warnings' height. This also works when only the left one is lit. */
+        const anchor = name === 'blindL' ? 'blindR' : name;
+        const r = layout.place(anchor, ELEMENTS[anchor].rect, this._layout);
+        if (anchor === 'blindR' && this._top && r.x + r.w > 352 && r.y < 252 && r.y + r.h > 100) {
             // The default lane strip ends at x 598. The readouts start at y 328.
             const scale = Math.min(1, (328 - 282) / r.h);
             r.w = Math.round(r.w * scale);
@@ -205,6 +206,7 @@ class Hud extends EventEmitter {
             r.x = Math.max(598, Math.min(r.x, 688 - r.w));
             r.y = 282;
         }
+        if (name === 'blindL') r.x = HUD_W - r.x - r.w;
         const sx = this._size.w / HUD_W, sy = this._size.h / HUD_H;
         return { x: Math.round(r.x * sx), y: Math.round(r.y * sy), w: Math.max(1, Math.round(r.w * sx)), h: Math.max(1, Math.round(r.h * sy)) };
     }
@@ -291,8 +293,10 @@ class Hud extends EventEmitter {
             const busy = !!s && topBusy(s.st, now - s.at);
             if (busy !== this._top) {
                 this._top = busy;
-                const marker = this._layers.blindR;
-                if (marker && this._cr) this._cr.set(marker.ref, this._rect('blindR'));
+                ['blindL', 'blindR'].forEach((name) => {
+                    const marker = this._layers[name];
+                    if (marker && this._cr) this._cr.set(marker.ref, this._rect(name));
+                });
             }
         }
         if (this._test && now > this._testUntil) this._test = null;

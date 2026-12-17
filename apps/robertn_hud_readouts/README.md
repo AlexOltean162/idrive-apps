@@ -20,8 +20,8 @@ In a row under BMW's speed line:
     up is closing, down is pulling away), and the distance in metres.
   - The colour is the worse of the time gap and the closing speed.
   - Under 10 km/h, or with no fresh speed, only the distance shows.
-- **Blind spot:** an amber warning triangle at that side of the HUD, shown
-  at once, never faded in.
+- **Blind spot:** an amber car with radar waves on the affected side, shown
+  at once. Both icons stay level and move together below the junction map.
 - **Sport** (if ticked): a rev band, the gear big, a g-force circle, the
   car ahead in one line, and oil and coolant temperatures. Only while
   nothing else uses the top of the HUD (the HUD map or a route); otherwise

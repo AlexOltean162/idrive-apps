@@ -175,7 +175,7 @@ test('raster: changed rows found as one band', () => {
 });
 
 /* ---- layout ---- */
-test('layout: moves and sizes kept within bounds; the glows move as a mirrored pair', () => {
+test('layout: moves and sizes kept within bounds; the icons move as a mirrored pair', () => {
     let l = lay.normalize({ gear: { x: 999, y: -999, scale: 10 }, junk: 1 });
     assert.deepStrictEqual(l.gear, { x: lay.MAX_X, y: -lay.MAX_Y, scale: lay.SCALE_MIN });
     assert.strictEqual(l.junk, undefined);
@@ -489,25 +489,57 @@ test('readouts reconnect on the next ignition after the HUD was unavailable', ()
     assert(r.shown().includes('gear'));
 });
 
-test('right warning clears the junction map and returns to its saved position', () => {
+test('blind-spot cars and radar arcs mirror each other pixel for pixel', () => {
+    const v = { mode: 'comfort', blind: { left: true, right: true } };
+    const l = picture('blindL', v), r = picture('blindR', v);
+    for (let y = 0; y < l.h; y++) {
+        for (let x = 0; x < l.w; x++) {
+            assert.strictEqual(l.data.readUInt32LE(4 * (y * l.w + x)),
+                r.data.readUInt32LE(4 * (y * r.w + r.w - 1 - x)));
+        }
+    }
+    assert(l.data[4 * (26 * l.w + 5) + 3] > 200, 'outer arc');
+    assert(l.data[4 * (26 * l.w + 11) + 3] > 200, 'inner arc');
+    v.blind.right = false;
+    assert(!picture('blindR', v).data.some(Boolean));
+});
+
+test('both warnings stay level through junctions, resizing and independent activation', () => {
     const r = rig();
     r.hud.setEnabled(true);
-    r.signals.set({ condition: 7, blindRight: true });
+    r.signals.set({ condition: 7, blindRight: true, blindLeft: true });
     r.run(500);
     const marker = r.cr.layers.get(r.hud._layers.blindR.ref);
+    const left = r.cr.layers.get(r.hud._layers.blindL.ref);
+    const aligned = () => {
+        assert.deepStrictEqual([left.y, left.w, left.h], [marker.y, marker.w, marker.h]);
+        assert.strictEqual(left.x + marker.x + marker.w, 800);
+    };
     const original = marker.y;
+    aligned();
     r.status({ hud: 1, hud_state: 'showing' });
     r.run(600);
     assert(marker.y >= 282 && marker.y + marker.h <= 328);
     assert(marker.x >= 598 && marker.x + marker.w <= 688);
+    aligned();
     assert(r.shown().includes('blindR'));
     r.hud.setLayout({ blind: { scale: 200, x: 90, y: 0 } });
     assert(marker.y >= 282 && marker.y + marker.h <= 328);
     assert(marker.x >= 598 && marker.x + marker.w <= 688);
+    aligned();
     r.hud.setLayout(null);
     r.status(null);
     r.run(600);
     assert.strictEqual(marker.y, original);
+    aligned();
+    r.signals.set({ blindRight: false });
+    r.run(100);
+    r.status({ hud: 1, hud_state: 'showing' });
+    r.run(600);
+    assert(left.y >= 282 && !r.shown().includes('blindR'));
+    r.signals.set({ blindRight: true });
+    r.run(50);
+    assert.strictEqual(r.cr.layers.get(r.hud._layers.blindR.ref).y, left.y);
 });
 
 test('below 10 km/h only distance is shown even after a closing trend', () => {
