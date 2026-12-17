@@ -12,7 +12,7 @@ cluster-render.
 
 In a row under BMW's speed line:
 
-- **Gear:** `D3`, `S4`, `M2`, `P`, `R`, `N`. In D the gear shows too, not
+- **Gear** centred between the speed unit and car icon by default. `D3`, `S4`, `M2`, `P`, `R`, `N`. In D the gear shows too, not
   only in manual.
 - **Car ahead**, whenever the radar sees one, with or without cruise
   control:
@@ -23,6 +23,8 @@ In a row under BMW's speed line:
     up is closing, down is pulling away), and the distance in metres.
   - Closing speed has its own warning colour, amber from 5 km/h and red from 15 km/h.
   - Under 10 km/h, or with no fresh speed, only the distance shows.
+  - A dim grey car and dashes mean no current distance reading. This can
+    also happen when radar data is unavailable.
 - **Blind spot:** an amber car with radar waves on the affected side, shown
   at once. Both icons stay level and move together below the junction map.
 - **Sport** (if ticked): a rev band, the gear big, a g-force circle, the

@@ -38,6 +38,7 @@ COLORS[TONE.green] = [0.5, 1, 0.72, 1];
 COLORS[TONE.yellow] = [1, 0.9, 0.12, 1];
 const WHITE = COLORS[TONE.white], DIM = COLORS[TONE.dim], FAINT = [1, 1, 1, 0.28], RED = COLORS[TONE.red];
 const STEEL = [0.93, 0.97, 1, 1], SUB = [0.93, 0.96, 1, 0.85], MARKER = [1, 0.77, 0.02, 1];
+const INACTIVE = [0.8, 0.8, 0.8, 0.48];
 const colorOf = (tone) => COLORS[tone] || WHITE;
 
 const f = (name) => font(FONTS, name);
@@ -90,23 +91,40 @@ function relOf(a) {
     return { text: a.rel, dir: a.dir };
 }
 
+/* Without a current target, keep the same footprint and replace every
+ * number with a dash. Never present the last distance as a live reading. */
+function carAndBars(img, car, bars) {
+    carIcon(img, 0, 8, car);
+    for (let i = 0; i < 3; i++) img.fillRect(7 - 2 * i, 35 + 5 * i, 18 + 4 * i, 3, bars);
+}
+
+function inactiveAhead(img) {
+    carAndBars(img, INACTIVE, INACTIVE);
+    img.fillRect(44, 27, 24, 4, INACTIVE);
+    img.fillRect(74, 27, 24, 4, INACTIVE);
+    img.text(f('unit'), 's', 106, 47, INACTIVE, 'left');
+    img.fillRect(168, 12, 2, 36, FAINT);
+    img.text(f('tiny'), '-- km/h', 178, 26, INACTIVE, 'left');
+    img.text(f('tiny'), '-- m', 178, 47, INACTIVE, 'left');
+}
+
 const ELEMENTS = {
     rail: {
         rect: { x: 336, y: 329, w: 352, h: 3 },
         shows: ['comfort'],
-        /* with the gear or the car ahead under it */
-        key: (v) => (v.gear || v.ahead ? 'rail' : ''),
+        key: () => 'rail',
         draw(img) {
             img.shape(0, 0, img.w, img.h, (px, py) => box(px - img.w / 2, py - img.h / 2, img.w / 2 - 0.5, 1, 1), [1, 1, 1, 0.55]);
         },
     },
     gear: {
-        rect: { x: 350, y: 342, w: 80, h: 38 },
+        /* Centre at x 357 between the speed unit (~280) and the car (~434). */
+        rect: { x: 317, y: 342, w: 80, h: 38 },
         shows: ['comfort'],
         key: (v) => v.gear || '',
         draw(img, v) {
             if (!v.gear) return;
-            img.text(f('gear'), v.gear, 10, 33, STEEL, 'left');
+            img.text(f('gear'), v.gear, img.w / 2, 33, STEEL, 'center');
         },
     },
     ahead: {
@@ -114,22 +132,19 @@ const ELEMENTS = {
         shows: ['comfort'],
         key: (v) => {
             const p = aheadParts(v.ahead);
-            if (!p) return '';
+            if (!p || v.ahead.held) return 'inactive';
             const r = relOf(v.ahead);
-            return [p.big, p.unit, p.small, r.text, r.dir, v.ahead.tone, v.ahead.relTone, v.ahead.held ? 1 : 0].join('|');
+            return [p.big, p.unit, p.small, r.text, r.dir, v.ahead.tone, v.ahead.relTone].join('|');
         },
         draw(img, v) {
             const a = v.ahead, p = aheadParts(a);
-            if (!p) return;
+            if (!p || a.held) return inactiveAhead(img);
             const tone = colorOf(a.tone);
-            const faded = a.held ? [tone[0], tone[1], tone[2], 0.55] : tone;
-            carIcon(img, 0, 8, WHITE);
-            // Three centred bars, widening towards the driver.
-            for (let i = 0; i < 3; i++) img.fillRect(7 - 2 * i, 35 + 5 * i, 18 + 4 * i, 3, faded);
+            carAndBars(img, WHITE, tone);
             const dist = f('dist'), unit = f('unit'), tiny = f('tiny');
             const base = 47;
-            const big = img.text(dist, p.big, 40, base, faded, 'left');
-            img.text(unit, p.unit, big.x + big.w + 3, base, faded, 'left');
+            const big = img.text(dist, p.big, 40, base, tone, 'left');
+            img.text(unit, p.unit, big.x + big.w + 3, base, tone, 'left');
             /* the small column: the speed difference over the distance, after a hairline */
             const col = 178;
             img.fillRect(col - 10, 12, 2, 36, FAINT);
@@ -139,7 +154,7 @@ const ELEMENTS = {
                 if (r.dir === 1 || r.dir === -1) triangle(img, col + 5, 21, r.dir, rc);
                 img.text(tiny, r.text, col + 14, 26, rc, 'left');
             }
-            if (p.small) img.text(tiny, p.small, col, 47, faded, 'left');
+            if (p.small) img.text(tiny, p.small, col, 47, tone, 'left');
         },
     },
     rev: {
@@ -187,10 +202,13 @@ const ELEMENTS = {
     sportAhead: {
         rect: { x: 372, y: 294, w: 308, h: 24 },
         shows: ['sport'],
-        key: (v) => (v.ahead ? [v.ahead.headway, v.ahead.text, v.ahead.rel, v.ahead.dir, v.ahead.tone, v.ahead.relTone].join('|') : ''),
+        key: (v) => (v.ahead && !v.ahead.held ? [v.ahead.headway, v.ahead.text, v.ahead.rel, v.ahead.dir, v.ahead.tone, v.ahead.relTone].join('|') : 'inactive'),
         draw(img, v) {
             const a = v.ahead;
-            if (!a) return;
+            if (!a || a.held) {
+                img.text(f('small'), '-- s   -- m   -- km/h', img.w, 18, INACTIVE, 'right');
+                return;
+            }
             const rel = a.rel ? (a.dir === 1 ? '−' : a.dir === -1 ? '+' : '') + a.rel : '';
             const small = f('small');
             const gap = [a.headway, a.text].filter(Boolean).join('   ');

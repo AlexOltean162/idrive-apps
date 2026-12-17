@@ -222,6 +222,37 @@ test('draw: each element draws within its rect, and nothing out of its view', ()
     });
 });
 
+test('different gear labels stay centred between the speed unit and car', () => {
+    for (const gear of ['P', 'D4', 'M10']) {
+        const img = picture('gear', { mode: 'comfort', gear });
+        let lo = img.w, hi = -1;
+        for (let i = 3; i < img.data.length; i += 4) if (img.data[i]) {
+            const x = Math.floor(i / 4) % img.w;
+            lo = Math.min(lo, x);
+            hi = Math.max(hi, x);
+        }
+        assert(hi >= 0);
+        const centre = ELEMENTS.gear.rect.x + (lo + hi + 1) / 2;
+        assert(Math.abs(centre - (280 + ELEMENTS.ahead.rect.x + 2) / 2) <= 2, gear);
+    }
+});
+
+test('missing and held targets use identical dim neutral placeholders', () => {
+    for (const [mode, name] of [['comfort', 'ahead'], ['sport', 'sportAhead']]) {
+        const empty = picture(name, { mode, ahead: null });
+        const held = picture(name, { mode, ahead: { held: true, m: 30, text: '30 m' } });
+        assert(empty.data.equals(held.data));
+        let lit = 0;
+        for (let i = 0; i < empty.data.length; i += 4) {
+            const [r, g, b, a] = empty.data.subarray(i, i + 4);
+            if (!a) continue;
+            assert(r === g && g === b && a < 150);
+            lit++;
+        }
+        assert(lit > 100);
+    }
+});
+
 test('raster: changed rows found as one band', () => {
     const a = new Canvas(10, 10), b = new Canvas(10, 10);
     assert.strictEqual(changedRows(a.data, b.data, 10), null);
@@ -347,6 +378,24 @@ test('hud: nothing on the HUD before the ignition; up at 7 or 10; gone at 12', (
     assert.strictEqual(r.claim.standingOn, false);
 });
 
+test('car layer stays up without stale numbers on loss and recovers on detection', () => {
+    const r = rig();
+    r.hud.setEnabled(true);
+    r.signals.set({ condition: 7, gear: 4 });
+    r.run(500);
+    const layer = r.hud._layers.ahead, grey = layer.img;
+    assert.strictEqual(layer.key, 'inactive');
+    for (const gapM of [30, null, 18]) {
+        r.signals.set({ gapM, gapAt: r.now, speedKmh: 60, speedAt: r.now });
+        r.run(50);
+        assert.strictEqual(r.hud._layers.ahead, layer);
+        assert.strictEqual(layer.img.equals(grey), gapM === null);
+        r.run(2000);
+        assert.strictEqual(layer.img.equals(grey), gapM === null);
+        assert.strictEqual(layer.opacity, 1);
+    }
+});
+
 test('hud: a car that never says its condition gets the readouts after NO_CONDITION_MS', () => {
     const r = rig();
     r.hud.setEnabled(true);
@@ -463,13 +512,14 @@ test('hud: the test shows made-up values, and ends', () => {
     r.hud.setEnabled(true);
     r.signals.set({ condition: 7 });
     r.run(200);
-    assert.strictEqual(r.cr.layers.size, 0, 'parked with the ignition on: nothing to show');
+    assert.deepStrictEqual(r.shown().sort(), ['ahead', 'rail']);
     r.hud.setTest('sport');
     r.run(500);
     assert(r.shown().indexOf('rev') >= 0 && r.shown().indexOf('g') >= 0);
     r.hud.setTest(null);
     r.run(FADE_MS + 100);
-    assert.strictEqual(r.cr.layers.size, 0);
+    assert.deepStrictEqual(r.shown().sort(), ['ahead', 'rail']);
+    assert.strictEqual(r.hud._layers.ahead.key, 'inactive');
     assert.strictEqual(conditionGate(7), 'show');
     assert.strictEqual(conditionGate(8), 'hold');
     assert.strictEqual(conditionGate(12), 'off');

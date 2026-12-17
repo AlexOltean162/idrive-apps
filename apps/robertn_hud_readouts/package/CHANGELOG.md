@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The gear is centred between the speed unit and the car. When no current
+distance is available, dim grey placeholders keep the row in place.
+
 The triangle points up when closing and down when pulling away. The time
 gap, metres and three bars below the car now share a colour based only on
 the time gap, independent of the closing-speed warning. The car stays white.
