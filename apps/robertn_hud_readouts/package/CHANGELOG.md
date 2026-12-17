@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The app starts on the car: it stayed at "Starting application", with
+nothing on the HUD, because its SOME/IP manifest left out the platform
+interfaces the app framework uses while starting (vehicle units, wake-up,
+provisioning, the driver session). It now has them, as Maps on Cluster does.
+
 The gear is centred between the speed unit and the car. When no current
 distance is available, dim grey placeholders keep the row in place.
 
