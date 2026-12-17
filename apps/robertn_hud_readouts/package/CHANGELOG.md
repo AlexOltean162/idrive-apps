@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0
+
 The gear is centred between the speed unit and the car. When no current
 distance is available, dim grey placeholders keep the row in place.
 
@@ -37,3 +39,4 @@ arrow):
 - Fades and the blind-spot pulse are animated by the app.
 - Gives way to Redline while it has the HUD.
 - Each readout can be moved and sized from the app's page.
+

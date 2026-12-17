@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.21
+
 The junction map treats grouped distances such as 1,000 ft as a thousand
 feet, keeping its timing in sync with the HUD countdown.
 

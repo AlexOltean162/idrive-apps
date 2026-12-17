@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.18
+
 Long distances fit beside the junction map without covering the last digit
 with the unit. The countdown understands grouped distances such as 1,000 ft.
 
