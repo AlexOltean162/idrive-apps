@@ -59,7 +59,7 @@ const EventEmitter = require('events');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-/* the app keeps its HUD readouts' switch in its home: one of the test's own */
+/* the app keeps its HUD guidance's switch in its home: one of the test's own */
 process.env.HOME = fs.mkdtempSync(path.join(require('os').tmpdir(), 'woc-home-'));
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
 const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
@@ -291,7 +291,7 @@ async function main() {
         'wocCardPos Turn card position: \u2014', 'wocCardLeft Move left', 'wocCardRight Move right', 'wocCardUp Move up', 'wocCardDown Move down',
         'wocCardSize Turn card size: \u2014', 'wocCardSmaller Smaller', 'wocCardBigger Bigger', 'wocCardReset Reset turn card',
         'wocTurnCardHint ', 'wocLogs Logs',
-        'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudJunctions HUD map near junctions only', 'wocHudReadouts Gear, car ahead and Sport gauges on the HUD', 'wocHudLayout HUD layout', 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
+        'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudJunctions HUD map near junctions only', 'wocHudReadouts Turn arrow and distance on the HUD', 'wocHudLayout HUD layout', 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHudZoom HUD map zoom: \u2014', 'wocHudZoomOut Zoom out', 'wocHudZoomIn Zoom in',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
@@ -669,20 +669,20 @@ async function main() {
         await until('the whole picture again', () => render.hudZoom === 100 && patch.map.hud_zoom_pct === 100 && zoomOut.enabled === false);
         await sleep(450);
         console.log('ok   the HUD map zoom: in and out a step, the render at once, patchd saves it');
-        /* the HUD readouts: on by default, kept in the app's folder, each press switches them */
+        /* the HUD's turn arrow and distance: on by default, kept in the app's folder, each press switches them */
         const readouts = byName.wocHudReadouts;
         const readoutsFile = path.join(process.env.HOME, 'hud_readouts.json');
-        assert(readouts.enabled !== false && readouts.selected === true && readouts.text === 'Gear, car ahead and Sport gauges on the HUD',
-            'HUD readouts: on by default');
-        assert.strictEqual(OnlineApp.instance._readouts.state() !== 'off', true, 'HUD readouts: running from the start');
+        assert(readouts.enabled !== false && readouts.selected === true && readouts.text === 'Turn arrow and distance on the HUD',
+            'HUD guidance: on by default');
+        assert.strictEqual(OnlineApp.instance._guidance.state() !== 'off', true, 'HUD guidance: running from the start');
         readouts.press();
-        await until('HUD readouts off', () => readouts.selected === false && OnlineApp.instance._readouts.state() === 'off');
-        assert.strictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')).on, false, 'HUD readouts: off, kept');
+        await until('HUD guidance off', () => readouts.selected === false && OnlineApp.instance._guidance.state() === 'off');
+        assert.strictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')).on, false, 'HUD guidance: off, kept');
         await sleep(450);
         readouts.press();
-        await until('HUD readouts on', () => readouts.selected === true && OnlineApp.instance._readouts.state() !== 'off');
-        assert.strictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')).on, true, 'HUD readouts: on again, kept');
-        console.log('ok   HUD readouts: on by default and running from the start; a press switches them off and on, kept in the app\'s folder');
+        await until('HUD guidance on', () => readouts.selected === true && OnlineApp.instance._guidance.state() !== 'off');
+        assert.strictEqual(JSON.parse(fs.readFileSync(readoutsFile, 'utf8')).on, true, 'HUD guidance: on again, kept');
+        console.log('ok   HUD guidance: on by default and running from the start; a press switches it off and on, kept in the app\'s folder');
 
         /* ---- the HUD layout page ---- */
         const app = OnlineApp.instance;
@@ -695,44 +695,37 @@ async function main() {
         await until('HUD layout opened', () => rhmi.opened.indexOf('ST_OnlineApps_WazeClusterHudLayout') >= 0);
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
         layoutState.emit('visible', { visible: true });
-        await until('the layout page', () => pos() === 'Position: Default' && element.shown() === 'Element: Gear' &&
+        await until('the layout page', () => pos() === 'Position: Default' && element.shown() === 'Element: Route guidance' &&
             byName.wocLayoutTest.selected === false && byName.wocLayoutTest.text === 'Test on HUD (made-up values)');
-        assert.strictEqual(app._readouts.testView(), null, 'no test until asked');
+        assert.strictEqual(app._guidance.testView(), null, 'no test until asked');
         byName.wocLayoutTest.press();
-        await until('the test on', () => app._readouts.testView() === 'comfort' && byName.wocLayoutTest.selected === true);
-        element.pick(2);
-        await until('the rev band: Sport\'s test', () => element.shown() === 'Element: Rev band' && app._readouts.testView() === 'sport');
+        await until('the test on', () => app._guidance.testView() === 'comfort' && byName.wocLayoutTest.selected === true);
+        element.pick(1);
+        await until('the arrow', () => element.shown() === 'Element: Route guidance · Arrow' && app._guidance.testView() === 'comfort');
         byName.wocLayoutRight.press();
         await until('moved right', () => pos() === 'Position: 10 px right');
-        assert.deepStrictEqual(kept().rev, { x: 10, y: 0 }, 'kept at once');
-        assert.deepStrictEqual(app._readouts.offsets().rev, { x: 10, y: 0 }, 'drawn at once');
+        assert.deepStrictEqual(kept().turn, { x: 10, y: 0 }, 'kept at once');
+        assert.deepStrictEqual(app._guidance.offsets().turn, { x: 10, y: 0 }, 'drawn at once');
         byName.wocLayoutFine.press();
         await until('fine steps', () => byName.wocLayoutFine.selected === true);
         byName.wocLayoutUp.press();
         await until('a fine step up', () => pos() === 'Position: 10 px right, 1 px up');
         await sleep(450);
-        element.pick(7);
-        await until('the glows', () => element.shown() === 'Element: Blind-spot glows' && pos() === 'Position: Default' &&
-            app._readouts.testView() === 'sport');
-        byName.wocLayoutLeft.press();
-        await until('the glows closer', () => pos() === 'Position: 1 px narrower');
-        await sleep(450);
-        byName.wocLayoutReset.press();
-        await until('the glows reset', () => pos() === 'Position: Default');
-        assert.deepStrictEqual(kept().rev, { x: 10, y: -1 }, 'the rev band kept');
-        await sleep(450);
-        element.pick(9);
-        await until('rail selected', () => app._layoutElement().id === 'rail');
+        element.pick(3);
+        await until('road selected', () => app._layoutElement().id === 'road' && pos() === 'Position: Default');
         byName.wocLayoutWidthUp.press();
         byName.wocLayoutHeightDown.press();
         byName.wocLayoutScaleUp.press();
         byName.wocLayoutDown.press();
-        await until('size and position saved', () => kept().rail.width === 1 && kept().rail.height === -1 &&
-            kept().rail.scale === 1 && kept().rail.y === 1);
+        await until('size and position saved', () => kept().road.width === 1 && kept().road.height === -1 &&
+            kept().road.scale === 1 && kept().road.y === 1);
         await sleep(450);
-        element.pick(8);
-        await until('the route guidance: comfort\'s test, made-up turns', () => element.shown() === 'Element: Route guidance' &&
-            app._readouts.testView() === 'comfort');
+        byName.wocLayoutReset.press();
+        await until('the road reset', () => pos() === 'Position: Default' && kept().road.y === 0);
+        assert.deepStrictEqual(kept().turn, { x: 10, y: -1 }, 'the arrow kept');
+        await sleep(450);
+        element.pick(0);
+        await until('the route guidance', () => element.shown() === 'Element: Route guidance' && app._guidance.testView() === 'comfort');
         byName.wocLayoutDown.press();
         await until('the guidance moved', () => pos() === 'Position: 1 px down' && kept().nav.y === 1);
         await sleep(450);
@@ -743,11 +736,11 @@ async function main() {
         await until('moved again', () => kept().nav.x === 1);
         layoutState.emit('visible', { visible: false });
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
-        await until('leaving the page ends the test', () => app._readouts.testView() === null && byName.wocLayoutTest.selected === false);
-        assert.strictEqual(app._readouts.state() !== 'off', true, 'the readouts run on, switched on');
+        await until('leaving the page ends the test', () => app._guidance.testView() === null && byName.wocLayoutTest.selected === false);
+        assert.strictEqual(app._guidance.state() !== 'off', true, 'the guidance runs on, switched on');
         assert.strictEqual(app._hudSetting.layout.nav.x, 1, 'the layout kept');
-        console.log('ok   HUD layout: the page opens from Home; the test follows the element\'s view and ends with the page; ' +
-            'moves in 10 or 1 px, the glows wider and narrower, the route guidance, resets; each kept and drawn at once');
+        console.log('ok   HUD layout: the page opens from Home; the test runs while the page shows; ' +
+            'moves in 10 or 1 px, sizes, the route guidance as a whole, resets; each kept and drawn at once');
         await sleep(450);
         showOn.pick(2);
         await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&

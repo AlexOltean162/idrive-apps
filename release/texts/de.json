@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Karten im Kombiinstrument",
     "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterstützten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD-Anzeigen",
+    "description": "Zeigt im HUD neben der BMW-Geschwindigkeit den Gang, den Zeitabstand zum Vorausfahrenden (mit Geschwindigkeitsdifferenz und Entfernung), Sport-Anzeigen und den toten Winkel."
   }
 }

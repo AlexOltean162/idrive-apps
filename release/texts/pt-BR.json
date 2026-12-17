@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Mapas no painel",
     "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se você quiser, no HUD. Em carros compatíveis, liga sozinho depois de instalar e reiniciar a unidade principal."
+  },
+  "robertn_hud_readouts": {
+    "title": "Indicadores no HUD",
+    "description": "Mostra no HUD a marcha, o intervalo de tempo até o carro da frente (com a diferença de velocidade e a distância), os mostradores Sport e o ponto cego, ao lado da velocidade da BMW."
   }
 }

@@ -589,7 +589,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Gear, car ahead and Sport gauges on the HUD",
+                "value": "Turn arrow and distance on the HUD",
                 "type": "Text"
               },
               "eParam_RowSelected": {
@@ -1566,109 +1566,7 @@
           "rows": [
             {
               "ItemText": {
-                "value": "Gear",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Car ahead",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Rev band",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Gear and rpm (Sport)",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "G-forces",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Car ahead (Sport)",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Oil and coolant",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Blind-spot glows",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
                 "value": "Route guidance",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Gear · Divider",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Car ahead · Icon",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Car ahead · 1.8 s",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Car ahead · 45 m",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Car ahead · ±",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Gear · Sport",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Rev band · rpm",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "G-forces · ○",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "G-forces · 0.3 g",
                 "type": "Text"
               }
             },
@@ -1693,18 +1591,6 @@
             {
               "ItemText": {
                 "value": "Route guidance · Lanes",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Blind-spot glows · L",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Blind-spot glows · R",
                 "type": "Text"
               }
             }

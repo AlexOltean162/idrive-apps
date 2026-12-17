@@ -1414,8 +1414,8 @@ static void renderer_hud_resized()
     run();
     unsigned right = 0, bottom = 0;
     const bool first = extent(r.layer_op(), &right, &bottom);
-    ok("HUD resized: the layer first made for 800x480, in the guidance's corner (its right at 688, from 100 down, at most 128 high)",
-       first && right == 688 && bottom > 100 && bottom <= 228);
+    ok("HUD resized: the layer first made for 800x480, in the guidance's corner (its right at 688, from 100 down, at most 152 high)",
+       first && right == 688 && bottom > 100 && bottom <= 252);
     r.targets = "map:1088x480,panel:1920x720,hud:480x240";
     r.hang_up();
     run();
@@ -1444,7 +1444,7 @@ static void renderer_hud_resized()
     r.hang_up();
     run();
     ok("HUD resized back to 800x480: in the guidance's corner as before",
-       extent(r.layer_op(), &right, &bottom) && right == 688 && bottom > 100 && bottom <= 228);
+       extent(r.layer_op(), &right, &bottom) && right == 688 && bottom > 100 && bottom <= 252);
     r.targets = "map:1088x480,panel:1920x720,hud:353x203";
     r.hang_up();
     run();
@@ -2146,12 +2146,12 @@ int main()
     /* the HUD shows the map smaller: its frame is scaled on the head unit */
     AtlasScaler ref;
     std::vector<uint8_t> f1_hud;
-    ref.configure(1088, 480, 288, 124, 2);   /* FeedConfig::scaled_level_bits */
-    ref.set_corner_radius(124 / 12);         /* FeedConfig::hud_round_corners */
+    ref.configure(1088, 480, 336, 148, 2);   /* FeedConfig::scaled_level_bits */
+    ref.set_corner_radius(148 / 12);         /* FeedConfig::hud_round_corners */
     ref.set_black_background(true);          /* FeedConfig::hud_black_background */
     ref.scale(f1.data(), &f1_hud);
     const crs::Layer *bh = layer_on(2);
-    ok("HUD on: a layer on each target, the frame on the cluster whole and on the HUD scaled to 288x124, showing",
+    ok("HUD on: a layer on each target, the frame on the cluster whole and on the HUD scaled to 336x148, showing",
        layer_on(0) && bh && shown_r8("map", f1) && shown_r8("hud", f1_hud) && feeds.status("decode").state == "showing" &&
            feeds.status("decode").hud_state == "showing" && feeds.status("decode").target == "map");
     ok("HUD on: its map fitted inside its 800x480 scene",
@@ -2196,14 +2196,14 @@ int main()
     /* ---- the HUD map's size ---- */
     const crs::Layer *hl = layer_on(2);
     const unsigned default_w = hl ? hl->params.rect.w : 0;
-    ok("the default HUD map is the corner's, 288x124, top right (its right at 688, its top at 100)",
-       hl && default_w == 288 && hl->params.rect.h == 124 && hl->params.rect.x + default_w == 688 && hl->params.rect.y == 100);
+    ok("the default HUD map is the corner's, 336x148, top right (its right at 688, its top at 100)",
+       hl && default_w == 336 && hl->params.rect.h == 148 && hl->params.rect.x + default_w == 688 && hl->params.rect.y == 100);
     feeds.set_hud_width(100);
     bpump(300, &f2);
     hl = layer_on(2);
-    ok("100 % saved as 85 %, but the G-Series map stays inside its 288x128 viewport",
-       hl && hl->params.rect.w == 288 && hl->params.rect.h == 124 &&
-           hl->params.rect.x == 400 && hl->params.rect.y == 100 &&
+    ok("100 % saved as 85 %, but the G-Series map stays inside its 336x152 viewport",
+       hl && hl->params.rect.w == 336 && hl->params.rect.h == 148 &&
+           hl->params.rect.x == 352 && hl->params.rect.y == 100 &&
            feeds.status("decode").hud_width_pct == 85 && feeds.status("decode").hud_split_safe);
     feeds.set_hud_width(20);
     bpump(300, &f2);
@@ -2246,20 +2246,20 @@ int main()
     bpump(300, &f2);
     hl = layer_on(2);
     ok("moved too far: held inside the viewport (its bottom right corner)",
-       hl && hl->params.rect.x + hl->params.rect.w == 688 && hl->params.rect.y + hl->params.rect.h == 228);
+       hl && hl->params.rect.x + hl->params.rect.w == 688 && hl->params.rect.y + hl->params.rect.h == 252);
     ok("moved too far: the reported offset is clamped",
-       feeds.status("decode").hud_offset_x == 0 && feeds.status("decode").hud_offset_y == 60);
+       feeds.status("decode").hud_offset_x == 0 && feeds.status("decode").hud_offset_y == 84);
     feeds.set_hud_offset(-800, -800);
     bpump(300, &f2);
     hl = layer_on(2);
     ok("moved too far the other way: the viewport's top left corner, not the HUD's",
-       hl && hl->params.rect.x == 400 && hl->params.rect.y == 100);
+       hl && hl->params.rect.x == 352 && hl->params.rect.y == 100);
     feeds.set_hud_offset(-30, 20);
     feeds.set_hud_width(60);
     bpump(300, &f2);
     hl = layer_on(2);
     ok("resized while moved: the larger map is still bounded",
-       hl && hl->params.rect.w == 288 && hl->params.rect.x == 400 && hl->params.rect.y == 104 &&
+       hl && hl->params.rect.w == 336 && hl->params.rect.x == 352 && hl->params.rect.y == 104 &&
        feeds.status("decode").hud_split_safe);
     feeds.set_hud_offset(-100, 0);
     feeds.set_hud_width(85);

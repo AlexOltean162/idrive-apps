@@ -336,50 +336,50 @@ int main()
         ok("50 reroutes with reused turn index never resurrect the previous direction", cycles);
         feed(&g, update(1, "70", 2, {3}), 100, 5200);
         feed(&g, maneuver(3, 2, "B"), 100, 5201);
-        state(1, 8100);
-        ok("state renews route only", g.carplay(1, 8201).session && !g.carplay(1, 8201).turn &&
-           !g.carplay(1, 8201).eligible(true, true));
-        state(1, 8300);
-        ok("later state pulses never revive a lost turn", !g.carplay(1, 8300).eligible(true, true));
-        ok("silence expires without process death", !g.carplay(1, 11301).session);
-        feed(&g, update(1, "60", 2, {3}), 100, 11500);
-        feed(&g, maneuver(3, 2, "B"), 100, 11501);
-        feed(&g, update(1, "", 2, {}, 64), 100, 11600);
-        ok("wire zero count with no list flag removes the turn", g.carplay(1, 11601).phase == Phase::Quiet &&
+        state(1, 43100);
+        ok("state renews route only", g.carplay(1, 43201).session && !g.carplay(1, 43201).turn &&
+           !g.carplay(1, 43201).eligible(true, true));
+        state(1, 43300);
+        ok("later state pulses never revive a lost turn", !g.carplay(1, 43300).eligible(true, true));
+        ok("silence expires without process death", !g.carplay(1, 63301).session);
+        feed(&g, update(1, "60", 2, {3}), 100, 63500);
+        feed(&g, maneuver(3, 2, "B"), 100, 63501);
+        feed(&g, update(1, "", 2, {}, 64), 100, 63600);
+        ok("wire zero count with no list flag removes the turn", g.carplay(1, 63601).phase == Phase::Quiet &&
            g.list(PhoneGuidance::CarPlay).empty());
-        feed(&g, update(1, "", 2, {3}, 128), 100, 11700);
-        ok("after an empty list a reused index needs new detail", !g.carplay(1, 11700).turn);
+        feed(&g, update(1, "", 2, {3}, 128), 100, 63700);
+        ok("after an empty list a reused index needs new detail", !g.carplay(1, 63700).turn);
         bool motorway = true;
-        for (int t = 12000; t < 372000; t += 2000) {
+        for (int t = 64000; t < 424000; t += 2000) {
             feed(&g, update(1, "", 2, {}), 100, t);
             motorway = motorway && g.carplay(1, t + 1999).phase == Phase::Quiet;
         }
         ok("six minutes of fresh empty lists keep a quiet route", motorway);
-        state(2, 372000);
-        ok("arrival releases immediately", g.carplay(1, 372000).phase == Phase::Arrival &&
-           !g.carplay(1, 372000).eligible(true, true));
-        state(3, 372001);
-        state(0, 372002);
-        ok("cancel during calculation releases", !g.carplay(1, 372002).eligible(true, true));
-        state(5, 372003);
+        state(2, 424000);
+        ok("arrival releases immediately", g.carplay(1, 424000).phase == Phase::Arrival &&
+           !g.carplay(1, 424000).eligible(true, true));
+        state(3, 424001);
+        state(0, 424002);
+        ok("cancel during calculation releases", !g.carplay(1, 424002).eligible(true, true));
+        state(5, 424003);
         g.provider_changed(1, 0);
-        ok("native guidance and return need new evidence", !g.carplay(1, 372004).session);
-        state(3, 372005);
-        feed(&g, maneuver(4, 1, "C"), 200, 372006);
-        ok("a different process cannot inherit the phone session", !g.carplay(1, 372006).session);
-        state(3, 372007);
-        ok("invalid route state revokes", !state(7, 372008) && !g.carplay(1, 372008).session);
-        state(3, 372009);
-        ok("broken packet from the current hook revokes", !g.on_datagram(nullptr, 0, 100, 372010) &&
-           !g.carplay(1, 372010).session);
+        ok("native guidance and return need new evidence", !g.carplay(1, 424004).session);
+        state(3, 424005);
+        feed(&g, maneuver(4, 1, "C"), 200, 424006);
+        ok("a different process cannot inherit the phone session", !g.carplay(1, 424006).session);
+        state(3, 424007);
+        ok("invalid route state revokes", !state(7, 424008) && !g.carplay(1, 424008).session);
+        state(3, 424009);
+        ok("broken packet from the current hook revokes", !g.on_datagram(nullptr, 0, 100, 424010) &&
+           !g.carplay(1, 424010).session);
     }
     {
         PhoneGuidance q;
         feed(&q, update(1, "", 2, {}), 100, 50);
         ok("only a fresh empty list from the current phone can be quiet",
-           q.quiet(1, 50) && !q.quiet(2, 50) && !q.quiet(1, 49) && !q.quiet(1, 3051));
+           q.quiet(1, 50) && !q.quiet(2, 50) && !q.quiet(1, 49) && !q.quiet(1, 20051));
         feed(&q, update(1, "", 2, {42}), 100, 60);
-        ok("phone data expires even if the process stays alive", q.fresh(1, 60) && !q.fresh(1, 3061));
+        ok("phone data expires even if the process stays alive", q.fresh(1, 60) && !q.fresh(1, 20061));
         ok("an unresolved instruction is not quiet", !q.quiet(1, 60));
         PhoneGuidance lost;
         for (int t = 0; t <= 4000; t += 500)
@@ -399,23 +399,24 @@ int main()
             counting = counting && r.carplay(1, t + 999).eligible(true, true);
         }
         ok("only the distance number for a minute: the turn stays", counting);
-        ok("a quiet stretch ages it out", !r.carplay(1, 65000).eligible(true, true));
-        feed(&r, update(1, "", 2, {5}, 4), 100, 70000);
+        ok("the turn holds 19 s past its last update (kGuidanceHoldMs)", r.carplay(1, 79000).eligible(true, true));
+        ok("a quiet stretch ages it out", !r.carplay(1, 81000).eligible(true, true));
+        feed(&r, update(1, "", 2, {5}, 4), 100, 90000);
         ok("the next distance after silence brings the turn back, not re-described",
-           r.carplay(1, 70000).eligible(true, true) && !r.list(PhoneGuidance::CarPlay).empty() &&
+           r.carplay(1, 90000).eligible(true, true) && !r.list(PhoneGuidance::CarPlay).empty() &&
            r.list(PhoneGuidance::CarPlay).front().road == "M50");
-        feed(&r, update(1, "", 2, {5}, 1 | 8), 100, 75000);
-        ok("distance text alone after a gap too", r.carplay(1, 75000).eligible(true, true));
-        feed(&r, update(5, "", 2, {}, 1), 100, 76000);
-        feed(&r, maneuver(9, 1, "N7"), 100, 76001);
-        feed(&r, update(1, "", 2, {}, 1), 100, 76002);
-        ok("rerouting clears the old turn", !r.carplay(1, 76002).turn);
-        feed(&r, update(1, "300", 2, {9}), 100, 76003);
+        feed(&r, update(1, "", 2, {5}, 1 | 8), 100, 95000);
+        ok("distance text alone after a gap too", r.carplay(1, 95000).eligible(true, true));
+        feed(&r, update(5, "", 2, {}, 1), 100, 96000);
+        feed(&r, maneuver(9, 1, "N7"), 100, 96001);
+        feed(&r, update(1, "", 2, {}, 1), 100, 96002);
+        ok("rerouting clears the old turn", !r.carplay(1, 96002).turn);
+        feed(&r, update(1, "300", 2, {9}), 100, 96003);
         ok("a reroute in steps (detail, state, then list) keeps the new turn",
-           r.carplay(1, 76003).turn && r.list(PhoneGuidance::CarPlay).front().road == "N7");
-        feed(&r, update(5, "", 2, {}, 1), 100, 77000);
-        feed(&r, update(1, "300", 2, {5}), 100, 77001);
-        ok("an index from before the reroute is not reused", !r.carplay(1, 77001).turn);
+           r.carplay(1, 96003).turn && r.list(PhoneGuidance::CarPlay).front().road == "N7");
+        feed(&r, update(5, "", 2, {}, 1), 100, 97000);
+        feed(&r, update(1, "300", 2, {5}), 100, 97001);
+        ok("an index from before the reroute is not reused", !r.carplay(1, 97001).turn);
         feed(&q, update(5, "", 2, {}), 100, 70);
         ok("rerouting is not quiet", !q.quiet(1, 70));
         feed(&q, someip(11, event_list({})), 200, 80);

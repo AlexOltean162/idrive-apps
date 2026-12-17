@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Kartor i kombiinstrumentet",
     "description": "Visar CarPlay- eller Android Auto-kartan i kombiinstrumentet och, om du vill, på HUD. På bilar som stöds slås den på av sig själv efter installationen och en omstart av huvudenheten."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD-visningar",
+    "description": "Visar växeln, tidsavståndet till bilen framför (med hastighetsskillnaden och avståndet), Sport-mätare och döda vinkeln i HUD:en bredvid BMW:s egen hastighet."
   }
 }

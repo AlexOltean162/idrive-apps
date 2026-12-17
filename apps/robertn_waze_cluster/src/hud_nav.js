@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * The HUD's own route guidance (src/hud_readouts.js): what
+ * The HUD's own route guidance (src/hud_guidance.js): what
  * waze-on-cluster's status says of the next manoeuvre ("nav": its kind,
  * distance, road, the way out of the junction and its other roads where
  * the phone says them, a roundabout's exit and direction, the manoeuvre
@@ -90,8 +90,11 @@ function hasLaneGuidance(n) {
 function needsLanes(n) {
     return !!(n && ['keep_left', 'keep_right', 'exit_left', 'exit_right', 'on_ramp', 'highway_change'].includes(n.kind));
 }
+/* An exit, fork or ramp the phone gives no lanes for is drawn as its arrow alone (waze-on-cluster's
+ * hud_route_supported): with a phone's route BMW has no guidance of its own to fall back to. Lanes the phone
+ * sends that are not consistent take the route's lease away in waze-on-cluster (nav_live 0). */
 function canDraw(n) {
-    return !!(n && n.kind !== 'other' && (!needsLanes(n) || hasLaneGuidance(n)));
+    return !!(n && n.kind !== 'other');
 }
 function roadLabel(n) {
     const labels = { on_ramp: 'Motorway entry', highway_change: 'Motorway interchange',

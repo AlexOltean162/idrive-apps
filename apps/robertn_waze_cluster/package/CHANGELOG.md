@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+The gear, the car ahead and the blind-spot warnings moved to their own app,
+HUD readouts (robertn_hud_readouts): install it to keep them. This app now
+draws only the route on the HUD, and its checkbox reads "Turn arrow and
+distance on the HUD". Its layout page lists only the route guidance's
+parts. Saved positions of the readouts are not carried over.
+
+Fixes on the HUD:
+
+- The turn arrow and distance no longer disappear between the phone's
+  updates (waze-on-cluster now holds a turn for 20 s, not 3 s).
+- While BMW's own arrow is hidden for the phone's route, ours shows however
+  far the turn is, so the HUD is never left blank.
+- An exit, fork or ramp that the phone sends no lanes for shows its arrow
+  alone, not nothing.
+- The HUD map is bigger (336×148, was 288×124). Next to it, the arrow and
+  distance sit to the left and the road and lanes sit under it.
+- Fades now run in the app, step by step, since the renderer's own clock
+  is not reliable on the car.
+- The app no longer asks for the car's drive, gear and assistance data.
+
 ## 0.7.17
 
 Raise and brighten the HUD divider, use brighter navigation and vehicle readout colours, and keep the junction map and guidance in separate areas even with saved custom map settings.

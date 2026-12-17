@@ -1,0 +1,65 @@
+# HUD readouts
+
+The gear, the car ahead and the blind-spot warnings on the head-up display
+of a BMW with iDrive 7, beside what BMW draws there itself. They moved
+here from Maps on cluster (`robertn_waze_cluster`), which now draws only
+the route on the HUD. The two apps share the HUD without overlapping. Needs
+cluster-render.
+
+## What it shows
+
+In a row under BMW's speed line:
+
+- **Gear:** `D3`, `S4`, `M2`, `P`, `R`, `N`. In D the gear shows too, not
+  only in manual.
+- **Car ahead**, whenever the radar sees one, with or without cruise
+  control:
+  - The time gap is large (`1.8 s`): green when safe, amber under 1.5 s,
+    red under 1.0 s.
+  - Beside it, small: how fast the gap closes or opens in km/h (a triangle
+    up is closing, down is pulling away), and the distance in metres.
+  - The colour is the worse of the time gap and the closing speed.
+  - Under 10 km/h, or with no fresh speed, only the distance shows.
+- **Blind spot:** an amber warning triangle at that side of the HUD, shown
+  at once, never faded in.
+- **Sport** (if ticked): a rev band, the gear big, a g-force circle, the
+  car ahead in one line, and oil and coolant temperatures. Only while
+  nothing else uses the top of the HUD (the HUD map or a route); otherwise
+  the row above shows.
+
+It comes up with the car: it waits for the ignition, then shows, and lets
+go of the HUD when the car is switched off. Each readout fades in and out
+in about a quarter of a second.
+
+## The app's page
+
+- **Show on the HUD:** on by default.
+- **Sport gauges in Sport mode.**
+- **Status:** what it is doing (on the HUD, waiting for the car, HUD off,
+  another app has the HUD).
+- **Test on HUD (made-up values)** shows every readout with values that
+  change, parked or not, for as long as the page is open.
+- **Element**, **Move left / right / up / down** (10 px, or 1 px with
+  **Fine steps**), **Smaller / Bigger**, **Reset this element** and
+  **Reset all** place each readout. A move shows at once and is kept.
+
+The page is in English only for now.
+
+## Not yet seen on a car
+
+The signals' names and scaling come from other iDrive 7 apps that read
+them. The second car-ahead source's scaling is an assumption: every
+minute while both report, the log has a `HUD readouts: gap sources` line
+comparing them. If a reading is wrong, save the logs (Maps on cluster's
+Logs page) and report it.
+
+## For developers
+
+```sh
+node tools/test_hud.js   # decoders, the model, drawing against a fake renderer, layout, setting, page and packaging
+node tools/build.js      # the package
+```
+
+`src/hud_claim.js` is Redline's HUD claim (MIT, attribution in the file),
+so standing HUD apps give way to each other. `src/cluster_render_client.js`
+is a copy of `native/cluster-render/js/`.

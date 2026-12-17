@@ -1,0 +1,18 @@
+# Changelog
+
+## Unreleased
+
+The gear, the car ahead and the blind spot on the HUD, as an app of their
+own (they were part of Maps on cluster, which keeps the map and the turn
+arrow):
+
+- The gear shows D in drive (D3, not 3).
+- The car ahead shows its time gap big (1.8 s), with the speed difference
+  between the two cars and the distance smaller beside it; amber under
+  1.5 s, red under 1 s or when the gap closes fast. Below 10 km/h the
+  distance is the big number.
+- The readouts come up when the ignition comes on, and stay on through a
+  route's guidance (they never step aside for the turn arrow).
+- Fades and the blind-spot pulse are animated by the app.
+- Gives way to Redline while it has the HUD.
+- Each readout can be moved and sized from the app's page.

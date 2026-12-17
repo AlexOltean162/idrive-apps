@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Mapas en el tablero",
     "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo después de instalarlo y reiniciar la unidad principal."
+  },
+  "robertn_hud_readouts": {
+    "title": "Indicadores en el HUD",
+    "description": "Muestra en el HUD la marcha, el intervalo de tiempo con el auto de adelante (con la diferencia de velocidad y la distancia), los indicadores Sport y el punto ciego, junto a la velocidad de BMW."
   }
 }

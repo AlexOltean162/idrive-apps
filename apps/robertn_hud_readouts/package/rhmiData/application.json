@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.3.0",
+  "application": {
+    "uuid": "4667e08b-ac6b-4cca-a4f1-0284a1bd4f26",
+    "type": "OnlineApp",
+    "name": "robertn_hud_readouts",
+    "vendor": "Robert Nisipeanu",
+    "version": "0.1.0",
+    "defaultLanguage": "en_GB",
+    "uiDescriptions": [
+      {
+        "applicationFilePath": "./uiDescriptions/ID7/application.xml",
+        "uiDescriptionFilePath": "./uiDescriptions/ID7/uiDescription.json",
+        "hmi": [
+          "ID7"
+        ]
+      }
+    ],
+    "stringBundleUuid": "b2d0d28b-a527-422b-8a62-114c4750b3b5",
+    "resourceBundleUuid": "5ba413e5-437a-4ed8-854f-7566eea184de",
+    "variantGroups": [
+      {
+        "stringsPath": "./variantGroups/Common/texts",
+        "resourcesPath": "./variantGroups/Common/images",
+        "hmi": [
+          "ID7"
+        ],
+        "brands": [
+          "BMW"
+        ]
+      }
+    ],
+    "entryPoints": [
+      {
+        "name": "robertn_hud_readouts",
+        "uuid": "2c047066-4986-449a-8ef1-d40cedb5a1e4",
+        "textId": "SID_HRO_TITLE",
+        "icon": "robertn_hud_readouts_icon.png",
+        "insertionStateId": 20974,
+        "insertionFocusId": 2,
+        "insertionMode": "INSERT_BELOW",
+        "insertionOrder": 0,
+        "insertionPriority": 0,
+        "previewType": "NONE",
+        "bookmarkable": true,
+        "private": null,
+        "appearance": "DEFAULT",
+        "isGroupHeader": false,
+        "insertionGroup": 0
+      }
+    ]
+  }
+}

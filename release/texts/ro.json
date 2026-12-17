@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Hărți pe bord",
     "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
+  },
+  "robertn_hud_readouts": {
+    "title": "Indicații pe HUD",
+    "description": "Afișează pe HUD, lângă viteza BMW, treapta de viteză, intervalul de timp față de mașina din față (cu diferența de viteză și distanța), indicatoarele Sport și unghiul mort."
   }
 }

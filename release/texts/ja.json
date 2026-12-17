@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "地図 メーター表示",
     "description": "CarPlay または Android Auto の地図をメーターに表示します。選べば HUD にも表示します。対応車両では、インストールしてヘッドユニットを再起動すると自動でオンになります。"
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD 表示",
+    "description": "BMW の速度表示の横に、ギア、前方車両との車間時間 (速度差と距離付き)、スポーツメーター、死角情報を HUD に表示します。"
   }
 }

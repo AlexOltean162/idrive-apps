@@ -52,6 +52,15 @@
 
 namespace woc {
 
+/* How long the phone's turn (and its route session) holds after its last
+ * update. CarPlay sends a manoeuvre's distance only when the text changes,
+ * and nothing at all on a long road: a 3 s window dropped the HUD's arrow
+ * and distance between updates. A reroute, arrival, cancellation, another
+ * process or the phone going still clears it at once. */
+constexpr int64_t kGuidanceHoldMs = 20000;
+/* An index whose description never arrives counts this long. */
+constexpr int64_t kUnresolvedMs = 3000;
+
 const int kHookCarPlayUpdate = 1, kHookCarPlayManeuver = 2, kHookSomeip = 3, kHookCarPlayLanesRaw = 4;
 
 struct CarPlayUpdate {
@@ -154,13 +163,13 @@ public:
     {
         const int source = pick(provider);
         return source >= 0 && (source != CarPlay || update_.state == 1) && src_[source].at >= 0 &&
-               now >= src_[source].at && now - src_[source].at <= 3000;
+               now >= src_[source].at && now - src_[source].at <= kGuidanceHoldMs;
     }
     bool quiet(int provider, int64_t now) const
     {
         const int source = pick(provider);
         return source >= 0 && src_[source].empty_at >= 0 && now >= src_[source].empty_at &&
-               now - src_[source].empty_at <= 3000 && src_[source].list.empty();
+               now - src_[source].empty_at <= kGuidanceHoldMs && src_[source].list.empty();
     }
     int pid(Source s) const { return src_[s].pid; }
     /* The source whose manoeuvre the card shows for guidingProvider

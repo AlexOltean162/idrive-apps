@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Mapas no quadrante",
     "description": "Mostra o mapa do CarPlay ou do Android Auto no quadrante e, se quiser, no HUD. Em carros compatíveis, liga-se sozinho depois de o instalar e reiniciar a unidade principal."
+  },
+  "robertn_hud_readouts": {
+    "title": "Indicadores no HUD",
+    "description": "Mostra no HUD a mudança engrenada, o intervalo de tempo até ao veículo da frente (com a diferença de velocidade e a distância), os indicadores Sport e o ângulo morto, junto à velocidade da BMW."
   }
 }

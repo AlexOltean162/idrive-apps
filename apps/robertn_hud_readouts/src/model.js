@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * What the HUD readouts show (src/hud_readouts.js draws it), from the car's
- * signals (src/hud_signals.js) and the HUD map's state. No I/O: the tests
- * drive it with times of their own.
+ * What the HUD readouts show (src/draw.js draws it, src/hud.js puts it on
+ * the HUD), from the car's signals (src/signals.js). No I/O: the tests drive
+ * it with times of their own.
+ *
+ * Moved here from robertn_waze_cluster's src/hud_model.js, with these
+ * changes: the time gap no longer needs the selector to say D, S or M (in D
+ * it often says nothing, and the gap fell back to metres); a gear in with no
+ * S or M programme reads D (D3, not 3); and the gap's tone also follows the
+ * time gap: amber under AMBER_S, red under RED_S.
  *
  * Around BMW's own speed, speed limit and cruise control, which BMW draws:
  *  - comfort (every drive mode but Sport): the gear beside BMW's speed, and
@@ -39,9 +45,16 @@ const JUMP_M = 4;
 const QUIET_MS = 1500;
 /* the car ahead stays this long after the radar last had it: a short dropout doesn't blink the readout */
 const AHEAD_HOLD_MS = 1500;
-/* Headway is distance / own speed, not time-to-collision; require recent real samples. */
+/* Headway is distance / own speed, not time-to-collision; require recent real samples: the radar's within
+ * HEADWAY_MAX_AGE_MS, the speed's within SPEED_MAX_AGE_MS (it may only be sent when it changes). Shown from
+ * HEADWAY_MIN_KMH, up to HEADWAY_MAX_S (further: the distance is the big number). */
 const HEADWAY_MAX_AGE_MS = 2000;
-const HEADWAY_MIN_KMH = 5;
+const SPEED_MAX_AGE_MS = 5000;
+const HEADWAY_MIN_KMH = 10;
+const HEADWAY_MAX_S = 9.9;
+/* the time gap's tone: amber under AMBER_S, red under RED_S (as idrive7-cluster-info warns) */
+const AMBER_S = 1.5;
+const RED_S = 1.0;
 /* the rev band: full at REV_MAX rpm, red from REV_RED of it */
 const REV_MAX = 7000;
 const REV_RED = 0.86;
@@ -169,12 +182,19 @@ class HudModel {
             }
         }
         const text = m < 10 ? m.toFixed(1).replace(/\.0$/, '') + ' m' : Math.round(m) + ' m';
-        const fresh = (at) => isNum(at) && this._now >= at && this._now - at <= HEADWAY_MAX_AGE_MS;
-        const seconds = !held && c && ['D', 'S', 'M'].indexOf(c.stage) >= 0 &&
+        const fresh = (at, ms) => isNum(at) && this._now >= at && this._now - at <= ms;
+        const reversing = c && (c.stage === 'R' || c.stage === 'P' || c.gear === -1);
+        const seconds = !held && c && !reversing &&
             isNum(c.speedKmh) && c.speedKmh >= HEADWAY_MIN_KMH && c.speedKmh <= 400 &&
-            fresh(c.speedAt) && fresh(c.gapAt) && m >= 0 ? m * 3.6 / c.speedKmh : null;
-        const headway = seconds !== null && seconds <= 99.9 ? seconds.toFixed(1) + ' s' : '';
-        return { m: m, text: text, headway: headway, rel: rel, dir: dir, tone: tone, relTone: relTone, held: held };
+            fresh(c.speedAt, SPEED_MAX_AGE_MS) && fresh(c.gapAt, HEADWAY_MAX_AGE_MS) && m >= 0 ? m * 3.6 / c.speedKmh : null;
+        const shown = seconds !== null && Math.round(seconds * 10) / 10 <= HEADWAY_MAX_S;
+        const headway = shown ? Math.max(0.1, seconds).toFixed(1) + ' s' : '';
+        if (shown) {
+            const byTime = seconds < RED_S ? TONE.red : seconds < AMBER_S ? TONE.amber : TONE.white;
+            if (byTime === TONE.red || (byTime === TONE.amber && tone === TONE.white)) tone = byTime;
+        }
+        return { m: m, text: text, headway: headway, seconds: shown ? seconds : null, rel: rel, dir: dir, tone: tone,
+            relTone: relTone, held: held };
     }
 
     /* P/R/N, or the explicitly reported D/S/M transmission stage with engaged gear. */
@@ -191,7 +211,8 @@ class HudModel {
         const programme = drivingProgramme(c.clusterProgram) || drivingProgramme(c.gearboxProgram) ||
             display || drivingProgramme(c.stage);
         if (programme) return programme + g;
-        return g;
+        /* a forward gear in and nothing saying S or M: drive (the selector often says nothing in D) */
+        return g ? 'D' + g : '';
     }
 
     view(aside, now) {
@@ -219,4 +240,5 @@ class HudModel {
     }
 }
 
-module.exports = { HudModel, TONE, CLOSE_AMBER_KMH, CLOSE_RED_KMH, STEADY_KMH, REV_MAX, REV_RED, RATE_MIN_MS, AHEAD_HOLD_MS };
+module.exports = { HudModel, TONE, CLOSE_AMBER_KMH, CLOSE_RED_KMH, STEADY_KMH, REV_MAX, REV_RED, RATE_MIN_MS, AHEAD_HOLD_MS,
+    HEADWAY_MIN_KMH, HEADWAY_MAX_S, AMBER_S, RED_S };

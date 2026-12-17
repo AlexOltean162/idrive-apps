@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "地圖儀表板顯示",
     "description": "在儀表板上顯示 CarPlay 或 Android Auto 地圖，也可選擇顯示在 HUD 上。在支援的車輛上，安裝並重新啟動主機後自動開啟。"
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD 讀數",
+    "description": "在 HUD 上 BMW 車速旁顯示檔位、與前車的時間間隔（含速度差與距離）、運動模式儀表及盲點。"
   }
 }

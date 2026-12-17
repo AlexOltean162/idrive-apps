@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Kartat mittaristossa",
     "description": "Näyttää CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-näytössä. Tuetuissa autoissa se kytkeytyy päälle itsestään asennuksen ja pääyksikön uudelleenkäynnistyksen jälkeen."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD-näytöt",
+    "description": "Näyttää HUD-näytöllä BMW:n nopeuden vieressä vaihteen, aikavälin edellä ajavaan (nopeuseron ja etäisyyden kanssa), Sport-mittarit ja kuolleen kulman."
   }
 }

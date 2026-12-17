@@ -1,0 +1,47 @@
+{
+  "name": "robertn_hud_readouts",
+  "version": "0.1.0",
+  "description": "Shows the gear, the time gap to the car ahead (with the speed difference and the distance), Sport gauges and the blind spot on the HUD, beside BMW's own speed.",
+  "private": false,
+  "main": "javascript/runner.js",
+  "oapAppSettings": {
+    "maxDiskUsage": 26214400,
+    "cpuLimit": 30,
+    "memoryThresholdKB": 102400,
+    "priority": "PRIO_MEDIUM",
+    "visibility": "FOREGROUND",
+    "latencyClass": "FOREGROUND",
+    "loggingId": "HROA",
+    "userLoginRequired": false,
+    "backgroundPriority": 150,
+    "someipManifest": "manifest.json"
+  },
+  "files": [
+    "config",
+    "rhmiData",
+    "package.json",
+    "npm-shrinkwrap.json",
+    "permissions.json",
+    "javascript",
+    "manifest.json",
+    "CHANGELOG.md",
+    "LICENSE",
+    "LICENSE-Inter.txt"
+  ],
+  "dependencies": {
+    "oap-sdk": "24.10.2"
+  },
+  "engines": {
+    "node": ">=8.7.0"
+  },
+  "keywords": [
+    "node",
+    "BMW",
+    "Online",
+    "ConnectedDrive"
+  ],
+  "author": "Robert Nisipeanu",
+  "license": "GPL-3.0-or-later",
+  "mguLocalOnly": true,
+  "mguAppStartType": "autostart"
+}

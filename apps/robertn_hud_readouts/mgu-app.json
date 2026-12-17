@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "robertn_hud_readouts",
+  "version": "0.1.0",
+  "tree": "package",
+  "modules": [
+    "src/robertn_hud_readouts.js",
+    "src/cluster_render_client.js",
+    "src/hud.js",
+    "src/hud_claim.js",
+    "src/signals.js",
+    "src/mirror.js",
+    "src/model.js",
+    "src/draw.js",
+    "src/raster.js",
+    "src/font_data.js",
+    "src/layout.js",
+    "src/setting.js"
+  ],
+  "sdk": [
+    "oap-sdk/src/core/OnlineApp.js",
+    "oap-sdk/src/logging/logging",
+    "oap-sdk/src/someip/someipBuilders"
+  ],
+  "fastStart": true
+}

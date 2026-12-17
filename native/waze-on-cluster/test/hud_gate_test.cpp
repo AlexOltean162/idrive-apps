@@ -123,7 +123,7 @@ int main()
     }
     {
         Maneuver x = m(Maneuver::ExitLeft, "100 m");
-        ok("HUD map yields at exit with no lanes", !hud_route_supported(x));
+        ok("an exit with no lanes: the arrow alone", hud_route_supported(x));
         Lane lane;
         lane.status = Lane::Preferred;
         lane.angles = {-45, 0};

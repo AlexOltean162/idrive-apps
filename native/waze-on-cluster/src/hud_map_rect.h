@@ -8,10 +8,13 @@
 namespace woc {
 
 /* The G-Series HUD's upper-right area, above the readouts and clear of
- * the factory speed column. Shared with the application's split layout. */
+ * the factory speed column: from x 352 (the column ends at 350) to the
+ * visible right edge, 152 high, which leaves the road name and lanes room
+ * above the readouts' row (y 329). The 1088x480 map fits it 336x148.
+ * Shared with the application's split layout (hud_guidance.js SPLIT). */
 constexpr uint32_t kGSeriesHudWidth = 800, kGSeriesHudHeight = 480;
 constexpr uint32_t kHudCornerRight = 688, kHudCornerTop = 100;
-constexpr uint32_t kHudCornerWidth = 288, kHudCornerHeight = 128;
+constexpr uint32_t kHudCornerWidth = 336, kHudCornerHeight = 152;
 
 inline crk::QuadRect hud_split_quad(uint32_t video_w, uint32_t video_h, unsigned pct,
                                    int offset_x, int offset_y, bool scale_down,

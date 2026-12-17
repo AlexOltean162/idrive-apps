@@ -31,8 +31,8 @@ Android Auto. The app's **Status** for each tells you.
 - Updates keep it on.
 - The map shows whenever your phone sends it. The app doesn't need to be
   open.
-- The app starts with the head unit, so the [HUD readouts](#hud-readouts)
-  show without opening it.
+- The app starts with the head unit, so the
+  [HUD route guidance](#hud-route-guidance) shows without opening it.
 
 ### Do I need to press Patch or Remove patch?
 
@@ -105,11 +105,11 @@ The app is in the head unit's display language.
   says `Waiting for a junction`. It needs a phone app that sends the car
   turn-by-turn guidance (Apple Maps, Google Maps, the Waze beta): with one
   that doesn't, the HUD keeps BMW's content.
-- **Gear, car ahead and Sport gauges on the HUD:** ticked (the default),
-  the [HUD readouts](#hud-readouts) below show. Unticked, the HUD shows
-  BMW's content alone. One setting for every driver.
-- **HUD layout:** opens the page that moves each readout, with a test
-  that shows them all (see [HUD readouts](#hud-readouts)).
+- **Turn arrow and distance on the HUD:** ticked (the default), the
+  [HUD route guidance](#hud-route-guidance) below shows. Unticked, the HUD
+  shows BMW's content alone. One setting for every driver.
+- **HUD layout:** opens the page that moves the route guidance, with a
+  test (see [HUD route guidance](#hud-route-guidance)).
 - **Size:** how wide the map is on the HUD.
 - **Move left / Move right / Move up / Move down** and **Centre:** where the
   map sits on the HUD.
@@ -133,103 +133,57 @@ The app is in the head unit's display language.
 apply the change. Android Auto's changes all wait for it: set what you
 want first, then restart once.
 
-## HUD readouts
+## HUD route guidance
 
-![The HUD readouts, rendered from the app's own layout, shaders and font](docs/hud-readouts-preview.png)
+The gear, the car ahead and the blind-spot warnings are now in their own
+app, **HUD readouts** (`robertn_hud_readouts`), in the Store. Install it
+to keep them. This app draws only the route on the HUD, beside BMW's
+speed, speed limit and cruise control, and above the readouts' row.
 
-They sit around what BMW draws on the HUD itself: its speed, speed limit,
-cruise control and lane assistant (in grey above, where BMW draws them).
-While a route guides they draw their own guidance (below) in place of
-BMW's arrows.
+- **While a phone's route guides** (CarPlay or Android Auto), the HUD
+  shows the next manoeuvre. BMW's own arrows and lane bar give way to it.
+  - A rounded glacier-blue arrow, the distance in large type with its
+    unit in blue, and the road it leads to (accents included, `Sráid Mhór`).
+  - From 800 m out, a thin bar under the road that fills as the turn
+    nears.
+  - Each manoeuvre has its own shape: straight on; slight, normal and
+    sharp turns, drawn at the junction's real angle with its other roads
+    in grey (where the phone says them); U-turns; forks; motorway exits; a
+    roundabout with its exits, driven the way traffic goes, up to the exit
+    taken; and arrival.
+  - The arrow shows however far the turn is. While BMW's arrow is hidden,
+    the HUD is never left blank.
+  - The turn holds 20 s between the phone's updates, so the distance
+    doesn't disappear on a long road.
+  - An exit or fork the phone sends no lanes for shows its arrow alone.
+  - An unknown instruction, or BMW's own navigation, gives the HUD back to
+    BMW.
+- **Lanes:** where the phone sends them, a row of lanes left of the
+  arrow, above BMW's speed. The lanes to take are bright, the others
+  softer, the ones to avoid faint. Up to 12 lanes.
+- **With the HUD map** on, the map shows in the top right corner (336×148
+  on the 800×480 HUD, from x 352). The arrow and distance move left of
+  it, and the road and lanes move under it.
+- **Fades:** the guidance fades in and out in about a quarter of a second.
+  A new manoeuvre replaces the old one at once and eases in. A route that
+  goes stale is hidden at once.
 
-- **Every drive mode but Sport:** the gear beside BMW's speed (`D4`, `P`,
-  `R`, `N`), and the car ahead whenever the radar sees one, with or without
-  cruise control: a small car seen from behind, its distance (`35 m`, to
-  a tenth under 10 m) and, under it, how fast the gap changes: a chevron
-  up and `7 km/h` is closing, amber from 5 km/h and red from 15 km/h, the
-  car and the distance with it; a chevron down is pulling away, `=`
-  steady. The speed is fitted over the last 1.6 s of radar samples, so it
-  holds steady, and a car the radar loses for a moment stays 1.5 s
-  instead of blinking out.
-- **Sport:** a rev band across the top (to 7,000 rpm, red from 6,000),
-  the gear big, rpm, a g-force circle with its value, the car ahead in one
-  line, and oil and coolant temperatures (amber while the oil is under
-  70 °C, red when hot).
-- **Blind spot:** a car in the blind spot lights a red bar at that side
-  of the HUD, in every mode. It comes from the lane-change warning's
-  signals where the car offers them, and otherwise from the mirror
-  warning lamps themselves (the body controller's diagnostic read D347,
-  asked about three times a second, only while the engine runs), as
-  Raslin777's HUD Blindspot app does.
-- **Fades:** every readout fades in and out (about a quarter of a second)
-  and changes colour smoothly, instead of appearing and vanishing at once.
-- **Type:** Inter (Regular and Medium), laid out on shared baselines so the
-  gear, the distance and the route line up. Units (the distance's m, the
-  time gap's s) are smaller, the distance's in the route's glacier blue.
-- **While a route guides**, the readouts stay and the next manoeuvre
-  shows above them (a preview, BMW's speed in grey:
-  [docs/hud-route-guidance-preview.png](docs/hud-route-guidance-preview.png)): a rounded glacier-blue arrow, the distance in large type, the road it
-  leads to (accents included, `Sráid Mhór`) and, from 800 m out, a thin bar under the road that fills as the turn nears. No secondary turn row. Each manoeuvre has its own shape: straight on;
-  slight, normal and sharp turns either way, drawn at the junction's real
-  angle with its other roads in grey (where the phone says them: Apple
-  Maps through CarPlay); U-turns over the left or the right; a fork's two
-  branches, the one to take white; a motorway exit leaving the motorway's
-  side; a roundabout with its exits, driven clockwise as in Ireland (or
-  anticlockwise where traffic keeps right) up to the exit taken, all the
-  way round for a U-turn; and arrival ahead, on the left or on the right.
-  In Sport the guidance takes the rev band's place, smaller: the arrow,
-  the distance (rpm stays as a number). The custom navigation overlay only
-  requests ownership for supported live phone guidance. It releases it
-  for unknown instructions, native BMW routes and motorway manoeuvres
-  without usable lane data. At a roundabout
-  with **HUD map** on, the map shows in the arrow's corner (top right,
-  336x192 on the 800x480 HUD) and the gear and the car ahead stay beside
-  and under it.
-- **Lanes:** a row of lanes left of the arrow, above BMW's speed, each
-  with its own arrows (straight on, slight, normal and sharp turns either
-  way, U-turns, several to a lane): the preferred lanes bright with an underline,
-  the others you could use softer, the ones to avoid faint, the arrow the
-  route takes brighter than a lane's others, with dashed lane lines between
-  them. Up to 12 lanes; in Sport too. Lanes are drawn when the phone sends
-  them: CarPlay does (Apple Maps), but how carplay holds them in memory
-  isn't known yet, so for now waze-on-cluster writes the first few of each
-  drive to its log. After a drive with Apple Maps through a few junctions
-  with lanes, **Save logs** (Logs page) and share the log: the lanes in it
-  show their layout, and the next version draws them. The layout page's
-  test shows them already. With a waze-on-cluster before 0.16.10, which doesn't
-  say the manoeuvre, the readouts step aside for BMW's guidance as
-  before.
+**HUD layout** (on the app's page) moves the route guidance to where it
+suits your seat and your HUD:
 
-**HUD layout** (on the app's page, under the readouts' checkbox) moves
-each readout to where it suits your seat and your HUD:
-
-- **Test on HUD** shows the readouts with made-up values that change,
-  as long as the page is open: the car ahead closing (amber, red) and
-  pulling away, the rpm sweeping into the red, the g dot going round, the
-  oil cold, warm and hot, and the blind spot on one side, then the other.
-  It shows in a parked car, the readouts switched off or a route guiding,
-  with made-up route guidance going through every kind of manoeuvre, 3 s
-  each, and ends when you leave the page (or after 10 minutes).
-- **Element** picks what to move: Gear, Car ahead, Rev band, Gear and rpm
-  (Sport), G-forces, Car ahead (Sport), Oil and coolant, Blind-spot
-  glows, or Route guidance. The test shows the drive mode it belongs to.
-- **Move left, right, up, down** move it 10 px, or 2 px with **Fine
-  steps** ticked, up to 300 px sideways and 200 px up or down (on the
-  800x480 HUD; scaled on a smaller one). For the blind-spot glows, right
-  moves them apart and left closer together.
+- **Test on HUD** shows made-up route guidance going through every kind
+  of manoeuvre, 3 s each, with a sketch of the HUD map, as long as the
+  page is open (or 10 minutes).
+- **Element** picks what to move: Route guidance as a whole, or its
+  arrow, distance, road or lanes.
+- **Move left, right, up, down** move it 10 px, or 1 px with **Fine steps**
+  ticked. The size buttons make it wider, taller or bigger. Nothing moves
+  over BMW's speed column or the readouts' row.
 - **Reset this element** and **Reset all** put them back.
 
 Every move shows on the HUD at once and is kept for the next start, for
-every driver.
-
-Not yet seen on a car. The signals' names and scaling come from other
-iDrive 7 apps that read them (the gap's scaling from one calibrated on a
-G20), and the blind-spot source from apps not yet confirmed on a car.
-Where BMW draws its own content, and whether it shows beside the app's, is
-taken from the HUD Widgets app's measurements. If a reading is wrong or
-missing, **Save logs**: its `HUD readouts:` lines say which signals the
-car has and the first values it sent for the car ahead, the blind spot,
-the drive mode and the gear.
+every driver. Positions saved for the readouts before they moved to their
+own app are not carried over.
 
 ## If the map doesn't show
 
@@ -342,7 +296,7 @@ node tools/test_control.js           # the socket client against fake sockets
 node tools/test_page.js              # the page against a fake SDK and HMI
 node tools/test_profiles.js          # the driver profiles against fake sockets and SessionManager
 node tools/test_i18n.js              # every language: its words, placeholders, RHMI text files
-node tools/test_hud.js               # the HUD readouts: signals, what they show, drawing against a fake renderer
+node tools/test_hud.js               # the HUD route guidance: the route read, drawing against a fake renderer, its layout
 node tools/build.js                  # robertn_waze_cluster@<version>.src.tgz
 node tools/build.js --sdk <donor>    # also robertn_waze_cluster@<version>.tgz
 ```
@@ -366,11 +320,10 @@ Enter starts or stops a fake CarPlay stream.
 | `src/logs_control.js` | the logs socket client |
 | `src/profile_sync.js` | the driver profile in use and its own map settings |
 | `src/qr.js`, `src/qrcodegen.js` | the QR code PNG; Project Nayuki's generator (MIT, `LICENSE-qrcodegen.txt`) |
-| `src/hud_signals.js` | the car's signals the HUD readouts show, over SOME/IP (`package/manifest.json`, each interface `"*"`) |
-| `src/hud_model.js` | what the HUD readouts show: the layout for the drive mode, the gap's closing speed and colours |
-| `src/hud_readouts.js` | the HUD readouts drawn through cluster-render's `hud` target |
-| `src/hud_setting.js` | their switch and layout, kept in the app's folder |
-| `src/hud_layout.js` | the HUD layout page's elements, their moves, and the test's made-up values |
+| `src/hud_guidance.js` | the route guidance drawn through cluster-render's `hud` target |
+| `src/hud_nav.js` | the route's next manoeuvre read from waze-on-cluster's status, its arrow and lanes' shaders, the test's made-up turns |
+| `src/hud_setting.js` | its switch and layout, kept in the app's folder |
+| `src/hud_layout.js` | the HUD layout page's elements and their moves |
 | `src/hud_font_data.js` | their font, Inter Regular and Medium baked by `tools/hud_font.py` (`LICENSE-Inter.txt`, SIL Open Font License 1.1) |
 | `src/cluster_render_client.js`, `src/cluster_render_text.js` | copies of `native/cluster-render/js/` (`test_hud.js` checks they match) |
 | `tools/` | build, fakes, tests, icon |

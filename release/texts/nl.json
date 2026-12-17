@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Kaarten in instrumentpaneel",
     "description": "Toont de CarPlay- of Android Auto-kaart in het instrumentpaneel en, als je dat kiest, op de HUD. Op ondersteunde auto's gaat hij vanzelf aan na de installatie en een herstart van de headunit."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD-weergaven",
+    "description": "Toont op het HUD naast de BMW-snelheid de versnelling, de tijdsafstand tot de voorligger (met snelheidsverschil en afstand), Sport-meters en de dode hoek."
   }
 }
