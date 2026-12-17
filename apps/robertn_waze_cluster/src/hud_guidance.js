@@ -415,8 +415,21 @@ class HudGuidance extends EventEmitter {
             if (y + height <= 150 && h <= 150) top = 150 - h;
             else x = 352;
         }
-        return { x: Math.round(x * sx), y: Math.round(top * sy),
+        const rect = { x: Math.round(x * sx), y: Math.round(top * sy),
             w: Math.max(1, Math.round(Math.min(w, BASE_W - x) * sx)), h: Math.max(1, Math.round(h * sy)) };
+        if (name === 'navDist' && this._sent['navDist:s']) {
+            /* Fit both strings before placing the unit. Clamping only the unit
+             * would push it back over the last digit of e.g. 1,000 ft. */
+            const f = this._fonts.dist, unit = LAYOUT.navUnit;
+            const width = f.measure(this._sent['navDist:s'], rect.h, 0).width;
+            const extra = this._sent['navUnit:s'] ? (unit.w + unit.gap) * rect.h * sx / (f.lineHeight * sy) : 0;
+            const room = Math.round((this._split ? MAP_LEFT : VISIBLE.x1) * sx) - rect.x;
+            const scale = Math.min(1, rect.w / width, (room - 1) / (width + extra));
+            const fitted = Math.max(1, Math.floor(rect.h * scale));
+            rect.y += Math.round((rect.h - fitted) * f.base / f.lineHeight);
+            rect.h = fitted;
+        }
+        return rect;
     }
 
     /* a unit right after its number (r.after, the number's layer): on its baseline, r.gap pixels on, as the
@@ -859,6 +872,7 @@ class HudGuidance extends EventEmitter {
         const dist = splitUnit(n.dist);
         this._string('navDist', nav.drawable(this._fonts.dist, dist.n));
         this._string('navUnit', nav.drawable(this._fonts.unit, dist.unit));
+        this._place('navDist');
         this._place('navUnit');
         this._color('navUnit', ACCENT);
         const road = this._rect('navRoad', this._layoutOf('navRoad'));

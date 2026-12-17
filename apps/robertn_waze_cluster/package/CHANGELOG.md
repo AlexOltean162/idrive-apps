@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Long distances fit beside the junction map without covering the last digit
+with the unit. The countdown understands grouped distances such as 1,000 ft.
+
 The gear, the car ahead and the blind-spot warnings moved to their own app,
 HUD readouts (robertn_hud_readouts): install it to keep them. This app now
 draws only the route on the HUD, and its checkbox reads "Turn arrow and

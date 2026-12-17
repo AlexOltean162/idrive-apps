@@ -41,7 +41,7 @@ const RATE_MIN_MS = 500;
 const RATE_MIN_N = 3;
 const RATE_TAU_MS = 450;
 const JUMP_M = 4;
-/* no sample for this long with the car still there: the gap is steady (a car that sends only on change) */
+/* After this much silence the slope is unknown. Require new samples to establish it again. */
 const QUIET_MS = 1500;
 /* the car ahead stays this long after the radar last had it: a short dropout doesn't blink the readout */
 const AHEAD_HOLD_MS = 1500;
@@ -102,13 +102,10 @@ class HudModel {
             this._rate = null;
             return;
         }
-        if (at === this._gapAt) {
-            this._decay(now);
-            return;
-        }
+        if (at === this._gapAt) return;
         this._gapAt = at;
         const prev = this._samples[this._samples.length - 1];
-        if (prev && Math.abs(m - prev.m) > JUMP_M && at - prev.t < 1000) {
+        if (prev && (at < prev.t || at - prev.t >= QUIET_MS || (Math.abs(m - prev.m) > JUMP_M && at - prev.t < 1000))) {
             /* another car cut in, or the radar took another */
             this._samples = [{ t: at, m: m }];
             this._rate = null;
@@ -135,18 +132,10 @@ class HudModel {
         return den > 1e-9 ? (n * stm - st * sm) / den : null;
     }
 
-    /* no new sample for a while with the car still there: it holds its distance */
-    _decay(now) {
-        const s = this._samples;
-        if (this._rate === null || !s.length || now - s[s.length - 1].t < QUIET_MS) return;
-        const k = 1 - Math.exp(-Math.max(1, now - this._rateAt) / RATE_TAU_MS);
-        this._rate += k * (0 - this._rate);
-        this._rateAt = now;
-    }
-
     /* km/h the gap closes at (negative: it grows), null until known */
     closingKmh() {
-        return this._rate === null ? null : -this._rate * 3.6;
+        const age = this._now - this._gapAt;
+        return this._rate === null || age < 0 || age >= QUIET_MS ? null : -this._rate * 3.6;
     }
 
     /* The car ahead: its distance, how fast it closes and the tones. Kept AHEAD_HOLD_MS after the radar lost
@@ -160,7 +149,12 @@ class HudModel {
             m = this._last.m;
             held = true;
         }
-        const close = held ? null : this.closingKmh();
+        const fresh = (at, ms) => isNum(at) && this._now >= at && this._now - at <= ms;
+        const reversing = c && (c.stage === 'R' || c.stage === 'P' || c.gear === -1);
+        const seconds = !held && c && !reversing &&
+            isNum(c.speedKmh) && c.speedKmh >= HEADWAY_MIN_KMH && c.speedKmh <= 400 &&
+            fresh(c.speedAt, SPEED_MAX_AGE_MS) && fresh(c.gapAt, HEADWAY_MAX_AGE_MS) && m >= 0 ? m * 3.6 / c.speedKmh : null;
+        const close = seconds === null ? null : this.closingKmh();
         /* tone: the gap and the car's; relTone: the closing speed's, dim while the gap grows */
         let rel = '';
         let dir = null;
@@ -182,11 +176,6 @@ class HudModel {
             }
         }
         const text = m < 10 ? m.toFixed(1).replace(/\.0$/, '') + ' m' : Math.round(m) + ' m';
-        const fresh = (at, ms) => isNum(at) && this._now >= at && this._now - at <= ms;
-        const reversing = c && (c.stage === 'R' || c.stage === 'P' || c.gear === -1);
-        const seconds = !held && c && !reversing &&
-            isNum(c.speedKmh) && c.speedKmh >= HEADWAY_MIN_KMH && c.speedKmh <= 400 &&
-            fresh(c.speedAt, SPEED_MAX_AGE_MS) && fresh(c.gapAt, HEADWAY_MAX_AGE_MS) && m >= 0 ? m * 3.6 / c.speedKmh : null;
         const shown = seconds !== null && Math.round(seconds * 10) / 10 <= HEADWAY_MAX_S;
         const headway = shown ? Math.max(0.1, seconds).toFixed(1) + ' s' : '';
         if (shown) {

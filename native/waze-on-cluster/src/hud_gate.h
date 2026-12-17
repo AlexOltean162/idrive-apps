@@ -68,6 +68,11 @@ inline int maneuver_metres(const std::string &d)
     while (i < d.size() && d[i] == ' ')
         i++;
     const std::string unit = d.substr(i);
+    // Match hud_nav.js: a single thousands group in whole metres, yards or feet.
+    const auto sep = num.find('.');
+    if ((unit == "m" || unit == "yd" || unit == "ft") && sep >= 1 && sep <= 3 &&
+        num.front() != '0' && sep + 4 == num.size() && num.find('.', sep + 1) == std::string::npos)
+        num.erase(sep, 1);
     char *end = nullptr;
     const double v = strtod(num.c_str(), &end);
     if (!end || *end != 0) return -1;

@@ -469,6 +469,69 @@ test('package: every module the app requires is in mgu-app.json; the manifest ha
     assert(client.equals(shipped), 'src/cluster_render_client.js is cluster-render\'s');
 });
 
+test('readouts reconnect on the next ignition after the HUD was unavailable', () => {
+    const r = rig();
+    r.hud.setEnabled(true);
+    r.signals.set({ condition: 7, gear: 3 });
+    r.run(500);
+    assert(r.shown().includes('gear'));
+    r.cr.emit('target', 'hud', 'unavailable');
+    r.run(500);
+    r.signals.set({ condition: 12 });
+    r.run(500);
+    assert(!r.cr.connected);
+    r.signals.set({ condition: 7 });
+    r.run(30000);
+    assert(r.cr.connected, 'no connection to receive the new HUD state');
+    assert(!r.shown().length);
+    r.cr.emit('target', 'hud', 'available');
+    r.run(500);
+    assert(r.shown().includes('gear'));
+});
+
+test('right warning clears the junction map and returns to its saved position', () => {
+    const r = rig();
+    r.hud.setEnabled(true);
+    r.signals.set({ condition: 7, blindRight: true });
+    r.run(500);
+    const marker = r.cr.layers.get(r.hud._layers.blindR.ref);
+    const original = marker.y;
+    r.status({ hud: 1, hud_state: 'showing' });
+    r.run(600);
+    assert(marker.y >= 282 && marker.y + marker.h <= 328);
+    assert(marker.x >= 598 && marker.x + marker.w <= 688);
+    assert(r.shown().includes('blindR'));
+    r.hud.setLayout({ blind: { scale: 200, x: 90, y: 0 } });
+    assert(marker.y >= 282 && marker.y + marker.h <= 328);
+    assert(marker.x >= 598 && marker.x + marker.w <= 688);
+    r.hud.setLayout(null);
+    r.status(null);
+    r.run(600);
+    assert.strictEqual(marker.y, original);
+});
+
+test('below 10 km/h only distance is shown even after a closing trend', () => {
+    const m = new HudModel();
+    for (const t of [0, 250, 500]) {
+        m.update({ gapM: 20 - t / 500, gapAt: t, speedAt: t, speedKmh: 9, aheadId: 1 }, t);
+    }
+    const a = m.view(false, 500).ahead;
+    assert.strictEqual(a.text, '19 m');
+    assert.strictEqual(require('../src/draw.js').relOf(a).text, '');
+});
+
+test('a quiet radar loses its closing indication without unrelated signal changes', () => {
+    const m = new HudModel();
+    for (const t of [0, 250, 500]) {
+        m.update({ gapM: 60 - t / 200, gapAt: t, speedAt: t, speedKmh: 72, aheadId: 1 }, t);
+    }
+    assert.strictEqual(m.view(false, 500).ahead.dir, 1);
+    for (let t = 550; t <= 2600; t += 50) m.view(false, t);
+    assert.strictEqual(m.view(false, 2600).ahead.dir, null);
+    m.update({ gapM: 57, gapAt: 2700, speedAt: 2700, speedKmh: 72, aheadId: 1 }, 2700);
+    assert.strictEqual(m.ahead().rel, '', 'do not reuse the previous closing trend');
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

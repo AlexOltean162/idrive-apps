@@ -156,7 +156,10 @@ function thenNav(n) {
 function metres(s) {
     const m = /^\s*([\d]+(?:[.,]\d+)?)\s*(m|km|mi|ft|yd)\s*$/.exec(String(s || ''));
     if (!m) return null;
-    const v = Number(m[1].replace(',', '.'));
+    /* Match hud_gate.h. Whole small units may be grouped (1,000 ft).
+     * Miles and kilometres use decimal marks, including 1,000 km. */
+    const grouped = /^(m|ft|yd)$/.test(m[2]) && /^[1-9]\d{0,2}[.,]\d{3}$/.test(m[1]);
+    const v = Number(grouped ? m[1].replace(/[.,]/, '') : m[1].replace(',', '.'));
     return v * { m: 1, km: 1000, mi: 1609.344, ft: 0.3048, yd: 0.9144 }[m[2]];
 }
 

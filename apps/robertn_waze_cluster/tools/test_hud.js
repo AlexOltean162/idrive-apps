@@ -484,6 +484,32 @@ test('packaging: every app module a module requires is in mgu-app.json; the read
     assert.deepStrictEqual(NAV_PARTS, ['navArrow', 'navDist', 'navUnit', 'navRoad', 'navBar', 'navLanes']);
 });
 
+test('split roundabout distance leaves room for feet', async () => {
+    const x = rig('hud:800x480', LIVE({ hud: 1, hud_state: 'showing', hud_split_safe: 1,
+        nav: { kind: 'roundabout', exit: 90, dist: '1000 ft', road: 'Quay' } }));
+    x.r.setEnabled(true);
+    try {
+        await until('unit', () => x.r._split && x.shown().includes('navUnit'));
+        const d = x.layer('navDist'), u = x.layer('navUnit');
+        const end = d.x + x.r._fonts.dist.measure(d.text, d.h, 0).width;
+        assert(end <= u.x, 'number ends at ' + end + ', unit starts at ' + u.x);
+        assert(u.x + u.w <= MAP_LEFT);
+        const fitted = d.h;
+        x.st.value = LIVE({ hud: 1, hud_state: 'showing', hud_split_safe: 1,
+            nav: { kind: 'roundabout', exit: 90, dist: '90 ft', road: 'Quay' } });
+        await until('shorter distance', () => d.text === '90');
+        assert(d.h > fitted, 'restore full height once the distance fits');
+    } finally { x.r.setEnabled(false); }
+});
+
+test('grouped whole feet match ungrouped feet, decimal kilometres still work', () => {
+    assert.strictEqual(nav.metres('1,5 km'), 1500);
+    assert.strictEqual(nav.metres('1,000 ft'), nav.metres('1000 ft'));
+    assert.strictEqual(nav.metres('1.500 m'), 1500);
+    assert.strictEqual(nav.metres('1,000 km'), 1000);
+    assert.strictEqual(nav.metres('0.500 mi'), nav.metres('0.5 mi'));
+});
+
 (async () => {
     for (const [name, fn] of tests) {
         try {

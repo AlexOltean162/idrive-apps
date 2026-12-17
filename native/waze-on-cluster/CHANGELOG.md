@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The junction map treats grouped distances such as 1,000 ft as a thousand
+feet, keeping its timing in sync with the HUD countdown.
+
 A bigger HUD map: its corner on the 800×480 HUD is 336×152 (was 288×128),
 from the end of BMW's speed column to the right edge, the map 336×148.
 The phone's turn holds 20 s between its updates (was 3 s), so the HUD's

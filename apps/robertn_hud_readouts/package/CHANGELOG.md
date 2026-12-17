@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Readouts reconnect after the HUD was unavailable. Closing speed disappears
+when radar updates stop, speed is stale or the car is below 10 km/h.
+The right blind-spot warning moves below the junction map during guidance.
+
 The gear, the car ahead and the blind spot on the HUD, as an app of their
 own (they were part of Maps on cluster, which keeps the map and the turn
 arrow):

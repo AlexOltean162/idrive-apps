@@ -195,6 +195,16 @@ class Hud extends EventEmitter {
     /* the element's place on this HUD: its rect moved and sized as the driver set it, scaled to the HUD's size */
     _rect(name) {
         const r = layout.place(name, ELEMENTS[name].rect, this._layout);
+        /* Keep the right warning below the junction viewport and road label,
+         * beside the lane strip. Leave the driver's saved offsets untouched. */
+        if (name === 'blindR' && this._top && r.x + r.w > 352 && r.y < 252 && r.y + r.h > 100) {
+            // The default lane strip ends at x 598. The readouts start at y 328.
+            const scale = Math.min(1, (328 - 282) / r.h);
+            r.w = Math.round(r.w * scale);
+            r.h = Math.round(r.h * scale);
+            r.x = Math.max(598, Math.min(r.x, 688 - r.w));
+            r.y = 282;
+        }
         const sx = this._size.w / HUD_W, sy = this._size.h / HUD_H;
         return { x: Math.round(r.x * sx), y: Math.round(r.y * sy), w: Math.max(1, Math.round(r.w * sx)), h: Math.max(1, Math.round(r.h * sy)) };
     }
@@ -230,7 +240,7 @@ class Hud extends EventEmitter {
             this._retry[name] = this._now() + RETRY_MS;
         });
         cr.on('target', (name, state, holder, reason, guideDisabled, disabled) => {
-            if (name !== 'hud') return;
+            if (cr !== this._cr || name !== 'hud') return;
             const paused = !!disabled || state === 'unavailable';
             if (paused !== this._paused) {
                 this._paused = paused;
@@ -278,7 +288,12 @@ class Hud extends EventEmitter {
         if (now - this._statusAt >= STATUS_MS) {
             this._statusAt = now;
             const s = this._readStatus();
-            this._top = !!s && topBusy(s.st, now - s.at);
+            const busy = !!s && topBusy(s.st, now - s.at);
+            if (busy !== this._top) {
+                this._top = busy;
+                const marker = this._layers.blindR;
+                if (marker && this._cr) this._cr.set(marker.ref, this._rect('blindR'));
+            }
         }
         if (this._test && now > this._testUntil) this._test = null;
         const why = this._why(now);
@@ -288,8 +303,9 @@ class Hud extends EventEmitter {
             this.emit('state');
         }
         const show = why === 'shown';
-        /* connected while the car is on; closed when it switches off (nothing of this app's is on the HUD then) */
-        if (show) this._connect();
+        /* An unavailable target can only report recovery while connected.
+         * Reopen after ignition or re-enabling, but wait for the target before drawing. */
+        if (show || why === 'HUD off') this._connect();
         else if (why === 'car off' && this._cr && !Object.keys(this._layers).length) {
             this._cr.close();
             this._cr = null;
