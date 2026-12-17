@@ -2,10 +2,17 @@
 
 ## Unreleased
 
-The app starts on the car: it stayed at "Starting application", with
-nothing on the HUD, because its SOME/IP manifest left out the platform
-interfaces the app framework uses while starting (vehicle units, wake-up,
-provisioning, the driver session). It now has them, as Maps on Cluster does.
+Fix a startup hang caused by missing SOME/IP platform interfaces used by
+the app framework (vehicle units, wake-up, provisioning and the driver
+session). Declare them as Maps on Cluster does.
+
+## 0.1.1
+
+Enable SDK screen and entry loading, defer early tile requests until mapping,
+report foreground launches and keep settings accessible if HUD startup throws.
+Record startup stages in hud-startup.log in the app home.
+
+## 0.1.0
 
 The gear is centred between the speed unit and the car. When no current
 distance is available, dim grey placeholders keep the row in place.
@@ -42,3 +49,4 @@ arrow):
 - Fades and the blind-spot pulse are animated by the app.
 - Gives way to Redline while it has the HUD.
 - Each readout can be moved and sized from the app's page.
+

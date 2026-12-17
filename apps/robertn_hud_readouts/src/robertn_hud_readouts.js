@@ -31,6 +31,18 @@ const layout = require('./layout.js');
 const logger = logging.getSDKLogger();
 const ID = 'robertn_hud_readouts';
 
+// Keep a bounded, local startup trace even when the SDK log isn't collected.
+function trace(stage, err) {
+    try {
+        const fs = require('fs');
+        const file = require('path').join(process.env.HOME || process.cwd(), 'hud-startup.log');
+        const line = new Date().toISOString() + ' ' + stage +
+            (err ? ' ' + String(err.message || err).replace(/[\r\n]/g, ' ').slice(0, 240) : '') + '\n';
+        if (fs.existsSync(file) && fs.statSync(file).size > 16384) fs.writeFileSync(file, line);
+        else fs.appendFileSync(file, line);
+    } catch (ignored) { /* read-only home must never prevent startup */ }
+}
+
 const STATE_NAME = 'ST_OnlineApps_HudReadouts';
 const N = {
     on: 'hroOn', sport: 'hroSport', status: 'hroStatus', test: 'hroTest', element: 'hroElement', pos: 'hroPos',
@@ -62,7 +74,10 @@ class HudReadoutsApp extends OnlineApp {
     constructor() {
         super();
         this._state = null;
-        this._ready = false;
+        this._rhmiReady = false;
+        this._entryReady = false;
+        this._pendingEntry = null;
+        this._hudFailure = false;
         this._components = {};
         this._lastPress = {};
         this._written = {};
@@ -87,7 +102,10 @@ class HudReadoutsApp extends OnlineApp {
         this._hud.on('state', () => this._render());
 
         this.on('initialized', () => {
-            this._appInitialized().catch((err) => logger.error(`${ID} init failed: ${err && err.message}`));
+            Promise.resolve().then(() => this._appInitialized()).catch((err) => {
+                trace('initialization failed', err);
+                logger.error(`${ID} init failed: ${err && err.message}`);
+            });
         });
         this.on('shutdown', (reason) => this._handleShutdown(reason));
         this.on('error', (err) => logger.warn(`OnlineApp error: ${err && err.message}`));
@@ -97,20 +115,48 @@ class HudReadoutsApp extends OnlineApp {
         });
     }
 
+    _enableReadouts(on) {
+        this._hudFailure = false;
+        try {
+            this._hud.setEnabled(on);
+        } catch (err) {
+            this._hudFailure = true;
+            trace('HUD startup failed', err);
+            logger.error(`${ID} HUD failed: ${err.message}`);
+            // Reset partial subscriptions so toggling the setting retries.
+            try { this._hud.setEnabled(false); } catch (cleanup) { trace('cleanup failed', cleanup); }
+        }
+    }
+
     _appInitialized() {
-        logger.info(`${ID} ${this.getAppId()} v${this._packageJson.version} starting`);
-        /* the HUD first: it never waits on the page */
-        this._hud.setEnabled(this._setting.on);
+        if (this._shutdownPromise) return Promise.resolve();
+        trace('SDK initialized');
+        this._enableReadouts(this._setting.on);
         if (!this.rhmiApplication) {
-            logger.info('no RhmiApplication for this start reason; initializing without a screen');
+            trace('no RHMI application');
             return this.initialized();
         }
+        const data = this.getVisibilityData && this.getVisibilityData();
+        const foreground = ['ENTRY_POINT', 'LUM', 'BOOKMARK', 'START_WIDGET',
+            'TRIGGER_HMI', 'SPEECH_COMMAND'].includes((data && data.reason) || this.startReason);
         return this._setupRhmi()
             .then(() => this._registerEntryPoints())
-            .then(() => this.initialized())
             .then(() => {
-                const lastUuid = this.getLastExecutedEntryPointUuid && this.getLastExecutedEntryPointUuid();
-                return lastUuid ? this._onEntryPointExecute(lastUuid) : undefined;
+                trace('entry mapped');
+                if (foreground || this._pendingEntry) {
+                    Promise.resolve(this.registerActive()).catch((err) => trace('active failed', err));
+                }
+                return this.initialized();
+            })
+            .then(() => {
+                if (this._shutdownPromise) return;
+                this._entryReady = true;
+                const uuid = this._pendingEntry ||
+                    (this.getLastExecutedEntryPointUuid && this.getLastExecutedEntryPointUuid()) ||
+                    (foreground && this._mappedUuid);
+                this._pendingEntry = null;
+                trace('ready');
+                if (uuid) return this._onEntryPointExecute(uuid);
             });
     }
 
@@ -127,7 +173,7 @@ class HudReadoutsApp extends OnlineApp {
             /* the HMI ticks the box itself; the setting decides what it shows */
             delete this._written[`selected:${N.on}`];
             this._setting.set({ on: !this._setting.on });
-            this._hud.setEnabled(this._setting.on);
+            this._enableReadouts(this._setting.on);
             this._render();
         });
         this._bind(N.sport, () => {
@@ -171,7 +217,7 @@ class HudReadoutsApp extends OnlineApp {
         this._state.on('visible', (event) => this._pageVisible(isTrue(event && event.visible)));
         return Promise.resolve(this._state.updateResources()).then(() => {
             logger.info(`page ready: ${names.length} components found`);
-            this._ready = true;
+            this._rhmiReady = true;
             this._render();
         });
     }
@@ -198,6 +244,7 @@ class HudReadoutsApp extends OnlineApp {
         const ours = this.getEntryPoints().find((ep) => descriptions.some((d) => d.uuid === ep.getDescription().uuid));
         if (!ours) return Promise.reject(new Error('no entry point handed over by the manager'));
         const description = ours.getDescription();
+        this._mappedUuid = description.uuid;
         return ours.init()
             .then(() => this.rhmiApplication.mapEntryState(description.uuid, this._state))
             .then(() => ours.setAvailability('ENABLED'))
@@ -205,9 +252,13 @@ class HudReadoutsApp extends OnlineApp {
     }
 
     _onEntryPointExecute(uuid) {
-        if (this._shutdownPromise || !this.rhmiApplication || !uuid) return Promise.resolve();
+        if (this._shutdownPromise || !uuid) return Promise.resolve();
+        if (!this._entryReady) {
+            this._pendingEntry = uuid;
+            return Promise.resolve();
+        }
         this._setVisible(true);
-        return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
+        return Promise.resolve().then(() => this.rhmiApplication.openEntryState(uuid))
             .catch((err) => logger.warn(`openEntryState failed: ${err && err.message}`));
     }
 
@@ -290,14 +341,14 @@ class HudReadoutsApp extends OnlineApp {
     }
 
     _render() {
-        if (!this._ready || this._shutdownPromise) return;
+        if (!this._rhmiReady || this._shutdownPromise) return;
         const on = this._setting.on;
         this._write(N.on, 'Show on the HUD');
         this._setSelected(N.on, on);
         this._write(N.sport, 'Sport gauges in Sport mode');
         this._setSelected(N.sport, this._setting.sport);
         this._setEnabled(N.sport, on);
-        this._write(N.status, `Status: ${STATUS[this._hud.state().reason] || this._hud.state().reason}`);
+        this._write(N.status, this._hudFailure ? 'HUD failed to start. Switch off and on to retry.' : `Status: ${STATUS[this._hud.state().reason] || this._hud.state().reason}`);
         this._write(N.test, 'Test on HUD (made-up values)');
         this._setSelected(N.test, this._testing);
         this._writeCell(N.element, 'HeaderText', 'Element', 'Text');
@@ -332,8 +383,9 @@ class HudReadoutsApp extends OnlineApp {
     }
 }
 
-const app = new HudReadoutsApp();
-app.start().catch((err) => {
+trace('starting');
+Promise.resolve().then(() => new HudReadoutsApp().start()).catch((err) => {
+    trace('start failed', err);
     /* Stays resident so the manager can stop or restart it. */
     logger.error(`${ID} failed to start: ${err && err.message}`);
 });
