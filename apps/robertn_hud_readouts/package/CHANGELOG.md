@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Enable SDK screen and entry loading, defer early tile requests until mapping,
+report foreground launches and keep settings accessible if HUD startup throws.
+Record startup stages in hud-startup.log in the app home.
+
 ## 0.1.0
 
 The gear is centred between the speed unit and the car. When no current
