@@ -282,10 +282,20 @@ test('drawing: beside the HUD map (336x152 from x 352): the arrow and distance l
     assert(x.layer('navRoad').y >= MAP_BOTTOM && x.layer('navLanes').y >= MAP_BOTTOM, 'under the map');
     assert.strictEqual(x.layer('navArrow').hud_nav_arrow, 0, 'beside the map, not under it');
     assert(!x.shown().includes('navBar'), 'no bar beside the map');
+    assert.strictEqual(x.layer('navRoad').align, 'center');
+    assert.strictEqual(x.layer('navRoad').x + x.layer('navRoad').w / 2, 520);
+    x.st.value = Object.assign({}, st, { hud_map_x: 448, hud_map_w: 240 });
+    await until('road follows resized viewport', () => x.layer('navRoad').x === 448 && x.layer('navRoad').w === 240);
+    assert.strictEqual(x.layer('navRoad').align, 'center');
+    assert.strictEqual(x.layer('navRoad').x + x.layer('navRoad').w / 2, 568);
     x.st.value = Object.assign({}, st, { hud_split_safe: 0 });
     await until('unbounded: not beside it', () => !x.r._split);
     x.st.value = Object.assign({}, st, { hud_state: 'idle' });
     await until('map closed', () => !x.r._split && x.layer('navArrow').x === LAYOUT.navArrow.x);
+    assert.strictEqual(x.layer('navRoad').align, 'left');
+    assert(x.layer('navArrow').y >= 210 && x.layer('navDist').y >= 210);
+    assert(x.layer('navRoad').y + x.layer('navRoad').h <= READOUTS_TOP);
+    assert(READOUTS_TOP - (x.layer('navBar').y + x.layer('navBar').h) <= 12);
     x.r.setEnabled(false);
 });
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Magnify the HUD map crop by another 1.6× around the existing video centre,
+within its available resolution, keeping its position, mask and size.
+Report the bounded viewport for the road label.
+
 ## 0.16.21
 
 The junction map treats grouped distances such as 1,000 ft as a thousand

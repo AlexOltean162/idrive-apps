@@ -234,6 +234,12 @@ int main()
         /* the HUD map's zoom: the centred part, even, held to the map's own size */
         ScaleShape z;
         z.w = 1088; z.h = 480; z.dw = 452; z.dh = 200;
+        ok("HUD detail zoom boosts 125 % to 200 %", hud_detail_zoom(125) == 200);
+        ok("HUD detail baseline boosts 100 % to 160 %", hud_detail_zoom(100) == 160);
+        hud_zoom_crop(&z, hud_detail_zoom(125));
+        ok("detail zoom retains the centred source crop and output dimensions",
+           z.crop_w == 544 && z.crop_h == 240 && z.crop_x == 272 && z.crop_y == 120 &&
+           z.dw == 452 && z.dh == 200);
         hud_zoom_crop(&z, 100);
         ok("zoom 100 %: no crop", z.crop_w == 0);
         hud_zoom_crop(&z, 200);

@@ -208,7 +208,8 @@ void MapFeed::make_layer()
         shape_.level_bits = cfg_.scaled_level_bits;
         shape_.radius = cfg_.hud_round_corners ? (sh / 12 > 6 ? sh / 12 : 6) : 0;
         shape_.black = cfg_.hud_black_background;
-        hud_zoom_crop(&shape_, cfg_.hud_zoom_pct);
+        hud_zoom_crop(&shape_, tw == kGSeriesHudWidth && th == kGSeriesHudHeight
+                                    ? hud_detail_zoom(cfg_.hud_zoom_pct) : cfg_.hud_zoom_pct);
         if (shape_.crop_w)
             log_info("render: HUD map zoomed in: the picture's middle %ux%u at %u,%u", shape_.crop_w, shape_.crop_h,
                      shape_.crop_x, shape_.crop_y);
@@ -926,6 +927,10 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
         lo_.x >= (int)(kHudCornerRight - kHudCornerWidth) && lo_.y >= (int)kHudCornerTop &&
         (uint64_t)lo_.x + lo_.w <= kHudCornerRight &&
         (uint64_t)lo_.y + lo_.h <= kHudCornerTop + kHudCornerHeight;
+    if (s.hud_split_safe) {
+        s.hud_map_x = lo_.x;
+        s.hud_map_w = lo_.w;
+    }
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_offset_x = placed_x_;
     s.hud_keep_shown = cfg_.hud_keep_shown;

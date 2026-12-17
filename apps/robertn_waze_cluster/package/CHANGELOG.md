@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Lower the turn arrow, distance and street name above the horizontal divider
+between junctions. With the map showing, keep the compact instructions on
+the left and centre the street name below the actual map; ease the layout
+change in. The separate HUD readouts are unchanged.
+
 ## 0.7.18
 
 Long distances fit beside the junction map without covering the last digit

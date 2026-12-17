@@ -362,6 +362,8 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
         const FeedStatus h = hud_->status(decode, stream);
         s.hud_state = h.disabled ? "disabled" : h.state;
         s.hud_split_safe = h.hud_split_safe;
+        s.hud_map_x = h.hud_map_x;
+        s.hud_map_w = h.hud_map_w;
         if (!cluster_) {
             s.upload_cap_kb = h.upload_cap_kb;
             s.upload_reason = h.upload_reason;

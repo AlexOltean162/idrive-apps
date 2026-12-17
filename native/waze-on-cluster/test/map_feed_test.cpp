@@ -2204,7 +2204,8 @@ int main()
     ok("100 % saved as 85 %, but the G-Series map stays inside its 336x152 viewport",
        hl && hl->params.rect.w == 336 && hl->params.rect.h == 148 &&
            hl->params.rect.x == 352 && hl->params.rect.y == 100 &&
-           feeds.status("decode").hud_width_pct == 85 && feeds.status("decode").hud_split_safe);
+           feeds.status("decode").hud_width_pct == 85 && feeds.status("decode").hud_split_safe &&
+           feeds.status("decode").hud_map_x == (unsigned)hl->params.rect.x && feeds.status("decode").hud_map_w == hl->params.rect.w);
     feeds.set_hud_width(20);
     bpump(300, &f2);
     hl = layer_on(2);

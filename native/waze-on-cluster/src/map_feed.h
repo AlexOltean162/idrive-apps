@@ -179,6 +179,7 @@ struct FeedStatus {
     bool hud_junctions = false;    /* the HUD map near junctions only (hud_gate.h) */
     unsigned hud_zoom_pct = 100;   /* the HUD map's zoom setting */
     bool hud_split_safe = false; /* actual HUD video quad fits the G-Series right viewport */
+    unsigned hud_map_x = 0, hud_map_w = 0; /* bounded video quad, for the app's road label */
     bool hud_standby = false;      /* and hidden now: no junction close, BMW's own guidance shows */
     bool guiding = false;          /* a manoeuvre to show: the navigation guides (or the app's example) */
     int card_x = 0, card_y = 0;    /* the turn card moved from its usual place (MapFeeds) */

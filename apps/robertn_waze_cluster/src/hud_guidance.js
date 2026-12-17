@@ -12,7 +12,7 @@
  * while a phone's route guides, its arrow, the distance to it with a bar
  * that fills over the last 800 m, the road it leads to, and the lanes
  * (where the phone says them) in a row left of the arrow, above BMW's
- * column. The HUD's navigation lease is ours then (hud_nav_claim), so BMW's
+ * column; the distance and road settle just above the readouts. The HUD's navigation lease is ours then (hud_nav_claim), so BMW's
  * own arrows and lane bar give way: the arrow shows whenever the lease is
  * held, near or far (a far turn showing nothing while the lease hid BMW's
  * was the "icons disappear" bug). With the HUD map beside it (top right,
@@ -115,18 +115,23 @@ const READOUTS_TOP = 329;
 
 /* Where each piece goes on the 800x480 HUD: x, y, w, h; a text by its baseline (base) and its font's line.
  * BMW draws its speed, speed limit and cruise control at x 120-350, y 150-380: the guidance keeps out.
- * Across the top: the lanes, the arrow (both above BMW's column), the distance (its unit after it in blue),
- * the road under it and the bar that fills as the turn nears. */
+ * Lanes stay above BMW's column; the arrow, distance, road and progress bar sit
+ * together just above the readouts, to the right of BMW's column. */
 const LAYOUT = {
-    navArrow: { x: 352, y: 100, w: 64, h: 64 },
-    navDist: { font: 'dist', x: 424, base: 144, w: 160, align: 'left' },
+    navArrow: { x: 352, y: 220, w: 64, h: 64 },
+    navDist: { font: 'dist', x: 424, base: 264, w: 160, align: 'left' },
     /* after: drawn right after that text, by gap pixels, on its baseline (x and base only a starting guess) */
-    navUnit: { font: 'unit', after: 'navDist', gap: 5, x: 514, base: 144, w: 44, align: 'left' },
-    navRoad: { font: 'road', x: 426, base: 172, w: 262, align: 'left' },
-    navBar: { x: 426, y: 181, w: 190, h: 4 },
+    navUnit: { font: 'unit', after: 'navDist', gap: 5, x: 514, base: 264, w: 44, align: 'left' },
+    navRoad: { font: 'road', x: 426, base: 304, w: 262, align: 'left' },
+    navBar: { x: 426, y: 315, w: 190, h: 4 },
     /* the lanes against the arrow, a row above BMW's column */
     navLanes: { x: 150, y: 104, w: 190, h: 46 },
     navClaim: { x: 398, y: 238, w: 4, h: 4 },
+};
+/* The smaller legacy HUD keeps its established layout. */
+const LEGACY = {
+    navArrow: { y: 100 }, navDist: { base: 144 }, navUnit: { base: 144 },
+    navRoad: { base: 172 }, navBar: { y: 181 },
 };
 const NAV_PARTS = ['navArrow', 'navDist', 'navUnit', 'navRoad', 'navBar', 'navLanes'];
 /* layers shown or hidden at once: the lease's, the lanes' */
@@ -136,7 +141,7 @@ const NO_FADE = ['navClaim', 'navLanes'];
 const SPLIT = {
     navArrow: { x: 150, y: 100, w: 48, h: 48 },
     navDist: { x: 210, base: 138, w: 140 },
-    navRoad: { x: MAP_LEFT, base: 276, w: 336 },
+    navRoad: { x: MAP_LEFT, base: 276, w: 336, align: 'center' },
     navLanes: { x: 408, y: 284, h: 42 },
 };
 const MAP_REPLACED = ['navArrow', 'navDist', 'navUnit', 'navRoad', 'navBar'];
@@ -183,6 +188,14 @@ function checkedStatus(st, age) {
         !Number.isFinite(age) || age < -1000 || age >= ttl)
         return { guiding: 1, nav_live: 0 };
     return st;
+}
+
+/* New renderer supplies the actual bounded quad, including saved size and offsets.
+ * Older renderers get the original full-width viewport. Never trust an out-of-bounds rect. */
+function mapViewport(st) {
+    const x = st && st.hud_map_x, w = st && st.hud_map_w;
+    return Number.isInteger(x) && Number.isInteger(w) && x >= MAP_LEFT && w > 0 &&
+        x + w <= VISIBLE.x1 ? { x, w } : { x: MAP_LEFT, w: VISIBLE.x1 - MAP_LEFT };
 }
 
 function quietRoute(st) {
@@ -262,6 +275,7 @@ class HudGuidance extends EventEmitter {
         this._claimRenew = false;
         this._split = false;
         this._splitAvailable = false;
+        this._mapViewport = mapViewport(null);
         this._dirty = false;
         this._timer = null;
         this._poll = null;
@@ -342,7 +356,12 @@ class HudGuidance extends EventEmitter {
     /* the layout of a layer as shown now (beside the HUD map: SPLIT's) */
     _layoutOf(name) {
         const r = LAYOUT[name];
-        return this._split && SPLIT[name] ? Object.assign({}, r, SPLIT[name]) : r;
+        if (this._built && (this._built.w !== BASE_W || this._built.h !== BASE_H))
+            return Object.assign({}, r, LEGACY[name]);
+        if (!this._split || !SPLIT[name]) return r;
+        const split = Object.assign({}, r, SPLIT[name]);
+        if (name === 'navRoad' && !this._test) Object.assign(split, this._mapViewport);
+        return split;
     }
 
     /* a layer moved and sized where it goes now, if it is not there yet */
@@ -500,7 +519,10 @@ class HudGuidance extends EventEmitter {
                 // only support the split with their default size and position.
                 const split = map && ('hud_split_safe' in st ? st.hud_split_safe === 1 :
                     st.hud_split === 1 && st.hud_x === 0 && st.hud_y === 0 && st.hud_width_pct === 0);
-                const changed = split !== this._splitAvailable || aside !== this._aside || key !== this._navKey ||
+                const viewport = mapViewport(st);
+                const geometryChanged = viewport.x !== this._mapViewport.x || viewport.w !== this._mapViewport.w;
+                this._mapViewport = viewport;
+                const changed = geometryChanged || split !== this._splitAvailable || aside !== this._aside || key !== this._navKey ||
                     claim !== this._navClaim || map !== this._mapShown;
                 this._splitAvailable = split;
                 this._aside = aside;
@@ -860,8 +882,10 @@ class HudGuidance extends EventEmitter {
         if (!near) return;
         const split = (canPreview && demo.map) || (!this._test && !!this._splitAvailable && this._built.w === BASE_W &&
             this._built.h === BASE_H);
-        if (split !== this._split) {
+        const layoutChanged = split !== this._split;
+        if (layoutChanged) {
             this._split = split;
+            this._cr.textStyle(this._layers.navRoad.ref, { align: split ? 'center' : 'left' });
             NAV_PARTS.forEach((p) => {
                 this._place(p);
                 if (p !== 'navLanes') this._cr.set(this._layers[p].ref, { hud_nav_arrow: split ? 0 : 1 });
@@ -875,6 +899,7 @@ class HudGuidance extends EventEmitter {
         this._place('navDist');
         this._place('navUnit');
         this._color('navUnit', ACCENT);
+        this._place('navRoad');
         const road = this._rect('navRoad', this._layoutOf('navRoad'));
         this._string('navRoad', nav.fit(this._fonts.road, nav.roadLabel(n), road.w * this._fonts.road.lineHeight / road.h));
         this._color('navRoad', SUB);
@@ -896,7 +921,7 @@ class HudGuidance extends EventEmitter {
         /* Replace the instruction immediately, then ease the new arrow and
          * labels in. No stale turn, no distance-tick flickering, no delay to
          * lane/safety information. The compositor owns map visibility. */
-        if ((changed && had) || mapGone) {
+        if ((changed && had) || mapGone || layoutChanged) {
             MAP_REPLACED.forEach((name) => {
                 if (!want[name] || !this._shown[name] || this._hide[name] || !this._fadeMs) return;
                 this._fadeTo(name, 0.30, 0);

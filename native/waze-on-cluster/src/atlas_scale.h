@@ -120,6 +120,10 @@ struct ScaleShape {
  * zoom held to that), and no crop at all at 100 % or less. */
 void hud_zoom_crop(ScaleShape *shape, unsigned pct);
 
+/* Boost the saved HUD zoom by 1.6 without modifying the saved setting or
+ * the output quad. The existing crop limits still prevent upsampling. */
+inline unsigned hud_detail_zoom(unsigned pct) { return (pct * 8 + 2) / 5; }
+
 /* Scales one frame at a time on a thread of its own, at a low priority, so
  * the thread offering frames does a swap and nothing more: the cluster's
  * map, offered on the same thread, never waits for the HUD's. The thread

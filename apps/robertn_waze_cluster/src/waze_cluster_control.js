@@ -127,7 +127,7 @@ const SHOWN_ON = ['cluster', 'hud', 'both', 'off'];
  * HUD and reports the offset as far as it went. An asked size or place shows until the render's status has it,
  * HUD_ASKED_MS has passed, the render reconnects or patchd fails to save the size; then the render's own. */
 const HUD_MOVE_PX = 10, HUD_MOVE_MAX = 400, HUD_ASKED_MS = 300;
-/* The HUD map's zoom, %: 100 the whole picture. */
+/* The HUD map's relative zoom, %: 100 the detail baseline. */
 const HUD_ZOOM_MIN = 100, HUD_ZOOM_MAX = 400, HUD_ZOOM_STEP = 25;
 /* The turn card moved from its usual place (pixels) and sized (%). */
 const CARD_MOVE_PX = 10, CARD_MOVE_MAX = 600, CARD_SCALE_MIN = 50, CARD_SCALE_MAX = 200, CARD_SCALE_STEP = 10;
