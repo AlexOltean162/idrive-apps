@@ -185,7 +185,10 @@ class HudModel {
         const seconds = !held && c && !reversing &&
             isNum(c.speedKmh) && c.speedKmh >= HEADWAY_MIN_KMH && c.speedKmh <= 400 &&
             fresh(c.speedAt, SPEED_MAX_AGE_MS) && fresh(c.gapAt, HEADWAY_MAX_AGE_MS) && m >= 0 ? m * 3.6 / c.speedKmh : null;
-        const close = seconds === null ? null : this.closingKmh();
+        /* The closing speed does not need the time gap: with the car's speed not known it still warns.
+         * Under HEADWAY_MIN_KMH (a fresh speed says so) only the distance shows. */
+        const crawling = c && isNum(c.speedKmh) && fresh(c.speedAt, SPEED_MAX_AGE_MS) && c.speedKmh < HEADWAY_MIN_KMH;
+        const close = held || reversing || crawling ? null : this.closingKmh();
         /* tone: the gap and the car's; relTone: the closing speed's, dim while the gap grows */
         let rel = '';
         let dir = null;

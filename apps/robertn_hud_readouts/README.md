@@ -22,7 +22,8 @@ In a row under BMW's speed line:
   - Beside it, small: how fast the gap closes or opens in km/h (a triangle
     up is closing, down is pulling away), and the distance in metres.
   - Closing speed has its own warning colour, amber from 5 km/h and red from 15 km/h.
-  - Under 10 km/h, or with no fresh speed, only the distance shows.
+  - Under 10 km/h only the distance shows. With no fresh speed the distance
+    is the big number, and the closing speed still shows with its colour.
   - A dim grey car and dashes mean no car ahead (or no radar data). A car
     the radar loses for less than 2 s stays exactly as it was, so the row
     doesn't flick to dashes and back.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+With the car's speed not known, the closing speed shows again, with its
+amber or red warning, instead of disappearing. Under 10 km/h only the
+distance shows, as before.
+
 Fix a startup hang caused by missing SOME/IP platform interfaces used by
 the app framework (vehicle units, wake-up, provisioning and the driver
 session). Declare them as Maps on Cluster does.

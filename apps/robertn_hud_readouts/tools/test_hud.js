@@ -719,6 +719,19 @@ test('below 10 km/h only distance is shown even after a closing trend', () => {
     assert.strictEqual(require('../src/draw.js').relOf(a).text, '');
 });
 
+test('with the car\'s speed not known, a fast-closing gap still shows its closing speed in red', () => {
+    const m = new HudModel();
+    for (let t = 0; t <= 1000; t += 100) {
+        m.update({ gapM: 40 - t * 30 / 3600, gapAt: t, speedKmh: null, speedAt: null, aheadId: 1 }, t);
+    }
+    const a = m.view(false, 1000).ahead;
+    assert.strictEqual(a.headway, '');
+    assert.strictEqual(a.dir, 1);
+    assert.strictEqual(a.rel, '30 km/h');
+    assert.strictEqual(a.relTone, TONE.red);
+    assert.strictEqual(require('../src/draw.js').relOf(a).text, '30 km/h');
+});
+
 test('a quiet radar with the car still there reads steady, not blank, and the time gap stays', () => {
     const m = new HudModel();
     for (const t of [0, 250, 500]) {
