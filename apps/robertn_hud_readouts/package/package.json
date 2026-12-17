@@ -1,6 +1,6 @@
 {
   "name": "robertn_hud_readouts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shows the gear, the time gap to the car ahead (with the speed difference and the distance), Sport gauges and the blind spot on the HUD, beside BMW's own speed.",
   "private": false,
   "main": "javascript/runner.js",

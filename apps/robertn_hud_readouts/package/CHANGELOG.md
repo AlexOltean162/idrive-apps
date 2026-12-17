@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1
+
 Enable SDK screen and entry loading, defer early tile requests until mapping,
 report foreground launches and keep settings accessible if HUD startup throws.
 Record startup stages in hud-startup.log in the app home.
