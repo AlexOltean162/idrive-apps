@@ -2095,8 +2095,14 @@ int main()
             b.now += 5;
             if (frame && t % 65 == 0) {
                 bspare.assign(frame->begin(), frame->end());
-                if (vary)
-                    bspare[(size_t)(t / 65) % 1088] ^= 0x80;
+                if (vary) {
+                    // Move a visible patch inside the zoomed HUD crop as well
+                    // as the cluster; a change on the outer edge is cropped out.
+                    const size_t x = 420 + (size_t)(t / 65) % 64;
+                    for (size_t y = 220; y < 236; ++y)
+                        for (size_t i = x; i < x + 16; ++i)
+                            bspare[y * 1088 + i] ^= 0x80;
+                }
                 if (bspare == boffered) {
                     feeds.repeat((uint64_t)b.now, b.now);
                 } else {
@@ -2146,7 +2152,7 @@ int main()
     /* the HUD shows the map smaller: its frame is scaled on the head unit */
     AtlasScaler ref;
     std::vector<uint8_t> f1_hud;
-    ref.configure(1088, 480, 336, 148, 2);   /* FeedConfig::scaled_level_bits */
+    ref.configure(1088, 480, 336, 148, 2, 204, 90, 680, 300); // 160% centred HUD crop
     ref.set_corner_radius(148 / 12);         /* FeedConfig::hud_round_corners */
     ref.set_black_background(true);          /* FeedConfig::hud_black_background */
     ref.scale(f1.data(), &f1_hud);
