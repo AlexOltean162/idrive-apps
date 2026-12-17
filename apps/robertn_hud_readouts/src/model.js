@@ -37,14 +37,17 @@ const RATE_MIN_MS = 500;
 const RATE_MIN_N = 3;
 const RATE_TAU_MS = 450;
 const JUMP_M = 4;
-/* After this much silence the slope is unknown. Require new samples to establish it again. */
+/* After this much silence the old slope is dropped. The radar still reporting the same car (src/signals.js
+ * drops it after 3 s with no sample) means its gap has not changed: the rate then reads steady (0 km/h) until
+ * new samples give a slope again, so a radar that only sends on change doesn't blank the column. */
 const QUIET_MS = 1500;
-/* the car ahead stays this long after the radar last had it: a short dropout doesn't blink the readout */
-const AHEAD_HOLD_MS = 1500;
+/* The car ahead stays exactly as last shown this long after the radar lost it, so a dropout of a split second
+ * doesn't flick the row to dashes and back. After that the row shows dashes (no car). */
+const AHEAD_HOLD_MS = 2000;
 /* Headway is distance / own speed, not time-to-collision; require recent real samples: the radar's within
  * HEADWAY_MAX_AGE_MS, the speed's within SPEED_MAX_AGE_MS (it may only be sent when it changes). Shown from
  * HEADWAY_MIN_KMH, up to HEADWAY_MAX_S (further: the distance is the big number). */
-const HEADWAY_MAX_AGE_MS = 2000;
+const HEADWAY_MAX_AGE_MS = 3000;   /* as long as src/signals.js keeps a silent car */
 const SPEED_MAX_AGE_MS = 5000;
 const HEADWAY_MIN_KMH = 10;
 const HEADWAY_MAX_S = 9.9;
@@ -88,6 +91,9 @@ class HudModel {
         this._rate = null;      /* smoothed m/s, positive: the gap grows */
         this._rateAt = 0;
         this._last = null;      /* { m, at } the car ahead as last seen */
+        this._shown = null;     /* the car ahead's view as last shown live, repeated through a short dropout */
+        this._lost = false;     /* the radar said "no car" since the last sample */
+        this._steady = false;   /* a quiet radar with the car still there: the rate reads 0 until a new slope */
         this._now = 0;
     }
 
@@ -96,12 +102,14 @@ class HudModel {
         this._now = now;
         const m = car && isNum(car.gapM) ? car.gapM : null;
         if (m === null) {
-            this._samples = [];
-            this._rate = null;
-            this._id = undefined;
-            this._gapAt = null;
+            /* Keep the car's samples through a dropout: if the same car comes back within the hold, its rate
+             * goes on rather than starting again (a gap of QUIET_MS or more still starts it again). */
+            this._steady = false;
+            this._lost = true;
             return;
         }
+        const wasLost = this._lost;
+        this._lost = false;
         this._last = { m: m, at: now };
         const id = car.aheadId;
         /* a new sample only when the radar sent one (gapAt), not when another signal changed */
@@ -111,21 +119,25 @@ class HudModel {
             this._samples = [{ t: at, m: m }];
             this._gapAt = at;
             this._rate = null;
+            this._steady = false;
             return;
         }
         if (at === this._gapAt) return;
         this._gapAt = at;
         const prev = this._samples[this._samples.length - 1];
         if (prev && (at < prev.t || at - prev.t >= QUIET_MS || (Math.abs(m - prev.m) > JUMP_M && at - prev.t < 1000))) {
-            /* another car cut in, or the radar took another */
+            /* another car cut in, or the radar took another; or it was quiet: the gap held, a new slope to come */
+            const quiet = !wasLost && at >= prev.t && at - prev.t >= QUIET_MS && Math.abs(m - prev.m) <= JUMP_M;
             this._samples = [{ t: at, m: m }];
             this._rate = null;
+            this._steady = quiet;
             return;
         }
         this._samples.push({ t: at, m: m });
         while (this._samples.length > 2 && at - this._samples[0].t > RATE_WINDOW_MS) this._samples.shift();
         const fit = this._fit();
         if (fit === null) return;
+        this._steady = false;
         const dt = Math.max(1, now - this._rateAt);
         const k = this._rate === null ? 1 : 1 - Math.exp(-dt / RATE_TAU_MS);
         this._rate = this._rate === null ? fit : this._rate + k * (fit - this._rate);
@@ -146,7 +158,11 @@ class HudModel {
     /* km/h the gap closes at (negative: it grows), null until known */
     closingKmh() {
         const age = this._now - this._gapAt;
-        return this._rate === null || age < 0 || age >= QUIET_MS ? null : -this._rate * 3.6;
+        if (age < 0) return null;
+        /* quiet, the car still reported: its gap has not changed */
+        if (age >= QUIET_MS) return this._rate !== null || this._steady ? 0 : null;
+        if (this._rate === null) return this._steady ? 0 : null;
+        return -this._rate * 3.6;
     }
 
     /* The car ahead: its distance, how fast it closes and the tones. Kept AHEAD_HOLD_MS after the radar lost
@@ -156,9 +172,13 @@ class HudModel {
         let m = c && isNum(c.gapM) ? c.gapM : null;
         let held = false;
         if (m === null) {
-            if (!this._last || this._now - this._last.at > AHEAD_HOLD_MS || (c && (c.stage === 'P' || c.stage === 'R'))) return null;
-            m = this._last.m;
-            held = true;
+            /* lost: the row stays as it was last shown for AHEAD_HOLD_MS, then goes (dashes) */
+            if (!this._shown || !this._last || this._now - this._last.at > AHEAD_HOLD_MS ||
+                (c && (c.stage === 'P' || c.stage === 'R'))) {
+                this._shown = null;
+                return null;
+            }
+            return Object.assign({}, this._shown, { held: true });
         }
         const fresh = (at, ms) => isNum(at) && this._now >= at && this._now - at <= ms;
         const reversing = c && (c.stage === 'R' || c.stage === 'P' || c.gear === -1);
@@ -185,7 +205,8 @@ class HudModel {
             }
         }
         const text = m < 10 ? m.toFixed(1).replace(/\.0$/, '') + ' m' : Math.round(m) + ' m';
-        return Object.assign(gapDisplay(seconds), { m, text, rel, dir, relTone, held });
+        this._shown = Object.assign(gapDisplay(seconds), { m, text, rel, dir, relTone, held });
+        return Object.assign({}, this._shown);
     }
 
     /* P/R/N, or the explicitly reported D/S/M transmission stage with engaged gear. */

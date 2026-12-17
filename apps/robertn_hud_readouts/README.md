@@ -23,10 +23,15 @@ In a row under BMW's speed line:
     up is closing, down is pulling away), and the distance in metres.
   - Closing speed has its own warning colour, amber from 5 km/h and red from 15 km/h.
   - Under 10 km/h, or with no fresh speed, only the distance shows.
-  - A dim grey car and dashes mean no current distance reading. This can
-    also happen when radar data is unavailable.
+  - A dim grey car and dashes mean no car ahead (or no radar data). A car
+    the radar loses for less than 2 s stays exactly as it was, so the row
+    doesn't flick to dashes and back.
+  - With the car still reported but the radar quiet, the gap reads steady
+    (`0 km/h`) rather than going blank.
 - **Blind spot:** an amber car with radar waves on the affected side, shown
-  at once. Both icons stay level and move together below the junction map.
+  at once. Both icons sit level at the HUD's edges, under the height of the
+  junction map and above the readouts' row, in the same place whether or
+  not a route guides, so a lit warning never jumps.
 - **Sport** (if ticked): a rev band, the gear big, a g-force circle, the
   car ahead in one line, and oil and coolant temperatures. Only while
   nothing else uses the top of the HUD (the HUD map or a route); otherwise
@@ -35,6 +40,11 @@ In a row under BMW's speed line:
 It comes up with the car: it waits for the ignition, then shows, and lets
 go of the HUD when the car is switched off. Each readout fades in and out
 in about a quarter of a second.
+
+**Start check:** the first time it shows after the ignition, with the car
+standing, everything lights for 2 seconds, both blind-spot icons and the
+car-ahead row included, the way the cluster lights its warning lamps. It
+doesn't run while the car moves, and stops if the car moves off.
 
 ## The app's page
 

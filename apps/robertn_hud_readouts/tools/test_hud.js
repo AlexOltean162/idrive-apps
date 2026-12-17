@@ -18,11 +18,11 @@ const path = require('path');
 
 const HERE = path.join(__dirname, '..');
 const sig = require('../src/signals.js');
-const { HudModel, TONE } = require('../src/model.js');
+const { HudModel, TONE, AHEAD_HOLD_MS } = require('../src/model.js');
 const { ELEMENTS, picture, aheadParts } = require('../src/draw.js');
 const { Canvas, font, changedRows } = require('../src/raster.js');
 const FONTS = require('../src/font_data.js');
-const { Hud, conditionGate, hudSize, topBusy, testView, TICK_MS, FADE_MS, NO_CONDITION_MS, RETRY_MS } = require('../src/hud.js');
+const { Hud, conditionGate, hudSize, topBusy, testView, CHECK_MS, TICK_MS, FADE_MS, NO_CONDITION_MS, RETRY_MS } = require('../src/hud.js');
 const lay = require('../src/layout.js');
 const { Setting } = require('../src/setting.js');
 
@@ -237,11 +237,16 @@ test('different gear labels stay centred between the speed unit and car', () => 
     }
 });
 
-test('missing and held targets use identical dim neutral placeholders', () => {
+test('no car ahead: dim neutral dashes; a car held through a dropout draws as it was', () => {
+    const live = { m: 30, text: '30 m', headway: '1.4 s', seconds: 1.4, tone: TONE.yellow, rel: '3 km/h', dir: 1, relTone: TONE.white };
     for (const [mode, name] of [['comfort', 'ahead'], ['sport', 'sportAhead']]) {
         const empty = picture(name, { mode, ahead: null });
-        const held = picture(name, { mode, ahead: { held: true, m: 30, text: '30 m' } });
-        assert(empty.data.equals(held.data));
+        const shown = picture(name, { mode, ahead: Object.assign({ held: false }, live) });
+        const held = picture(name, { mode, ahead: Object.assign({ held: true }, live) });
+        assert(shown.data.equals(held.data), 'held: the same picture, no flick');
+        assert.strictEqual(ELEMENTS[name].key({ mode, ahead: Object.assign({ held: true }, live) }),
+            ELEMENTS[name].key({ mode, ahead: Object.assign({ held: false }, live) }), 'held: nothing redrawn');
+        assert(!empty.data.equals(shown.data));
         let lit = 0;
         for (let i = 0; i < empty.data.length; i += 4) {
             const [r, g, b, a] = empty.data.subarray(i, i + 4);
@@ -337,7 +342,7 @@ function rig(opts) {
     let status = null;
     const logs = [];
     const hud = new Hud({ log: { info: (m) => logs.push(m), warn: (m) => logs.push(m) }, signals: signals, render: () => cr,
-        claim: claim, now: () => now, tick: false, readStatus: () => status, sport: o.sport });
+        claim: claim, now: () => now, tick: false, readStatus: () => status, sport: o.sport, check: !!o.check });
     const r = {
         hud, cr, signals, claim, logs,
         get now() { return now; },
@@ -378,22 +383,35 @@ test('hud: nothing on the HUD before the ignition; up at 7 or 10; gone at 12', (
     assert.strictEqual(r.claim.standingOn, false);
 });
 
-test('car layer stays up without stale numbers on loss and recovers on detection', () => {
+test('car ahead: a dropout under 2 s changes nothing; longer, dashes; back, the numbers', () => {
     const r = rig();
     r.hud.setEnabled(true);
     r.signals.set({ condition: 7, gear: 4 });
     r.run(500);
     const layer = r.hud._layers.ahead, grey = layer.img;
     assert.strictEqual(layer.key, 'inactive');
-    for (const gapM of [30, null, 18]) {
-        r.signals.set({ gapM, gapAt: r.now, speedKmh: 60, speedAt: r.now });
-        r.run(50);
-        assert.strictEqual(r.hud._layers.ahead, layer);
-        assert.strictEqual(layer.img.equals(grey), gapM === null);
-        r.run(2000);
-        assert.strictEqual(layer.img.equals(grey), gapM === null);
-        assert.strictEqual(layer.opacity, 1);
-    }
+    const feed = (ms, gapM) => {
+        for (let t = 0; t < ms; t += 100) {
+            r.signals.set({ gapM, aheadId: gapM === null ? null : 7, gapAt: r.now, speedKmh: 72, speedAt: r.now });
+            r.run(100);
+        }
+    };
+    feed(1500, 30);
+    const live = layer.key, pixels = r.cr.ops.filter((op) => op[0] === 'pixels').length;
+    assert(!layer.img.equals(grey) && live !== 'inactive');
+    feed(300, null);
+    assert.strictEqual(layer.key, live, 'a split-second loss: as it was');
+    assert.strictEqual(r.cr.ops.filter((op) => op[0] === 'pixels').length, pixels, 'not drawn again');
+    feed(1000, 30);
+    assert.notStrictEqual(r.hud._model.ahead().rel, '', 'the closing speed goes on through the dropout');
+    feed(AHEAD_HOLD_MS - 200, null);
+    assert(!layer.img.equals(grey), 'held up to AHEAD_HOLD_MS');
+    feed(400, null);
+    assert(layer.img.equals(grey), 'then dashes');
+    assert.strictEqual(r.hud._layers.ahead, layer);
+    assert.strictEqual(layer.opacity, 1, 'the row stays up, grey');
+    feed(100, 18);
+    assert(!layer.img.equals(grey), 'a car again: its numbers at once');
 });
 
 test('hud: a car that never says its condition gets the readouts after NO_CONDITION_MS', () => {
@@ -609,7 +627,7 @@ test('blind-spot cars and radar arcs mirror each other pixel for pixel', () => {
     assert(!picture('blindR', v).data.some(Boolean));
 });
 
-test('both warnings stay level through junctions, resizing and independent activation', () => {
+test('both warnings stay level, in one place through junctions; moved into the map, put back under it', () => {
     const r = rig();
     r.hud.setEnabled(true);
     r.signals.set({ condition: 7, blindRight: true, blindLeft: true });
@@ -620,7 +638,18 @@ test('both warnings stay level through junctions, resizing and independent activ
         assert.deepStrictEqual([left.y, left.w, left.h], [marker.y, marker.w, marker.h]);
         assert.strictEqual(left.x + marker.x + marker.w, 800);
     };
-    const original = marker.y;
+    const original = [marker.x, marker.y];
+    assert(marker.y >= 252 && marker.y + marker.h <= 328, 'by default under the map, above the readouts');
+    assert(marker.x >= 598 && marker.x + marker.w <= 688, 'clear of the lanes');
+    aligned();
+    r.status({ hud: 1, hud_state: 'showing' });
+    r.run(600);
+    assert.deepStrictEqual([marker.x, marker.y], original, 'a lit warning does not jump when the map comes');
+    aligned();
+    r.status(null);
+    r.run(600);
+    r.hud.setLayout({ blind: { scale: 100, x: 0, y: -90 } });
+    assert(marker.y < 252, 'moved up into the map corner');
     aligned();
     r.status({ hud: 1, hud_state: 'showing' });
     r.run(600);
@@ -628,14 +657,14 @@ test('both warnings stay level through junctions, resizing and independent activ
     assert(marker.x >= 598 && marker.x + marker.w <= 688);
     aligned();
     assert(r.shown().includes('blindR'));
-    r.hud.setLayout({ blind: { scale: 200, x: 90, y: 0 } });
+    r.hud.setLayout({ blind: { scale: 200, x: 90, y: -90 } });
     assert(marker.y >= 282 && marker.y + marker.h <= 328);
     assert(marker.x >= 598 && marker.x + marker.w <= 688);
     aligned();
     r.hud.setLayout(null);
     r.status(null);
     r.run(600);
-    assert.strictEqual(marker.y, original);
+    assert.deepStrictEqual([marker.x, marker.y], original);
     aligned();
     r.signals.set({ blindRight: false });
     r.run(100);
@@ -657,16 +686,56 @@ test('below 10 km/h only distance is shown even after a closing trend', () => {
     assert.strictEqual(require('../src/draw.js').relOf(a).text, '');
 });
 
-test('a quiet radar loses its closing indication without unrelated signal changes', () => {
+test('a quiet radar with the car still there reads steady, not blank, and the time gap stays', () => {
     const m = new HudModel();
     for (const t of [0, 250, 500]) {
         m.update({ gapM: 60 - t / 200, gapAt: t, speedAt: t, speedKmh: 72, aheadId: 1 }, t);
     }
     assert.strictEqual(m.view(false, 500).ahead.dir, 1);
-    for (let t = 550; t <= 2600; t += 50) m.view(false, t);
-    assert.strictEqual(m.view(false, 2600).ahead.dir, null);
-    m.update({ gapM: 57, gapAt: 2700, speedAt: 2700, speedKmh: 72, aheadId: 1 }, 2700);
-    assert.strictEqual(m.ahead().rel, '', 'do not reuse the previous closing trend');
+    for (let t = 550; t <= 2600; t += 50) {
+        const a = m.view(false, t).ahead;
+        assert.notStrictEqual(a.rel, '', 'never blank at ' + t);
+        assert.notStrictEqual(a.headway, '', 'the time gap stays at ' + t);
+    }
+    const quiet = m.view(false, 2600).ahead;
+    assert.deepStrictEqual([quiet.dir, quiet.rel], [0, '0 km/h'], 'no news: the gap held');
+    m.update({ gapM: 57.5, gapAt: 2700, speedAt: 2700, speedKmh: 72, aheadId: 1 }, 2700);
+    assert.strictEqual(m.ahead().rel, '0 km/h', 'the old trend is not reused, and nothing blanks');
+    for (const t of [2950, 3200, 3450]) m.update({ gapM: 57.5 - (t - 2700) / 100, gapAt: t, speedAt: t, speedKmh: 72, aheadId: 1 }, t);
+    assert.strictEqual(m.view(false, 3450).ahead.dir, 1, 'a new slope once samples come');
+});
+
+test('start check: every icon lit for 2 s at the start from a standstill, once per ignition', () => {
+    const r = rig({ check: true });
+    r.hud.setEnabled(true);
+    r.signals.set({ condition: 3 });
+    r.run(200);
+    r.signals.set({ condition: 7, gear: null, stage: 'P', speedKmh: 0, speedAt: r.now });
+    r.run(FADE_MS + 100);
+    assert.deepStrictEqual(r.shown().sort(), ['ahead', 'blindL', 'blindR', 'gear', 'rail']);
+    assert.strictEqual(r.hud._layers.ahead.key, 'check');
+    assert.strictEqual(r.hud._layers.blindL.opacity, 1, 'lit together, at once');
+    r.run(CHECK_MS);
+    assert(!r.shown().includes('blindL') && !r.shown().includes('blindR'), 'over after CHECK_MS');
+    assert.strictEqual(r.hud._layers.ahead.key, 'inactive');
+    r.signals.set({ condition: 8 });
+    r.run(200);
+    r.signals.set({ condition: 10 });
+    r.run(500);
+    assert(!r.shown().includes('blindL'), 'not again when the drive starts');
+    r.signals.set({ condition: 1 });
+    r.run(FADE_MS + 200);
+    r.signals.set({ condition: 7, speedKmh: 0, speedAt: r.now });
+    r.run(FADE_MS + 100);
+    assert(r.shown().includes('blindL'), 'again at the next ignition');
+    r.signals.set({ speedKmh: 12, speedAt: r.now });
+    r.run(100);
+    assert(!r.shown().includes('blindL'), 'moving off ends it');
+    const m = rig({ check: true });
+    m.hud.setEnabled(true);
+    m.signals.set({ condition: 10, speedKmh: 80, speedAt: m.now });
+    m.run(FADE_MS + 100);
+    assert(!m.shown().includes('blindL'), 'never while driving (the app started mid-drive)');
 });
 
 (async () => {

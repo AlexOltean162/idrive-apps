@@ -24,6 +24,10 @@
  * are: while its status (/run/waze-on-cluster/status.json) says a route
  * guides or the HUD map shows, Sport shows the comfort row instead.
  *
+ * The start check: the first time the readouts show in an ignition cycle (or after being switched on), with
+ * the car standing, every element lights for CHECK_MS, both blind-spot icons and the car-ahead row included,
+ * as the cluster lights its warning lamps at the start. It ends early if the car moves off.
+ *
  * Animation is done here, not by the renderer (its clock did not run on the
  * cars tried): every TICK_MS a layer's opacity steps towards shown or gone
  * over FADE_MS (the blind spot's marker at once: a warning is not eased in). A picture is drawn again
@@ -53,6 +57,10 @@ const STATUS_STALE_MS = 10000;
 const TEST_MAX_MS = 5 * 60000;
 /* opacity steps smaller than this are not sent */
 const OPACITY_STEP = 0.04;
+/* the start check: this long, only from a standstill (below CHECK_MAX_KMH, or no speed yet) */
+const CHECK_MS = 2000;
+const CHECK_MAX_KMH = 3;
+const isNum = (v) => typeof v === 'number' && isFinite(v);
 
 /* The car's condition -> 'show' (7, 10), 'hold' (8: keep what is up, make nothing), 'off' (parked, 12), or
  * 'unknown' (not said yet). */
@@ -107,10 +115,16 @@ function testView(mode, now) {
     return v;
 }
 
+/* the start check's view: the readouts as they are, with both blind-spot icons lit and the car-ahead row lit */
+function checkView(v) {
+    return Object.assign({}, v, { check: true, blind: { left: true, right: true } });
+}
+
 class Hud extends EventEmitter {
     /* o: log, signals (src/signals.js or alike: .car, 'change', start(), stop()), render () -> a ClusterRender,
      * id (the claim's), claim ({ others(id), standing(id, on) }; src/hud_claim.js HudClaim), readStatus (-> { st, at }
-     * or null), now, layout (src/layout.js), sport (Sport's gauges in Sport), tick (false: the tests call _tick) */
+     * or null), now, layout (src/layout.js), sport (Sport's gauges in Sport), tick (false: the tests call _tick),
+     * check (false: no start check) */
     constructor(o) {
         super();
         this._log = o.log || { info() {}, warn() {} };
@@ -141,6 +155,9 @@ class Hud extends EventEmitter {
         this._size = { w: HUD_W, h: HUD_H };
         this._reason = 'off';
         this._held = false;      /* layers are up (for the condition 8 hold) */
+        this._checkOn = o.check !== false;
+        this._checkDue = false;  /* the start check is still to come in this ignition cycle */
+        this._checkUntil = 0;
         this._onChange = () => this._model.update(this._signals.car, this._now());
     }
 
@@ -151,6 +168,7 @@ class Hud extends EventEmitter {
         if (this._claim) this._claim.standing(this._id, on);
         if (on) {
             this._startedAt = this._now();
+            this._checkDue = true;
             this._signals.on('change', this._onChange);
             this._signals.start();
             if (this._autoTick) {
@@ -193,17 +211,18 @@ class Hud extends EventEmitter {
 
     /* the element's place on this HUD: its rect moved and sized as the driver set it, scaled to the HUD's size */
     _rect(name) {
-        /* Place the pair from the right side, where the junction map constrains
-         * both warnings' height. This also works when only the left one is lit. */
+        /* Place the pair from the right side, so the two are always level, lit together or alone. By default
+         * they sit under the HUD map's height (src/draw.js); only a pair the driver moved up into the map's
+         * corner is put back under it while the map or a route has the top. */
         const anchor = name === 'blindL' ? 'blindR' : name;
         const r = layout.place(anchor, ELEMENTS[anchor].rect, this._layout);
         if (anchor === 'blindR' && this._top && r.x + r.w > 352 && r.y < 252 && r.y + r.h > 100) {
             // The default lane strip ends at x 598. The readouts start at y 328.
-            const scale = Math.min(1, (328 - 282) / r.h);
+            const scale = Math.min(1, (328 - 284) / r.h);
             r.w = Math.round(r.w * scale);
             r.h = Math.round(r.h * scale);
             r.x = Math.max(598, Math.min(r.x, 688 - r.w));
-            r.y = 282;
+            r.y = 284;
         }
         if (name === 'blindL') r.x = HUD_W - r.x - r.w;
         const sx = this._size.w / HUD_W, sy = this._size.h / HUD_H;
@@ -276,7 +295,11 @@ class Hud extends EventEmitter {
         const now = this._now();
         const car = this._signals.car;
         /* a new ignition cycle lifts a quarantine */
-        if (conditionGate(car.condition) === 'off') this._quarantine = '';
+        if (conditionGate(car.condition) === 'off') {
+            this._quarantine = '';
+            this._checkDue = true;
+            this._checkUntil = 0;
+        }
         if (this._claim && now - this._claimAt >= CLAIM_MS) {
             this._claimAt = now;
             const others = this._claim.others(this._id);
@@ -306,6 +329,15 @@ class Hud extends EventEmitter {
             this.emit('state');
         }
         const show = why === 'shown';
+        const moving = isNum(car.speedKmh) && car.speedKmh >= CHECK_MAX_KMH;
+        if (show && this._checkDue) {
+            this._checkDue = false;
+            if (this._checkOn && !moving) {
+                this._checkUntil = now + CHECK_MS;
+                this._log.info('HUD readouts: start check');
+            }
+        }
+        if (moving || !show) this._checkUntil = 0;
         /* An unavailable target can only report recovery while connected.
          * Reopen after ignition or re-enabling, but wait for the target before drawing. */
         if (show || why === 'HUD off') this._connect();
@@ -318,6 +350,7 @@ class Hud extends EventEmitter {
         else {
             v = this._model.view(false, now);
             if (v.mode === 'sport' && (!this._sport || this._top)) v.mode = 'comfort';
+            if (now < this._checkUntil) v = checkView(v);
         }
         /* drive readiness starting: what is up stays, nothing new is made */
         const make = show && conditionGate(car.condition) !== 'hold';
@@ -376,4 +409,4 @@ class Hud extends EventEmitter {
     }
 }
 
-module.exports = { Hud, conditionGate, hudSize, topBusy, testView, TICK_MS, FADE_MS, NO_CONDITION_MS, RETRY_MS, STATUS_FILE };
+module.exports = { Hud, conditionGate, hudSize, topBusy, testView, checkView, CHECK_MS, CHECK_MAX_KMH, TICK_MS, FADE_MS, NO_CONDITION_MS, RETRY_MS, STATUS_FILE };

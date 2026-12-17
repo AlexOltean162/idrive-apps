@@ -91,21 +91,23 @@ function relOf(a) {
     return { text: a.rel, dir: a.dir };
 }
 
-/* Without a current target, keep the same footprint and replace every
- * number with a dash. Never present the last distance as a live reading. */
+/* With no car ahead (none seen, or lost for longer than the model's AHEAD_HOLD_MS), the row keeps its
+ * footprint, grey, every number a dash. A car lost for a split second stays as it was (src/model.js). */
 function carAndBars(img, car, bars) {
     carIcon(img, 0, 8, car);
     for (let i = 0; i < 3; i++) img.fillRect(7 - 2 * i, 35 + 5 * i, 18 + 4 * i, 3, bars);
 }
 
-function inactiveAhead(img) {
-    carAndBars(img, INACTIVE, INACTIVE);
-    img.fillRect(44, 27, 24, 4, INACTIVE);
-    img.fillRect(74, 27, 24, 4, INACTIVE);
-    img.text(f('unit'), 's', 106, 47, INACTIVE, 'left');
+/* ink: the dashes' and the car's colour; bars: the three bars' (lit in the start check, src/hud.js) */
+function inactiveAhead(img, ink, bars) {
+    ink = ink || INACTIVE;
+    carAndBars(img, ink, bars || ink);
+    img.fillRect(44, 27, 24, 4, ink);
+    img.fillRect(74, 27, 24, 4, ink);
+    img.text(f('unit'), 's', 106, 47, ink, 'left');
     img.fillRect(168, 12, 2, 36, FAINT);
-    img.text(f('tiny'), '-- km/h', 178, 26, INACTIVE, 'left');
-    img.text(f('tiny'), '-- m', 178, 47, INACTIVE, 'left');
+    img.text(f('tiny'), '-- km/h', 178, 26, ink, 'left');
+    img.text(f('tiny'), '-- m', 178, 47, ink, 'left');
 }
 
 const ELEMENTS = {
@@ -132,13 +134,13 @@ const ELEMENTS = {
         shows: ['comfort'],
         key: (v) => {
             const p = aheadParts(v.ahead);
-            if (!p || v.ahead.held) return 'inactive';
+            if (!p) return v.check ? 'check' : 'inactive';
             const r = relOf(v.ahead);
             return [p.big, p.unit, p.small, r.text, r.dir, v.ahead.tone, v.ahead.relTone].join('|');
         },
         draw(img, v) {
             const a = v.ahead, p = aheadParts(a);
-            if (!p || a.held) return inactiveAhead(img);
+            if (!p) return v.check ? inactiveAhead(img, WHITE, COLORS[TONE.green]) : inactiveAhead(img);
             const tone = colorOf(a.tone);
             carAndBars(img, WHITE, tone);
             const dist = f('dist'), unit = f('unit'), tiny = f('tiny');
@@ -202,11 +204,11 @@ const ELEMENTS = {
     sportAhead: {
         rect: { x: 372, y: 294, w: 308, h: 24 },
         shows: ['sport'],
-        key: (v) => (v.ahead && !v.ahead.held ? [v.ahead.headway, v.ahead.text, v.ahead.rel, v.ahead.dir, v.ahead.tone, v.ahead.relTone].join('|') : 'inactive'),
+        key: (v) => (v.ahead ? [v.ahead.headway, v.ahead.text, v.ahead.rel, v.ahead.dir, v.ahead.tone, v.ahead.relTone].join('|') : v.check ? 'check' : 'inactive'),
         draw(img, v) {
             const a = v.ahead;
-            if (!a || a.held) {
-                img.text(f('small'), '-- s   -- m   -- km/h', img.w, 18, INACTIVE, 'right');
+            if (!a) {
+                img.text(f('small'), '-- s   -- m   -- km/h', img.w, 18, v.check ? WHITE : INACTIVE, 'right');
                 return;
             }
             const rel = a.rel ? (a.dir === 1 ? '−' : a.dir === -1 ? '+' : '') + a.rel : '';
@@ -231,14 +233,16 @@ const ELEMENTS = {
             if (v.oil && v.oil.text) img.text(small, v.oil.text, right, 18, colorOf(v.oil.tone), 'right');
         },
     },
+    /* Both level at the HUD's edges, under the map's height and above the readouts' row (y 284-328): one place
+     * whether or not a route guides, so a lit warning never jumps when the HUD map comes or goes. */
     blindL: {
-        rect: { x: 112, y: 195, w: 40, h: 44 },
+        rect: { x: 112, y: 284, w: 40, h: 44 },
         shows: ['comfort', 'sport', 'aside'],
         key: (v) => (v.blind && v.blind.left ? 'on' : ''),
         draw(img, v) { if (v.blind && v.blind.left) marker(img, 1); },
     },
     blindR: {
-        rect: { x: 648, y: 195, w: 40, h: 44 },
+        rect: { x: 648, y: 284, w: 40, h: 44 },
         shows: ['comfort', 'sport', 'aside'],
         key: (v) => (v.blind && v.blind.right ? 'on' : ''),
         draw(img, v) { if (v.blind && v.blind.right) marker(img, -1); },

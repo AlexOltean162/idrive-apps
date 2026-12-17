@@ -9,10 +9,19 @@ The triangle points up when closing and down when pulling away. The time
 gap, metres and three bars below the car now share a colour based only on
 the time gap, independent of the closing-speed warning. The car stays white.
 
-Readouts reconnect after the HUD was unavailable. Closing speed disappears
-when radar updates stop, speed is stale or the car is below 10 km/h.
-Mirrored amber car icons show radar waves on the affected side. Both stay
-level when they move below the junction map during guidance.
+Readouts reconnect after the HUD was unavailable. Closing speed shows from
+10 km/h with a fresh speed; with the car still reported and the radar
+quiet, it reads steady (0 km/h) instead of going blank.
+
+A car ahead the radar loses for less than 2 s stays as it was, so the row
+no longer flicks to dashes and back; after 2 s it shows the grey dashes.
+
+Mirrored amber car icons show radar waves on the affected side. Both sit
+level at the HUD's edges under the height of the junction map, in one place
+with or without a route, so a lit warning never jumps.
+
+A start check: the first time the readouts show after the ignition, from a
+standstill, every icon lights for 2 seconds.
 
 The gear, the car ahead and the blind spot on the HUD, as an app of their
 own (they were part of Maps on cluster, which keeps the map and the turn
