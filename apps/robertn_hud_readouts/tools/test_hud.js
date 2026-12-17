@@ -592,6 +592,39 @@ test('package: every module the app requires is in mgu-app.json; the manifest ha
     assert(client.equals(shipped), 'src/cluster_render_client.js is cluster-render\'s');
 });
 
+/* The oap-sdk's own start (the vehicle units, wake-up on demand, provisioning,
+ * the user session) calls these; an app whose SOME/IP manifest leaves one out
+ * gets no answer on the car and stays at "Starting application". */
+const PLATFORM_PROXIES = [
+    'de.bmw.infotainment.telematic.oapcontroller.OAPController',
+    'de.bmw.infotainment.hmi.remote.RemoteHmi',
+    'de.bmw.infotainment.hmi.remote.RemoteHmiApplication',
+    'de.bmw.infotainment.hmi.entrypoint.EntryPoint',
+    'de.bmw.infotainment.hmi.entrypoint.EntryPointManager',
+    'de.bmw.infotainment.hmi.resourcemanagement.ResourceManager',
+    'de.bmw.infotainment.hmi.resourcemanagement.ResourceBundle',
+    'de.bmw.infotainment.hmi.resourcemanagement.StringBundle',
+    'de.bmw.infotainment.telematic.oap.PrivateEntryPoint',
+    'de.bmw.infotainment.telematic.oap.AppBookmarks',
+    'de.bmw.infotainment.telematic.oap.WakeUpOnDemand',
+    'de.bmw.infotainment.telematic.oap.WodControl',
+    'de.bmw.infotainment.telematic.provisioning.Provisioning',
+    'de.bmw.infotainment.vehicle.Vehicle',
+    'de.bmw.infrastructure.EnvironmentalInformation',
+    'de.bmw.infotainment.certification.Certification',
+    'de.bmw.infotainment.personalization.SessionManager',
+];
+
+test('package: the SOME/IP manifest has every platform proxy the oap-sdk starts with, as Maps on Cluster has', () => {
+    const own = JSON.parse(fs.readFileSync(path.join(HERE, 'package/manifest.json'), 'utf8'));
+    const woc = JSON.parse(fs.readFileSync(path.join(HERE, '../robertn_waze_cluster/package/manifest.json'), 'utf8'));
+    PLATFORM_PROXIES.forEach((p) => {
+        assert(woc.proxies[p], `${p}: Maps on Cluster, which starts on the car, has it`);
+        assert.deepStrictEqual(own.proxies[p], woc.proxies[p], `${p} in the manifest, as Maps on Cluster has it`);
+    });
+    assert.deepStrictEqual(own.services, woc.services, 'the AppStatus service, as Maps on Cluster offers it');
+});
+
 test('readouts reconnect on the next ignition after the HUD was unavailable', () => {
     const r = rig();
     r.hud.setEnabled(true);

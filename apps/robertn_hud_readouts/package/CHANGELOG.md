@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Fix a startup hang caused by missing SOME/IP platform interfaces used by
+the app framework (vehicle units, wake-up, provisioning and the driver
+session). Declare them as Maps on Cluster does.
+
 ## 0.1.1
 
 Enable SDK screen and entry loading, defer early tile requests until mapping,
