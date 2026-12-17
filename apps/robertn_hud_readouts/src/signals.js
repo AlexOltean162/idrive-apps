@@ -44,8 +44,10 @@ const SCALE = {
 /* DataFrontVehicle: 4093..4095 "no object / not available"; its object id 250 and up "no object" */
 const AHEAD_NONE_MIN = 4093;
 const AHEAD_ID_NONE_MIN = 250;
-/* GapVehicleDrivingAhead's gap: 253 and up, nothing measured */
-const GAP2_NONE_MIN = 253;
+/* Reserve the upper edge of the untracked distance signal. Treat the reported
+ * 252 m on target loss conservatively; 253..255 are already unavailable.
+ * The object-tracked source remains available for real radar distances. */
+const GAP2_NONE_MIN = 252;
 /* metres a count: DataFrontVehicle's gap (as idrive7-custom calibrated it on a G20; idrive7-cluster-info reads
  * 1/16 m, see SCALE_CHECK below), GapVehicleDrivingAhead's whole metres */
 const GAP_FRONT_M = 0.05;
@@ -232,15 +234,15 @@ function mirrorRequestOf(msg) {
 function frontVehicleOf(msg) {
     if (!msg) return null;
     const id = msg.frontVehicleObjectID;
-    if (!isNum(id) || id >= AHEAD_ID_NONE_MIN) return { id: null, gapM: null };
+    if (!Number.isInteger(id) || id < 0 || id >= AHEAD_ID_NONE_MIN) return { id: null, gapM: null };
     const gap = msg.frontVehicleGapX;
-    return { id: id, gapM: isNum(gap) && gap < AHEAD_NONE_MIN ? gap * GAP_FRONT_M : null };
+    return { id: id, gapM: Number.isInteger(gap) && gap >= 0 && gap < AHEAD_NONE_MIN ? gap * GAP_FRONT_M : null };
 }
 
 /* GapVehicleDrivingAhead -> metres, null when nothing is measured */
 function gapAheadOf(msg) {
     const gap = msg && msg.gapVehicleDrivingAhead;
-    return isNum(gap) && gap < GAP2_NONE_MIN ? gap * GAP2_M : null;
+    return Number.isInteger(gap) && gap >= 0 && gap < GAP2_NONE_MIN ? gap * GAP2_M : null;
 }
 
 class HudSignals extends EventEmitter {
@@ -378,7 +380,7 @@ class HudSignals extends EventEmitter {
     _source(name, id, m) {
         const now = this._now();
         this._src[name] = { id: m === null ? null : id, m: m, at: now };
-        const fresh = (s) => s && now - s.at <= AHEAD_SOURCE_MS;
+        const fresh = (s) => s && now >= s.at && now - s.at <= AHEAD_SOURCE_MS;
         const f = this._src.front, g = this._src.gap2;
         if (f && g && f.m !== null && g.m !== null && fresh(f) && fresh(g) && Math.abs(f.at - g.at) <= 300 &&
             g.m >= SCALE_CHECK.min && g.m <= SCALE_CHECK.max && now - this._scaleAt >= SCALE_CHECK.everyMs) {
@@ -388,7 +390,9 @@ class HudSignals extends EventEmitter {
         }
         let use = null;
         if (f && f.m !== null && fresh(f)) use = f;
-        else if (g && g.m !== null && fresh(g) && !(f && f.m !== null && fresh(f))) {
+        else if (g && g.m !== null && fresh(g) && !(f && f.m === null && g.at <= f.at)) {
+            /* A cached untracked distance from before an explicit object
+             * loss cannot resurrect that object. Wait for a new sample. */
             /* the car the front source had is still the one the other measures: its id kept */
             use = { id: this.car.aheadId !== null ? this.car.aheadId : g.id, m: g.m, at: g.at };
         }
@@ -398,9 +402,7 @@ class HudSignals extends EventEmitter {
             this.car.gapAt = use.at;
             return;
         }
-        /* this source has none: the car goes once neither has seen it lately */
-        const other = name === 'front' ? g : f;
-        if (other && other.m !== null && fresh(other)) return;
+        /* No fresh usable sample remains after source arbitration. */
         this.car.aheadId = null;
         this.car.gapM = null;
         this.car.gapAt = now;

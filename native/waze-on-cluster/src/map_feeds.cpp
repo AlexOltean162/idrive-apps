@@ -155,7 +155,7 @@ void MapFeeds::follow_gate(int64_t now_ms)
     gate_open_ = open;
     if (changed && base_.hud_junctions) {
         if (open)
-            log_info("hud: a junction close (%s): the map shows", maneuver_.distance.c_str());
+            log_info("hud: a junction close (kind %d, %s): the map shows", (int)maneuver_.kind, maneuver_.distance.c_str());
         else
             log_info("hud: no junction close: BMW's own guidance on the HUD");
     }

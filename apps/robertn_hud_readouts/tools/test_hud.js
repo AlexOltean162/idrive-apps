@@ -48,7 +48,10 @@ test('signals: the cluster programme 0 is D; 1 S, 2 M', () => {
 
 test('signals: GapVehicleDrivingAhead in whole metres; an object id from 250 is no car', () => {
     assert.strictEqual(sig.gapAheadOf({ gapVehicleDrivingAhead: 42 }), 42);
-    assert.strictEqual(sig.gapAheadOf({ gapVehicleDrivingAhead: 255 }), null);
+    for (const gap of [252, 253, 254, 255, -1, 42.5, NaN]) {
+        assert.strictEqual(sig.gapAheadOf({ gapVehicleDrivingAhead: gap }), null);
+    }
+    assert.strictEqual(sig.gapAheadOf({ gapVehicleDrivingAhead: 251 }), 251);
     assert.deepStrictEqual(sig.frontVehicleOf({ frontVehicleObjectID: 4, frontVehicleGapX: 800 }), { id: 4, gapM: 40 });
     assert.deepStrictEqual(sig.frontVehicleOf({ frontVehicleObjectID: 250, frontVehicleGapX: 800 }), { id: null, gapM: null });
 });
@@ -94,6 +97,25 @@ test('signals: the condition, a D3 with no programme, and the gap sources\' rati
     f.subs.GapVehicleDrivingAhead({ gapVehicleDrivingAhead: 40 });
     assert(logs.some((l) => /gap sources 40\.0 m \(DataFrontVehicle\) and 40 m \(GapVehicleDrivingAhead\), ratio 1\.00/.test(l)), logs.join('\n'));
     s.stop();
+});
+
+test('signals: losing a tracked car does not resurrect a cached or range-limit distance', () => {
+    let now = 100;
+    const s = new sig.HudSignals({ build: () => Promise.reject(new Error('unused')), now: () => now });
+    s._source('front', 7, 40);
+    s._source('gap2', 'g', 41);
+    now += 10;
+    s._source('front', null, null);
+    assert.strictEqual(s.car.gapM, null);
+    now += 10;
+    s._source('gap2', 'g', sig.gapAheadOf({ gapVehicleDrivingAhead: 252 }));
+    assert.strictEqual(s.car.gapM, null);
+    now += 10;
+    s._source('gap2', 'g', 35);
+    assert.strictEqual(s.car.gapM, 35, 'fresh fallback still works');
+    now += 10;
+    s._source('front', 8, 30);
+    assert.strictEqual(s.car.aheadId, 8);
 });
 
 /* ---- model ---- */

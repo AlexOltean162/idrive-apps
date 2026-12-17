@@ -49,8 +49,12 @@ int main()
         ok("a roundabout far away: shut", !g.open(0));
         g.update(m(Maneuver::Roundabout, "450 m"), 1000);
         ok("at 450 m: shut (400 m)", !g.open(1000));
+        g.update(m(Maneuver::Roundabout, "0 m"), 1500);
+        ok("an isolated zero is not an approach", !g.open(1500));
         g.update(m(Maneuver::Roundabout, "400 m"), 2000);
         ok("at 400 m: open", g.open(2000) && g.near());
+        g.update(m(Maneuver::Roundabout, "0 m"), 2500);
+        ok("zero at the end of a confirmed approach keeps its map", g.open(2500));
         g.update(m(Maneuver::Roundabout, "460 m"), 3000);
         ok("the same one a little further (GPS): still open", g.open(3000));
         g.update(m(Maneuver::Roundabout, ""), 4000);
@@ -79,9 +83,12 @@ int main()
         g.update(m(Maneuver::ExitLeft, "800 m"), 0);
         ok("exits asked for: a motorway exit at 800 m: open", g.open(0));
         HudGate k(ec);
-        k.update(m(Maneuver::KeepRight, "1,0 km"), 0);
+        Maneuver fork = m(Maneuver::KeepRight, "1,0 km");
+        fork.roads = {-45};
+        k.update(fork, 0);
         ok("a fork at 1 km: shut", !k.open(0));
-        k.update(m(Maneuver::KeepRight, "0.4 mi"), 0);
+        fork.distance = "0.4 mi";
+        k.update(fork, 0);
         ok("at 0.4 mi (644 m): open", k.open(0));
     }
     {
@@ -117,6 +124,19 @@ int main()
         HudGate t(c);
         t.update(m(Maneuver::Right, "150 m"), 0);
         ok("a turn with turn_m 200: open at 150 m", t.open(0));
+        t.update(m(Maneuver::Right, "2 km"), 100);
+        ok("distance jumps back: no false linger", !t.open(100));
+        HudGate bend(c);
+        bend.update(m(Maneuver::SlightRight, "150 m"), 0);
+        ok("simple bend does not open map", !bend.open(0));
+        Maneuver junctionBend = m(Maneuver::SlightRight, "150 m");
+        junctionBend.roads = {0};
+        bend.update(junctionBend, 100);
+        ok("slight turn with a reported junction opens map", bend.open(100));
+        c.exit_m = 750;
+        HudGate keep(c);
+        keep.update(m(Maneuver::KeepRight, "200 m"), 0);
+        ok("keep right with no road or lane evidence is not a junction", !keep.open(0));
     }
     {
         HudGate g;

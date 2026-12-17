@@ -10,20 +10,19 @@
  * The manoeuvre is the turn card's (MapFeeds::set_maneuver: the
  * navigation's, the phone's own guidance or the app's example), and its
  * distance the one the card shows ("300 m", "1,5 km", "0.3 mi", "500 yd",
- * "1000 ft"). A kind opens the gate once its distance is at or below its
+ * "1000 ft"). A kind opens the gate once its positive distance is at or below its
  * class's threshold:
  *
- *   roundabout_m  a roundabout, a U-turn, a manoeuvre the card has no arrow
- *                 for (Maneuver::Other: motorway entries, ferries, ...)
- *   exit_m        a motorway exit, a fork (keep left or right); 0, the
+ *   roundabout_m  a roundabout or a U-turn
+ *   exit_m        a motorway exit, a fork with road/lane evidence; 0, the
  *                 default: never, BMW's exit sign and lanes stay
- *   turn_m        any other turn; 0: turns never open it
+ *   turn_m        other turns (slight turns require road evidence); 0: turns never open it
  *
  * Complex turns (four or more other roads reported) use complex_m when turns
  * open it at all; arrival uses arrival_m.
  * Straight on and unknown instructions never open the gate. The same manoeuvre (kind,
  * exit, side and road) keeps it open while its distance is up to a quarter
- * past the threshold (GPS jitter) or not shown (the navigation's "now").
+ * past the threshold (GPS jitter), zero, or not shown (the navigation's "now").
  * Once the manoeuvre is passed, or the route ends, it stays open linger_ms
  * more, so the map shows the way out of the junction, then closes unless
  * the next one is close too (two roundabouts in a row).
@@ -171,18 +170,21 @@ public:
         case Maneuver::OnRamp:
         case Maneuver::HighwayChange: return 0; /* keep factory lane guidance */
         case Maneuver::ExitLeft:
-        case Maneuver::ExitRight:
+        case Maneuver::ExitRight: return cfg_.exit_m;
         case Maneuver::KeepLeft:
-        case Maneuver::KeepRight: return cfg_.exit_m;
+        case Maneuver::KeepRight:
+            return (!m.roads.empty() || !m.lanes.empty()) ? cfg_.exit_m : 0;
         case Maneuver::SlightLeft:
+        case Maneuver::SlightRight:
         case Maneuver::Left:
         case Maneuver::SharpLeft:
-        case Maneuver::SlightRight:
         case Maneuver::Right:
         case Maneuver::SharpRight:
             /* turn_m 0: turns never. An ordinary crossroads already reports
              * three other roads; complex is more than that. */
             if (!cfg_.turn_m) return 0;
+            if ((m.kind == Maneuver::SlightLeft || m.kind == Maneuver::SlightRight) && m.roads.empty())
+                return 0; // a bend alone is not a junction
             return m.roads.size() >= 4 && cfg_.complex_m > cfg_.turn_m ? cfg_.complex_m : cfg_.turn_m;
         default: return 0;
         }
@@ -205,13 +207,17 @@ public:
         bool near = false;
         if (t) {
             if (d >= 0)
-                near = (unsigned)d <= t || (same && (unsigned)d <= t + t / 4);
+                // A zero without a prior approach may be an uninitialised
+                // distance during a route change. Keep a real ongoing turn.
+                near = (d > 0 && (unsigned)d <= t) || (same && (unsigned)d <= t + t / 4);
             else
                 near = same;   /* "now": the distance no longer shown */
         }
         if (near) {
             at_ = m;
             until_ = -1;
+        } else if (same && d >= 0) {
+            until_ = -1; // distance jumped away: not a passed junction
         } else if (near_) {
             until_ = now + cfg_.linger_ms;   /* passed: the way out a while more */
         }

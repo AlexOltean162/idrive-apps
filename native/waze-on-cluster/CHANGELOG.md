@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Avoid showing the junction map for a road bend or keep instruction with
+no junction evidence, an isolated zero distance, or a distance that jumps
+back outside the approach. Real junctions and ongoing turns still show.
+
 Magnify the HUD map crop by another 1.6× around the existing video centre,
 within its available resolution, keeping its position, mask and size.
 Report the bounded viewport for the road label.
