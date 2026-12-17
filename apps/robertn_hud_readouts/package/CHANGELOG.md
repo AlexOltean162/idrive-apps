@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.2
+
 Fix a startup hang caused by missing SOME/IP platform interfaces used by
 the app framework (vehicle units, wake-up, provisioning and the driver
 session). Declare them as Maps on Cluster does.
