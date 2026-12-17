@@ -30,7 +30,8 @@
  *      address, u16 its length and its bytes; the first the struct, then
  *      what its words point at, then what theirs do (preload/wocpatch.c).
  *      Logged (PhoneGuidance::take_logs) for the layout to be read from a
- *      drive; not drawn.
+ *      drive; not drawn. A single block at address zero with the LCP1
+ *      marker contains candidate lane cursor scalars, never used for guidance.
  *
  * CarPlay's manoeuvres are the current list's, in order, each from its
  * RouteGuidanceManeuverInformation; the first one's distance is the
@@ -108,6 +109,11 @@ bool decode_hook(const uint8_t *p, size_t n, int *kind, CarPlayUpdate *u, CarPla
  * block's address and length and its bytes in hex, kLaneLogBytes a line. */
 const size_t kLaneLogBytes = 128;
 std::vector<std::string> lane_dump_lines(const LaneDump &d, unsigned k);
+
+/* Candidate SDK layout recovered from real lane dumps: diagnostic only
+ * until the current lane group selector has been verified on the MGU. */
+bool decode_lane_candidate(const LaneDump &d, uint16_t *index, std::vector<Lane> *lanes);
+std::string lane_cursor_probe(const LaneDump &d);
 
 /* CarPlay's manoeuvre as the card draws it, the way carplay converts it for
  * BMW's navigation; Maneuver::Other where the card has no arrow for it. */
@@ -204,6 +210,9 @@ private:
     std::vector<std::string> logs_;
     std::vector<size_t> lane_seen_;   /* the raw lane guidances logged, hashed */
     unsigned lane_dumps_ = 0;         /* this carplay's, logged or not */
+    std::vector<std::string> lane_candidates_;
+    std::string last_lane_probe_;
+    unsigned lane_probes_ = 0;
     int lane_pid_ = 0;                /* the carplay they came from */
     CarPlayUpdate update_;
     std::map<uint16_t, CarPlayManeuver> maneuvers_;

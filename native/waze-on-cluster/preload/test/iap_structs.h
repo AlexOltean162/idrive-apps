@@ -25,7 +25,11 @@ struct update {   /* RouteGuidanceUpdate as the SDK passes it */
     unsigned char has_units, units; unsigned char pad7[6];                       /* 0x90, 0x91 */
     uint64_t count; const uint16_t *list;                                       /* 0x98, 0xa0 */
     unsigned char has_mcount, pad8; uint16_t mcount;                            /* 0xa8, 0xaa */
-    unsigned char pad9[0xd0 - 0xac];
+    unsigned char pad9[4];
+    unsigned char has_lane_index, pad10; uint16_t lane_index;
+    unsigned char has_lane_count, pad11; uint16_t lane_count;
+    unsigned char has_lane_showing, lane_showing;
+    unsigned char pad12[0xd0 - 0xba];
 };
 
 struct maneuver {   /* RouteGuidanceManeuverInformation */
@@ -80,6 +84,8 @@ static inline long drive_route(void *rg) {
     u.has_units = 1; u.units = 2;
     u.count = 6; u.list = list;
     u.has_mcount = 1; u.mcount = 9;
+    u.has_lane_index = u.has_lane_count = u.has_lane_showing = 1;
+    u.lane_index = 2; u.lane_count = 4; u.lane_showing = 1;
     r += ((cb)vt[0])(rg, &u);
     r += ((cb)vt[2])(rg, &u);   /* lane guidance: passed on untouched */
     return r;

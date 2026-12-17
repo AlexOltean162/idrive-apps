@@ -165,6 +165,78 @@ std::vector<std::string> lane_dump_lines(const LaneDump &d, unsigned k)
     return out;
 }
 
+bool decode_lane_candidate(const LaneDump &d, uint16_t *index, std::vector<Lane> *lanes)
+{
+    lanes->clear();
+    if (d.blocks.empty() || !d.blocks.front().first) return false;
+    const auto &root = d.blocks.front().second;
+    if (root.size() < 0x28) return false;
+    auto u = [](const std::vector<uint8_t> &v, size_t at, size_t n) {
+        uint64_t value = 0;
+        for (size_t i = 0; i < n; ++i) value |= (uint64_t)v[at + i] << (8 * i);
+        return value;
+    };
+    auto block = [&](uint64_t address, size_t need) -> const std::vector<uint8_t> * {
+        for (const auto &b : d.blocks)
+            if (address && b.first == address && b.second.size() >= need) return &b.second;
+        return nullptr;
+    };
+    const uint64_t count = u(root, 0x18, 8);
+    if (!count || count > kMaxLanes) return false;
+    const auto *arr = block(u(root, 0x20, 8), (size_t)count * 32);
+    if (!arr) return false;
+    std::vector<Lane> result;
+    for (size_t i = 0; i < count; ++i) {
+        const size_t at = i * 32;
+        // The observed SDK layout: lane position, status, angle array, highlight.
+        const uint64_t status = u(*arr, at + 4, 4), n = u(*arr, at + 8, 8);
+        const uint8_t highlight = (*arr)[at + 24];
+        if (u(*arr, at, 2) != i || status > Lane::Preferred || n > kMaxLaneAngles || highlight > 1)
+            return false;
+        Lane l;
+        l.status = (int)status;
+        if (n) {
+            const auto *angles = block(u(*arr, at + 16, 8), (size_t)n * 2);
+            if (!angles) return false;
+            for (size_t j = 0; j < n; ++j) {
+                const int angle = (int16_t)u(*angles, j * 2, 2);
+                if (angle < -180 || angle > 180) return false;
+                l.angles.push_back(angle);
+            }
+        }
+        if (highlight) {
+            l.highlight = (int16_t)u(*arr, at + 26, 2);
+            if (l.highlight < -180 || l.highlight > 180) return false;
+            // Some real SDK packets only give the selected direction.
+            if (std::find(l.angles.begin(), l.angles.end(), l.highlight) == l.angles.end()) {
+                if (l.angles.size() == kMaxLaneAngles) return false;
+                l.angles.push_back(l.highlight);
+            }
+        }
+        if (l.status == Lane::Preferred && l.angles.empty()) return false;
+        result.push_back(l);
+    }
+    *index = (uint16_t)u(root, 0x10, 2);
+    lanes->swap(result);
+    return true;
+}
+
+std::string lane_cursor_probe(const LaneDump &d)
+{
+    if (d.blocks.size() != 1 || d.blocks[0].first != 0) return {};
+    const auto &v = d.blocks[0].second;
+    if (v.size() != 13 || std::memcmp(v.data(), "LCP1", 4) != 0) return {};
+    // Three candidate presence flags, two u16 values, one bool;
+    // 0xff is the route state when omitted. Not a source of HUD guidance.
+    if (v[4] > 1 || v[7] > 1 || v[10] > 1 || (v[10] && v[11] > 1) ||
+        (v[12] > 6 && v[12] != 255)) return {};
+    auto field = [&](size_t at) {
+        return v[at] ? std::to_string(v[at + 1] | (v[at + 2] << 8)) : "-";
+    };
+    return "lane cursor candidate @b0/b4/b8: index=" + field(4) + " count=" + field(7) +
+        " showing=" + (v[10] ? std::to_string(v[11]) : "-") + " route=" + std::to_string(v[12]);
+}
+
 std::string carplay_distance(const std::string &text, uint8_t units)
 {
     if (blank(text))
@@ -304,6 +376,18 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
             lane_pid_ = pid;
             lane_seen_.clear();
             lane_dumps_ = 0;
+            lane_probes_ = 0;
+            lane_candidates_.clear();
+            last_lane_probe_.clear();
+        }
+        if (lanes.blocks.front().first == 0) {
+            const std::string probe = lane_cursor_probe(lanes);
+            if (!probe.empty() && probe != last_lane_probe_ && lane_probes_ < 128) {
+                logs_.push_back(probe);
+                last_lane_probe_ = probe;
+                ++lane_probes_;
+            }
+            return true; // diagnostic only, never renew the route or select a lane
         }
         /* each distinct one, its bytes without the addresses, a few a process */
         std::string all;
@@ -315,6 +399,21 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
             lane_seen_.push_back(h);
             const std::vector<std::string> lines = lane_dump_lines(lanes, lane_dumps_);
             logs_.insert(logs_.end(), lines.begin(), lines.end());
+        }
+        // Keep compact candidate logs beyond the initial handful of raw dumps.
+        uint16_t index = 0;
+        std::vector<Lane> candidate;
+        if (lane_candidates_.size() < 128 && decode_lane_candidate(lanes, &index, &candidate)) {
+            std::string line = "lane group candidate index=" + std::to_string(index);
+            for (const Lane &l : candidate) {
+                line += " s=" + std::to_string(l.status) + " a=";
+                for (int angle : l.angles) line += std::to_string(angle) + ",";
+                if (l.highlight != kNoLaneAngle) line += " h=" + std::to_string(l.highlight);
+            }
+            if (std::find(lane_candidates_.begin(), lane_candidates_.end(), line) == lane_candidates_.end()) {
+                lane_candidates_.push_back(line);
+                logs_.push_back(line);
+            }
         }
         return true;
     }

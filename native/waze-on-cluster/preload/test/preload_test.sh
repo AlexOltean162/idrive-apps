@@ -158,6 +158,8 @@ session hooked guidance hooked" ] && ok "CarPlay: Open and every callback still 
 echo "$out" | grep -q '^update state 1 dist 300 units 2 road Rua Atual list 3,4,5,6,7,8$' && ok "CarPlay: the update with the current list" || bad "update: '$out'"
 [ "$(echo "$out" | grep -c '^lanes ')" -eq 1 ] && echo "$out" | grep -q '^lanes blocks 2+ root 256$' \
     && ok "CarPlay: the lane guidance sent raw, the struct and what it points at; carplay's own handler still run" || bad "lanes: '$out'"
+echo "$out" | grep -q '^lane cursor probe index 2 count 4 showing 1$' \
+    && ok "CarPlay: candidate lane cursor sent separately from the route" || bad "lane cursor: '$out'"
 grep -q 'guidance hook cinemo to' "$W/err" && ok "CarPlay: stderr names the hook" || bad "stderr: $(cat "$W/err")"
 out=$(grun "$W/pg" cinemo "$GUIDE" twice)
 [ "$(echo "$out" | grep '^open' | sed -n 2p)" = "open 59 update 2 maneuver 12 lane 2" ] && [ "$(echo "$out" | grep -c '^update ')" -eq 2 ] \

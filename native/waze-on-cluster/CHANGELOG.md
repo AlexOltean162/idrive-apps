@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Decode observed CarPlay lane groups for diagnostics and capture only candidate
+current-lane index/count/visibility scalars for validation against the phone.
+Do not display or select a lane until the current index and visibility layout
+is verified on the head unit.
+
 Avoid showing the junction map for a road bend or keep instruction with
 no junction evidence, an isolated zero distance, or a distance that jumps
 back outside the approach. Real junctions and ongoing turns still show.

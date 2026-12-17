@@ -242,6 +242,43 @@ int main()
         ok("not a manoeuvre: nothing guides", !g.active(PhoneGuidance::CarPlay));
     }
     {
+        // Observed 32-byte SDK lane records, including a preferred lane
+        // with only a highlighted angle and a nonpreferred straight lane.
+        LaneDump d;
+        d.blocks = {{0x1000, std::vector<uint8_t>(40)}, {0x2000, std::vector<uint8_t>(64)},
+                    {0x3000, {0, 0}}};
+        auto &root = d.blocks[0].second;
+        auto &rows = d.blocks[1].second;
+        root[0x10] = 7; root[0x18] = 2; root[0x21] = 0x20;
+        rows[4] = 2; rows[24] = 1; rows[26] = 0xa6; rows[27] = 0xff; // -90
+        rows[32] = 1; rows[40] = 1; rows[49] = 0x30;
+        uint16_t index = 0;
+        std::vector<Lane> lanes;
+        ok("candidate decoder: two ordered lanes and an explicit left highlight",
+           decode_lane_candidate(d, &index, &lanes) && index == 7 && lanes.size() == 2 &&
+               lanes[0].status == Lane::Preferred && lanes[0].angles == std::vector<int>{-90} &&
+               lanes[0].highlight == -90 && lanes[1].status == Lane::NotGood &&
+               lanes[1].angles == std::vector<int>{0});
+        rows[32] = 0;
+        ok("candidate decoder: repeated position rejected", !decode_lane_candidate(d, &index, &lanes) && lanes.empty());
+        rows[32] = 1;
+        d.blocks.pop_back();
+        ok("candidate decoder: missing angle data rejected", !decode_lane_candidate(d, &index, &lanes));
+        LaneDump probe;
+        probe.blocks = {{0, {'L','C','P','1',1,2,0,1,4,0,1,1,1}}};
+        ok("probe: candidate selector logged without interpreting it as guidance",
+           lane_cursor_probe(probe) == "lane cursor candidate @b0/b4/b8: index=2 count=4 showing=1 route=1");
+        Dgram packet(kHookCarPlayLanesRaw);
+        packet.u16(1).u32(0).u32(0).u16(13).raw(probe.blocks[0].second);
+        PhoneGuidance g;
+        feed(&g, packet, 300);
+        feed(&g, packet, 300);
+        ok("probe: rate limited and never creates a route", g.take_logs().size() == 1 &&
+           !g.active(PhoneGuidance::CarPlay) && g.list(PhoneGuidance::CarPlay).empty());
+        probe.blocks[0].second[11] = 2;
+        ok("probe: invalid candidate bool rejected", lane_cursor_probe(probe).empty());
+    }
+    {
         /* the junction's roads, for the HUD: each angle as the phone says it, held to -179..180 */
         int k = 0;
         CarPlayUpdate uu;

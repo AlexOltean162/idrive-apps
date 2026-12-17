@@ -116,7 +116,10 @@ static void print_dgram(const unsigned char *b, size_t n) {
     } else if (b[5] == 4 && end - p >= 2 + 10) {
         /* the raw lane guidance: its blocks, the first the struct itself */
         unsigned blocks = u16(p), len = u16(p + 10);
-        printf("lanes blocks %s root %u\n", blocks >= 2 ? "2+" : blocks == 1 ? "1" : "0", len);
+        if (blocks == 1 && len == 13 && end - p == 25 && !memcmp(p + 12, "LCP1", 4))
+            printf("lane cursor probe index %u count %u showing %u\n", u16(p + 17), u16(p + 20), p[23]);
+        else
+            printf("lanes blocks %s root %u\n", blocks >= 2 ? "2+" : blocks == 1 ? "1" : "0", len);
     } else {
         printf("kind %u\n", b[5]);
     }

@@ -1038,6 +1038,27 @@ static int flags_ok(const unsigned char *s, const unsigned short *at, int n) {
 /* The enum at o, sent when the byte at f says so, at most max then. */
 static int in_range(const unsigned char *s, unsigned f, unsigned o, unsigned max) { return !s[f] || s[o] <= max; }
 
+/* Candidate fields following the verified route-maneuver count: the
+ * alignment of the SDK's current lane index, total count and visibility
+ * still needs confirmation against the phone's UI. Only bounded scalars
+ * go out, in a diagnostic block old receivers can already accept. */
+static void send_lane_cursor_probe(const void *at, unsigned state) {
+    unsigned char t[14] __attribute__((aligned(8)));
+    if (safe_copy(t, (const unsigned char *)at + 0xac, sizeof t) < 0 ||
+        t[4] > 1 || t[8] > 1 || t[12] > 1 || (t[12] && t[13] > 1) ||
+        (!t[4] && !t[8] && !t[12])) return;
+    unsigned char b[40];
+    struct wbuf w = { b, 0, sizeof b, 0 };
+    head(&w, GK_CP_LANES_RAW);
+    put16(&w, 1); put32(&w, 0); put32(&w, 0); put16(&w, 13);
+    put(&w, "LCP1", 4);
+    put8(&w, t[4]); put16(&w, t[4] ? AT(t, 6, uint16_t) : 0);
+    put8(&w, t[8]); put16(&w, t[8] ? AT(t, 10, uint16_t) : 0);
+    put8(&w, t[12]); put8(&w, t[12] ? t[13] : 0);
+    put8(&w, state);
+    send_buf(&w);
+}
+
 static void send_update(const void *at) {
     static const unsigned short sent[] = { 0x10, 0x12, 0x18, 0x74, 0x80, 0x90, 0xa8 };
     unsigned char s[UPDATE_SIZE] __attribute__((aligned(8)));
@@ -1069,6 +1090,7 @@ static void send_update(const void *at) {
     put16(&w, n);
     for (unsigned i = 0; i < n; i++) put16(&w, list[i]);
     send_buf(&w);
+    send_lane_cursor_probe(at, s[0x10] ? s[0x11] : 255);
 }
 
 static void send_maneuver(const void *at) {
