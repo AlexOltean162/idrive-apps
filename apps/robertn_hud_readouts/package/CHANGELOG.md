@@ -4,7 +4,7 @@
 
 The triangle points up when closing and down when pulling away. The time
 gap, metres and three bars below the car now share a colour based only on
-the time gap, independent of the closing-speed warning.
+the time gap, independent of the closing-speed warning. The car stays white.
 
 Readouts reconnect after the HUD was unavailable. Closing speed disappears
 when radar updates stop, speed is stale or the car is below 10 km/h.

@@ -123,7 +123,7 @@ const ELEMENTS = {
             if (!p) return;
             const tone = colorOf(a.tone);
             const faded = a.held ? [tone[0], tone[1], tone[2], 0.55] : tone;
-            carIcon(img, 0, 8, a.tone === TONE.green ? WHITE : faded);
+            carIcon(img, 0, 8, WHITE);
             // Three centred bars, widening towards the driver.
             for (let i = 0; i < 3; i++) img.fillRect(7 - 2 * i, 35 + 5 * i, 18 + 4 * i, 3, faded);
             const dist = f('dist'), unit = f('unit'), tiny = f('tiny');

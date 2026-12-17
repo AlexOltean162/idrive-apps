@@ -172,6 +172,12 @@ test('three separate bars match the time and metres in every gap band', () => {
     for (const [gap, rgb] of [[18, [128, 255, 184]], [13, [255, 230, 31]], [8, [255, 102, 77]]]) {
         const img = picture('ahead', trend(gap, 7));
         const pixel = (x, y) => Array.from(img.data.subarray(4 * (y * img.w + x), 4 * (y * img.w + x) + 4));
+        // Every lit car pixel stays white, including the antialiased edges.
+        assert(pixel(16, 22)[3] > 200);
+        for (let y = 8; y < 32; y++) for (let x = 0; x < 32; x++) {
+            const px = pixel(x, y);
+            if (px[3]) assert.deepStrictEqual(px.slice(0, 3), [255, 255, 255]);
+        }
         for (const y of [36, 41, 46]) assert.deepStrictEqual(pixel(16, y), rgb.concat(255));
         for (const y of [33, 39, 44, 49]) assert.strictEqual(pixel(16, y)[3], 0);
         for (const [start, end] of [[40, 165], [178, 256]]) {

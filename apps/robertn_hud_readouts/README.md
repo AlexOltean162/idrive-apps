@@ -16,7 +16,7 @@ In a row under BMW's speed line:
   only in manual.
 - **Car ahead**, whenever the radar sees one, with or without cruise
   control:
-  - The time gap, distance in metres and three bars beneath the car are
+  - The car icon stays white. The time gap, distance in metres and three bars beneath it are
     green from 1.5 s, yellow from 1.0 s to under 1.5 s and red below 1.0 s.
     Without a current time gap the distance and bars are neutral.
   - Beside it, small: how fast the gap closes or opens in km/h (a triangle
