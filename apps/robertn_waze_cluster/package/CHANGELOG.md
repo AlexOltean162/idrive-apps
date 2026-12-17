@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.17
+
 Raise and brighten the HUD divider, use brighter navigation and vehicle readout colours, and keep the junction map and guidance in separate areas even with saved custom map settings.
 
 ## 0.7.16
