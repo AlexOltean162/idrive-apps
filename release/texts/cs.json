@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Mapy na přístrojovém štítu",
     "description": "Zobrazí mapu CarPlay nebo Android Auto na přístrojovém štítu a podle volby i na HUD. U podporovaných vozů se zapne sám po instalaci a restartu hlavní jednotky."
+  },
+  "robertn_hud_readouts": {
+    "title": "Údaje na HUD",
+    "description": "Zobrazuje na HUD převodový stupeň, časový odstup od vozidla vpředu (s rozdílem rychlostí a vzdáleností), ukazatele režimu Sport a mrtvý úhel vedle rychlosti BMW."
   }
 }

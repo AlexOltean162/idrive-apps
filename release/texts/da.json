@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Kort i instrumentpanelet",
     "description": "Viser CarPlay- eller Android Auto-kortet i instrumentpanelet og, hvis du vælger det, på HUD. På understøttede biler slår det sig selv til, når du har installeret det og genstartet hovedenheden."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD-visninger",
+    "description": "Viser gearet, tidsafstanden til bilen foran (med hastighedsforskellen og afstanden), Sport-målere og den blinde vinkel på HUD'en ved siden af BMW's egen hastighed."
   }
 }

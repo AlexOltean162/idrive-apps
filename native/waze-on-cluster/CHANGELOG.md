@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+The junction map treats grouped distances such as 1,000 ft as a thousand
+feet, keeping its timing in sync with the HUD countdown.
+
+A bigger HUD map: its corner on the 800×480 HUD is 336×152 (was 288×128),
+from the end of BMW's speed column to the right edge, the map 336×148.
+The phone's turn holds 20 s between its updates (was 3 s), so the HUD's
+arrow and distance no longer drop out on a long road; a reroute, arrival,
+cancellation or the phone going still clears it at once as before. An
+exit, fork or ramp the phone gives no lanes for now shows its arrow alone
+rather than nothing.
+
 ## 0.16.20
 
 On the 800×480 HUD, keep map video inside the upper-right viewport, including saved sizes and offsets; report confirmed split geometry so the app retains the guidance alongside it. Other HUD sizes and the cluster map are unchanged.

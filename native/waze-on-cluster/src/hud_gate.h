@@ -68,6 +68,11 @@ inline int maneuver_metres(const std::string &d)
     while (i < d.size() && d[i] == ' ')
         i++;
     const std::string unit = d.substr(i);
+    // Match hud_nav.js: a single thousands group in whole metres, yards or feet.
+    const auto sep = num.find('.');
+    if ((unit == "m" || unit == "yd" || unit == "ft") && sep >= 1 && sep <= 3 &&
+        num.front() != '0' && sep + 4 == num.size() && num.find('.', sep + 1) == std::string::npos)
+        num.erase(sep, 1);
     char *end = nullptr;
     const double v = strtod(num.c_str(), &end);
     if (!end || *end != 0) return -1;
@@ -88,8 +93,11 @@ inline int maneuver_metres(const std::string &d)
     return m > 1e7 ? -1 : (int)(m + 0.5);
 }
 
-/* Match the app's validated lane fallback. The map must not occupy the HUD
- * when the custom arrow yields to factory lane guidance. None means no
+/* Match the app's lane check (hud_nav.js canDraw). A lane-critical
+ * manoeuvre (an exit, a fork, a ramp) the phone gives no lanes for is drawn
+ * as its arrow alone: with a phone's route BMW has no guidance of its own
+ * to fall back to, so refusing it left the HUD with nothing. Lanes the
+ * phone does send must be consistent, or the HUD keeps BMW's. None means no
  * instruction, not a lane-critical one. Never infer a lane. */
 inline bool hud_route_supported(const Maneuver &m)
 {
@@ -101,7 +109,8 @@ inline bool hud_route_supported(const Maneuver &m)
     case Maneuver::ExitRight:
     case Maneuver::OnRamp:
     case Maneuver::HighwayChange: {
-        if (m.lanes.empty() || m.lanes.size() > kMaxLanes) return false;
+        if (m.lanes.empty()) return true;
+        if (m.lanes.size() > kMaxLanes) return false;
         bool good = false;
         for (const Lane &l : m.lanes) {
             if (l.status < Lane::NotGood || l.status > Lane::Preferred || l.angles.size() > kMaxLaneAngles ||

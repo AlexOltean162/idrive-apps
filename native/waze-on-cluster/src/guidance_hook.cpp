@@ -269,7 +269,7 @@ PhoneGuidance::Session PhoneGuidance::carplay(int provider, int64_t now) const
     out.session_at = s.session_at;
     out.turn_at = s.at;
     out.unresolved_at = s.unresolved_at;
-    out.session = active(CarPlay) && s.session_at >= 0 && now >= s.session_at && now - s.session_at <= 3000;
+    out.session = active(CarPlay) && s.session_at >= 0 && now >= s.session_at && now - s.session_at <= kGuidanceHoldMs;
     out.turn = out.session && fresh(1, now) && !s.list.empty();
     if (out.route == 0) return out;
     if (out.route == 2) out.phase = Phase::Arrival;
@@ -281,7 +281,7 @@ PhoneGuidance::Session PhoneGuidance::carplay(int provider, int64_t now) const
     else if (out.route != 1) out.phase = Phase::Fallback;
     else if (out.turn) out.phase = Phase::Active;
     else if (quiet(1, now)) out.phase = Phase::Quiet;
-    else if (s.unresolved_at >= 0 && now >= s.unresolved_at && now - s.unresolved_at <= 3000 &&
+    else if (s.unresolved_at >= 0 && now >= s.unresolved_at && now - s.unresolved_at <= kUnresolvedMs &&
              (!(update_.fields & kUpdateList) || (fresh(1, now) && s.list.empty())))
         out.phase = Phase::Acquiring;
     else out.phase = Phase::Unavailable; // state-only traffic cannot keep a stale turn alive
@@ -348,7 +348,7 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid, int64_t now
             // not delete descriptions it will not send again. Stale data
             // cannot claim the HUD (the clocks below), it just comes back
             // with the next update.
-            const bool expired = s.session_at >= 0 && (now < s.session_at || now - s.session_at > 3000);
+            const bool expired = s.session_at >= 0 && (now < s.session_at || now - s.session_at > kGuidanceHoldMs);
             const bool boundary = (u.fields & kUpdateState) && u.state != 1 &&
                 (u.state == 0 || u.state == 2 || ((update_.fields & kUpdateState) && update_.state != u.state));
             if (boundary) {

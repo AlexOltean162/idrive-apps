@@ -5,7 +5,7 @@
  * controller's (BDC, 0x40) read-only status D347 (AUSSENSPIEGEL_HC2), read
  * over the head unit's own diagnostic transport (TASU). On the iDrive 7 cars
  * looked at so far no unit offers the lane change warning's SOME/IP services
- * to the head unit (src/hud_signals.js still listens to them first), while
+ * to the head unit (src/signals.js still listens to them first), while
  * the mirrors' lamps are always there: this is the same light the driver
  * sees in the mirror.
  *

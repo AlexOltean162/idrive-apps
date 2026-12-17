@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Haritalar göstergede",
     "description": "CarPlay veya Android Auto haritasını göstergede, isterseniz HUD'da da gösterir. Desteklenen araçlarda kurulumdan ve ana ünitenin yeniden başlatılmasından sonra kendiliğinden açılır."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD göstergeleri",
+    "description": "HUD'da BMW hızının yanında vitesi, öndeki araçla zaman aralığını (hız farkı ve mesafeyle), Sport göstergelerini ve kör noktayı gösterir."
   }
 }

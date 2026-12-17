@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Zemljevidi na armaturi",
     "description": "Prikaže zemljevid CarPlay ali Android Auto na armaturi in po želji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
+  },
+  "robertn_hud_readouts": {
+    "title": "Prikazi na HUD",
+    "description": "Na HUD poleg hitrosti BMW prikaže prestavo, časovni razmik do vozila spredaj (z razliko hitrosti in razdaljo), merilnike Sport in mrtvi kot."
   }
 }

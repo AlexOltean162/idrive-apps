@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Mappe sul quadro",
     "description": "Mostra la mappa di CarPlay o Android Auto sul quadro strumenti e, se vuoi, sull'HUD. Sulle auto supportate si attiva da sola dopo l'installazione e il riavvio del sistema."
+  },
+  "robertn_hud_readouts": {
+    "title": "Indicatori sull'HUD",
+    "description": "Mostra sull'HUD la marcia, l'intervallo di tempo dal veicolo che precede (con la differenza di velocità e la distanza), gli strumenti Sport e l'angolo cieco, accanto alla velocità BMW."
   }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * The HUD's own route guidance (src/hud_readouts.js): what
+ * The HUD's own route guidance (src/hud_guidance.js): what
  * waze-on-cluster's status says of the next manoeuvre ("nav": its kind,
  * distance, road, the way out of the junction and its other roads where
  * the phone says them, a roundabout's exit and direction, the manoeuvre
@@ -90,8 +90,11 @@ function hasLaneGuidance(n) {
 function needsLanes(n) {
     return !!(n && ['keep_left', 'keep_right', 'exit_left', 'exit_right', 'on_ramp', 'highway_change'].includes(n.kind));
 }
+/* An exit, fork or ramp the phone gives no lanes for is drawn as its arrow alone (waze-on-cluster's
+ * hud_route_supported): with a phone's route BMW has no guidance of its own to fall back to. Lanes the phone
+ * sends that are not consistent take the route's lease away in waze-on-cluster (nav_live 0). */
 function canDraw(n) {
-    return !!(n && n.kind !== 'other' && (!needsLanes(n) || hasLaneGuidance(n)));
+    return !!(n && n.kind !== 'other');
 }
 function roadLabel(n) {
     const labels = { on_ramp: 'Motorway entry', highway_change: 'Motorway interchange',
@@ -153,7 +156,10 @@ function thenNav(n) {
 function metres(s) {
     const m = /^\s*([\d]+(?:[.,]\d+)?)\s*(m|km|mi|ft|yd)\s*$/.exec(String(s || ''));
     if (!m) return null;
-    const v = Number(m[1].replace(',', '.'));
+    /* Match hud_gate.h. Whole small units may be grouped (1,000 ft).
+     * Miles and kilometres use decimal marks, including 1,000 km. */
+    const grouped = /^(m|ft|yd)$/.test(m[2]) && /^[1-9]\d{0,2}[.,]\d{3}$/.test(m[1]);
+    const v = Number(grouped ? m[1].replace(/[.,]/, '') : m[1].replace(',', '.'));
     return v * { m: 1, km: 1000, mi: 1609.344, ft: 0.3048, yd: 0.9144 }[m[2]];
 }
 

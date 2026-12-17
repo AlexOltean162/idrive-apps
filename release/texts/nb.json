@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Kart i instrumentpanelet",
     "description": "Viser CarPlay- eller Android Auto-kartet i instrumentpanelet og, om du vil, på HUD. På støttede biler slår det seg på av seg selv etter installering og omstart av hovedenheten."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD-visninger",
+    "description": "Viser giret, tidsavstanden til bilen foran (med hastighetsforskjellen og avstanden), Sport-målere og blindsonen på HUD-en ved siden av BMWs egen hastighet."
   }
 }

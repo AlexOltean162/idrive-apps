@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Peta di panel instrumen",
     "description": "Menampilkan peta CarPlay atau Android Auto di panel instrumen, dan di HUD jika Anda memilihnya. Pada mobil yang didukung, peta aktif dengan sendirinya setelah dipasang dan head unit dimulai ulang."
+  },
+  "robertn_hud_readouts": {
+    "title": "Tampilan HUD",
+    "description": "Menampilkan gigi, jarak waktu ke mobil di depan (dengan selisih kecepatan dan jarak), indikator Sport, dan titik buta di HUD, di samping kecepatan BMW."
   }
 }

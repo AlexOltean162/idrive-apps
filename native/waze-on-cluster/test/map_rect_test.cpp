@@ -68,7 +68,7 @@ int main()
     // video on the left, above the visible area or on the readout row.
     int px, py;
     auto q = hud_split_quad(1088, 480, 85, 0, 0, true, &px, &py);
-    expect(q.x == 400 && q.y == 100 && q.w == 288 && q.h == 124, "wide saved setting fits right viewport");
+    expect(q.x == 352 && q.y == 100 && q.w == 336 && q.h == 148, "wide saved setting fits right viewport");
     q = hud_split_quad(1088, 480, 20, -100, 30, true, &px, &py);
     expect(q.x == 428 && q.y == 130 && q.w == 160 && q.h == 68 && px == -100 && py == 30,
            "smaller map can still move in the viewport");
@@ -78,8 +78,8 @@ int main()
                 for (int y : {-800, 0, 800})
                     for (bool scale : {false, true}) {
                         q = hud_split_quad(size.w, size.h, pct, x, y, scale, &px, &py);
-                        expect(q.x >= 400 && q.y >= 100 && q.w > 0 && q.h > 0 &&
-                               q.x + q.w <= 688 && q.y + q.h <= 228, "all map quads fit");
+                        expect(q.x >= 352 && q.y >= 100 && q.w > 0 && q.h > 0 &&
+                               q.x + q.w <= 688 && q.y + q.h <= 252, "all map quads fit");
                     }
 
     if (failures)

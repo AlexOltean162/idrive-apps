@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "地图仪表盘显示",
     "description": "在仪表盘上显示 CarPlay 或 Android Auto 地图，也可选择显示在 HUD 上。在支持的车辆上，安装并重启主机后自动开启。"
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD 读数",
+    "description": "在 HUD 上 BMW 车速旁显示挡位、与前车的时间间隔（含速度差和距离）、运动模式仪表和盲区。"
   }
 }

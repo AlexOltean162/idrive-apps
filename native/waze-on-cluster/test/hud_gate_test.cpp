@@ -32,6 +32,10 @@ int main()
 {
     ok("metres, kilometres with a comma or a point",
        maneuver_metres("300 m") == 300 && maneuver_metres("1,5 km") == 1500 && maneuver_metres("0.8 km") == 800);
+    ok("grouped whole units and decimal kilometres",
+       maneuver_metres("1,000 ft") == 305 && maneuver_metres("1.500 m") == 1500 &&
+       maneuver_metres("1,000 yd") == 914 && maneuver_metres("1,000 km") == 1000 &&
+       maneuver_metres("0.500 mi") == 805);
     ok("malformed numeric distance: rejected", maneuver_metres("1.2.3 km") == -1);
     ok("miles, yards, feet", maneuver_metres("0.5 mi") == 805 && maneuver_metres("500 yd") == 457 &&
                                  maneuver_metres("1000 ft") == 305);
@@ -123,7 +127,7 @@ int main()
     }
     {
         Maneuver x = m(Maneuver::ExitLeft, "100 m");
-        ok("HUD map yields at exit with no lanes", !hud_route_supported(x));
+        ok("an exit with no lanes: the arrow alone", hud_route_supported(x));
         Lane lane;
         lane.status = Lane::Preferred;
         lane.angles = {-45, 0};

@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "Cartes au combiné",
     "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
+  },
+  "robertn_hud_readouts": {
+    "title": "Indicateurs à l'affichage tête haute",
+    "description": "Affiche la vitesse engagée, l'intervalle de temps avec le véhicule devant (avec l'écart de vitesse et la distance), les jauges Sport et l'angle mort à l'affichage tête haute, à côté de la vitesse BMW."
   }
 }

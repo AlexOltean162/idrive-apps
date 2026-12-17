@@ -674,7 +674,7 @@ int serve(Config cfg)
                     evidence = std::min(evidence, cp.turn_at);
                 if (cp.unresolved_at >= 0)
                     evidence = std::min(evidence, cp.unresolved_at);
-                ttl = std::max<int64_t>(0, std::min<int64_t>(3000, 3000 - (now - evidence)));
+                ttl = std::max<int64_t>(0, std::min<int64_t>(kGuidanceHoldMs, kGuidanceHoldMs - (now - evidence)));
             }
             status = status_line(fs, card.name(),
                                  turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&

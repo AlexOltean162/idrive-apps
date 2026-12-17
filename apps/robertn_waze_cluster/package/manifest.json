@@ -71,16 +71,6 @@
         "currentUserOnChange"
       ]
     },
-    "de.bmw.infotainment.vehicle.CDS": "*",
-    "de.bmw.infotainment.vehicle.CDS2": "*",
-    "de.bmw.infotainment.vehicle.Vehicle2": "*",
-    "de.bmw.infrastructure.VehicleInformation": "*",
-    "de.bmw.powertrain.Powertrain": "*",
-    "de.bmw.infotainment.misc.MDrive": "*",
-    "de.bmw.infotainment.drivingexcitement.FES": "*",
-    "de.bmw.dass.GapVehicleAhead": "*",
-    "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": "*",
-    "de.bmw.dass.driverassistanceapplications.AssistedDrivingViewLateralCollisionAvoidance": "*",
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": "*"
   },
   "services": {

@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "지도 계기판 표시",
     "description": "CarPlay 또는 Android Auto 지도를 계기판에 표시하고, 선택하면 HUD에도 표시합니다. 지원되는 차량에서는 설치 후 헤드 유닛을 재시작하면 자동으로 켜집니다."
+  },
+  "robertn_hud_readouts": {
+    "title": "HUD 표시",
+    "description": "BMW 속도 옆 HUD에 기어, 앞차와의 시간 간격(속도 차이와 거리 포함), 스포츠 게이지, 사각지대를 표시합니다."
   }
 }

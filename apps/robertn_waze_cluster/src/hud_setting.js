@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * The HUD readouts' switch (src/hud_readouts.js) and where the driver moved
+ * The HUD guidance's switch (src/hud_guidance.js) and where the driver moved
  * each of them (src/hud_layout.js), kept in a small JSON file in the app's
  * own folder (its home, else its working folder), so they hold from one
  * start of the head unit to the next. On until switched off.

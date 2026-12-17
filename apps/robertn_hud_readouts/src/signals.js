@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * The car's signals the HUD readouts show (src/hud_readouts.js), over
- * SOME/IP typed proxies (oap-sdk someipBuilders), each interface in
- * package/manifest.json with "*": a head unit without one installs the app
- * without it (mgu-store's deploy takes it out), and its readout stays empty.
+ * The car's signals the HUD readouts show (src/hud.js), over SOME/IP typed
+ * proxies (oap-sdk someipBuilders), each interface in package/manifest.json
+ * with "*": a head unit without one installs the app without it (mgu-store's
+ * deploy takes it out), and its readout stays empty.
+ *
+ * Moved here from robertn_waze_cluster's src/signals.js, with these
+ * changes: the cluster's programme 0 (or a D name) is D, so a gear in drive
+ * shows D3 rather than 3; GapVehicleDrivingAhead is whole metres (it is an
+ * 8-bit field: tenths would cap the radar at 25 m), as eroobeeroo's
+ * idrive7-cluster-info headway.js reads it; an object id from 250 is no car;
+ * a proxy not there at boot is tried again at most RETRY_MAX_MS apart; and
+ * the car's own state (VehicleCondition) is read, so the HUD is only mapped
+ * once the ignition is on (src/hud.js).
  *
  * Scaling, enums and field names are those other iDrive 7 apps read on cars
  * (cauliflowermossgrape/idrive7-apps kit/runtime/car.js, james10424/
@@ -20,7 +29,8 @@
  * car = { rpm, oilC, coolantC, gLong, gLat, stage ('P'|'R'|'N'|'D'), gear (1-10),
  *         mode ('sport'|'comfort'|'eco'), gapM (metres to the car ahead, null: none),
  *         aheadId (the car ahead's object id, changes with another car), gapAt (ms),
- *         blindLeft, blindRight (booleans), blindAt (ms of the last warning sample) }
+ *         blindLeft, blindRight (booleans), blindAt (ms of the last warning sample),
+ *         condition (VehicleCondition 1..12, null until the car says) }
  */
 const EventEmitter = require('events');
 
@@ -31,14 +41,18 @@ const SCALE = {
     accel: { factor: 0.002, offset: -65, invalid: 65535 },
     temp: { factor: 1, offset: -48, invalid: 255 },
 };
-/* DataFrontVehicle: 4093..4095 "no object / not available"; its object id 253..255 "no object" */
+/* DataFrontVehicle: 4093..4095 "no object / not available"; its object id 250 and up "no object" */
 const AHEAD_NONE_MIN = 4093;
-const AHEAD_ID_NONE_MIN = 253;
+const AHEAD_ID_NONE_MIN = 250;
 /* GapVehicleDrivingAhead's gap: 253 and up, nothing measured */
 const GAP2_NONE_MIN = 253;
-/* metres a count: DataFrontVehicle's gap, GapVehicleDrivingAhead's (as idrive7-custom calibrated them on a G20) */
+/* metres a count: DataFrontVehicle's gap (as idrive7-custom calibrated it on a G20; idrive7-cluster-info reads
+ * 1/16 m, see SCALE_CHECK below), GapVehicleDrivingAhead's whole metres */
 const GAP_FRONT_M = 0.05;
-const GAP2_M = 0.1;
+const GAP2_M = 1;
+/* both sources with a car this far ahead, at once: their ratio is logged (once a minute at most), so a drive's log
+ * says whether GAP_FRONT_M is right (the ratio near 1) or 1/16 (near 1.25) */
+const SCALE_CHECK = { min: 8, max: 120, everyMs: 60000 };
 /* an event-only warning (the assisted driving view's) counts this long */
 const BLIND_EVENT_MS = 2000;
 /* the mirror warning request event, sent on change: held this long after its last sample */
@@ -49,13 +63,14 @@ const AHEAD_SOURCE_MS = 1200;
 /* the engine above this (rpm), or a gear in: the car drives (the mirror lamps are read) */
 const DRIVING_RPM = 350;
 /* a proxy that failed to set up is tried again after this, doubling up to RETRY_MAX_MS */
-const RETRY_MS = 5000;
-const RETRY_MAX_MS = 120000;
+const RETRY_MS = 2000;
+const RETRY_MAX_MS = 10000;
 /* how long a proxy's service is waited for before it is set up again */
 const AVAILABLE_MS = 30000;
 /* the first RAW_LOGS different messages of these go to the log as they came, to check their scaling on a car */
 const RAW_LOGGED = ['DataFrontVehicle', 'GapVehicleDrivingAhead', 'lateralCollisionAvoidanceQualifiers',
-    'assistedDrivingViewLcaInput', 'requestWarningSteeringWheelExteriorMirror', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2', 'dataDisplayGearboxSecure', 'dataDisplayGearbox'];
+    'assistedDrivingViewLcaInput', 'requestWarningSteeringWheelExteriorMirror', 'statusFESVehicleDynamicSwitchHMI', 'statusGearboxDrive', 'DataPowerTrain2', 'dataDisplayGearboxSecure', 'dataDisplayGearbox',
+    'VehicleCondition', 'vehicleConditionNoCrc'];
 const RAW_LOGS = 8;
 const BLIND_FIELD_MS = 5000;
 const DISPLAY_STAGE_MS = 2500;
@@ -82,9 +97,9 @@ const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' 
 const stageOf = (x) => STAGES[x] || (typeof x === 'string' ? ({ S: 'S', SPORT: 'S', DS: 'S', M: 'M', MANUAL: 'M' }[x.trim().toUpperCase()] || null) : null);
 
 /* The cluster programme is a different enum from the selector position.
- * M Vitals (idrive7-apps/apps/car_vitals/main.js, MIT) reads this same
- * MDrive.dataDisplayGearbox field: S_MINUS_PROGRAMM=1, M_MINUS_PROGRAMM=2.
- * An event without an S/M programme clears that override. Never use FES. */
+ * M Vitals and Redline (idrive7-apps, MIT) read this same
+ * MDrive.dataDisplayGearbox field: 0 (or a D name) D, S_MINUS_PROGRAMM=1,
+ * M_MINUS_PROGRAMM=2. Never use FES. */
 function programmeName(raw) {
     if (typeof raw !== 'string') return null;
     const s = raw.trim().toUpperCase();
@@ -97,6 +112,7 @@ function programmeName(raw) {
 
 function clusterProgrammeOf(v) {
     const raw = v && v.displayProgramGearbox;
+    if (raw === 0 || raw === '0') return 'D';
     if (raw === 1 || raw === '1') return 'S';
     if (raw === 2 || raw === '2') return 'M';
     return programmeName(raw);
@@ -140,6 +156,25 @@ function selectionOf(x) {
     if (n === 4) return { stage: null, gear: 0 };
     if (Number.isInteger(n) && n >= 5 && n <= 13) return { stage: null, gear: n - 4 };
     return null;
+}
+
+/* VehicleCondition.statusConditionVehicle, either copy (VehicleCondition, vehicleConditionNoCrc): a name or wire
+ * number -> 1..12; undefined for anything else. 1-3 parked, 5 WOHNEN (someone in, ignition off), 7 ignition on,
+ * 8 drive readiness starting, 10 FAHREN, 12 drive readiness ending (Redline's kit/runtime/condition.js, MIT). */
+const CONDITIONS = { PARKEN_BN_NIO: 1, PARKEN_BN_IO: 2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG: 3, WOHNEN: 5,
+    PRUEFEN_ANALYSE_DIAGNOSE: 7, FAHRBEREITSCHAFT_HERSTELLEN: 8, FAHREN: 10, FAHRBEREITSCHAFT_BEENDEN: 12 };
+function conditionNumber(x) {
+    const n = typeof x === 'number' ? x : typeof x === 'string' && /^\d+$/.test(x.trim()) ? Number(x.trim()) : CONDITIONS[x];
+    return Number.isInteger(n) && n >= 1 && n <= 12 ? n : undefined;
+}
+/* as Redline's fromValue: the state, else the partial networks it reports (KEINE_KOMMUNIKATION: parked) */
+function conditionOf(v) {
+    if (!v || typeof v !== 'object') return conditionNumber(v);
+    const n = conditionNumber(v.statusConditionVehicle);
+    if (n !== undefined) return n;
+    const p = v.controlBasePartialNetworks;
+    if (p === 0 || p === 'KEINE_KOMMUNIKATION') return 1;
+    return conditionNumber(typeof p === 'string' ? p.replace(/^KOM_/, '') : p);
 }
 
 /* FES actualValueModeDrivingExperience: 1-3 Sport (and Sport+), 4-6 and 10 Comfort, 7-9 Eco Pro; or its name */
@@ -216,13 +251,15 @@ class HudSignals extends EventEmitter {
         this._log = o.log || { info() {}, warn() {} };
         this._now = o.now || Date.now;
         this.car = { speedKmh: null, speedAt: null, rpm: null, oilC: null, coolantC: null, gLong: null, gLat: null, stage: null, gear: null,
-            mode: null, gearboxProgram: null, clusterProgram: null, displayStage: null, displayAt: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0 };
+            mode: null, gearboxProgram: null, clusterProgram: null, displayStage: null, displayAt: null, gapM: null, aheadId: null, gapAt: 0, blindLeft: false, blindRight: false, blindAt: 0,
+            condition: null };
+        this._scaleAt = 0;  /* when the gap sources' ratio was last logged */
         this._src = { front: null, gap2: null };   /* each car ahead source's last { id, m, at } (m null: none) */
         this._blindField = null; /* independent timestamped sources */
         this._blindEvent = null;
         this._blindMirror = { left: false, right: false, at: null };   /* the mirror request event's */
-        this._blindLamps = { left: false, right: false };   /* the mirror lamps' (hud_mirror.js) */
-        /* o.lamps(onChange) -> the mirror lamps' reader (hud_mirror.js MirrorLamps), optional */
+        this._blindLamps = { left: false, right: false };   /* the mirror lamps' (mirror.js) */
+        /* o.lamps(onChange) -> the mirror lamps' reader (mirror.js MirrorLamps), optional */
         this._lamps = o.lamps ? o.lamps((l, r) => this.lamps(l, r)) : null;
         this._proxies = [];
         this._timers = [];
@@ -253,6 +290,10 @@ class HudSignals extends EventEmitter {
                     set('coolantC', scaled('temp', v && v.temperatureEngineDrive));
                     set('oilC', scaled('temp', v && v.temperatureEngineOilDrive));
                 },
+            }],
+            ['de.bmw.infrastructure.VehicleCondition', '1', {
+                VehicleCondition: (v) => { const n = conditionOf(v); if (n !== undefined) this.car.condition = n; },
+                vehicleConditionNoCrc: (v) => { const n = conditionOf(v); if (n !== undefined) this.car.condition = n; },
             }],
             ['de.bmw.infotainment.vehicle.Vehicle2', '1', {
                 statusCarSpeed2: (v) => {
@@ -339,6 +380,12 @@ class HudSignals extends EventEmitter {
         this._src[name] = { id: m === null ? null : id, m: m, at: now };
         const fresh = (s) => s && now - s.at <= AHEAD_SOURCE_MS;
         const f = this._src.front, g = this._src.gap2;
+        if (f && g && f.m !== null && g.m !== null && fresh(f) && fresh(g) && Math.abs(f.at - g.at) <= 300 &&
+            g.m >= SCALE_CHECK.min && g.m <= SCALE_CHECK.max && now - this._scaleAt >= SCALE_CHECK.everyMs) {
+            this._scaleAt = now;
+            this._log.info(`HUD readouts: gap sources ${f.m.toFixed(1)} m (DataFrontVehicle) and ${g.m.toFixed(0)} m ` +
+                `(GapVehicleDrivingAhead), ratio ${(g.m / f.m).toFixed(2)}`);
+        }
         let use = null;
         if (f && f.m !== null && fresh(f)) use = f;
         else if (g && g.m !== null && fresh(g) && !(f && f.m !== null && fresh(f))) {
@@ -372,7 +419,7 @@ class HudSignals extends EventEmitter {
         this._blindMerge();
     }
 
-    /* the mirror lamps (hud_mirror.js) */
+    /* the mirror lamps (mirror.js) */
     lamps(left, right) {
         this._blindLamps = { left: !!left, right: !!right };
         this._blindMerge();
@@ -440,6 +487,7 @@ class HudSignals extends EventEmitter {
         Object.keys(this.car).forEach((key) => { this.car[key] = null; });
         this.car.blindLeft = this.car.blindRight = false;
         this.car.gapAt = this.car.blindAt = 0;
+        this._scaleAt = 0;
     }
 
     _watch(iface, instance, handlers, retryMs) {
@@ -501,4 +549,4 @@ class HudSignals extends EventEmitter {
 }
 
 module.exports = { HudSignals, scaled, gearOf, stageOf, displayStageOf, programmeName, clusterProgrammeOf, gearboxProgrammeOf, selectionOf, driveModeOf, laneChangeOf, frontVehicleOf,
-    gapAheadOf, mirrorRequestOf, warnOn, BLIND_EVENT_MS, AHEAD_SOURCE_MS };
+    gapAheadOf, mirrorRequestOf, warnOn, conditionOf, BLIND_EVENT_MS, AHEAD_SOURCE_MS, RETRY_MAX_MS };
