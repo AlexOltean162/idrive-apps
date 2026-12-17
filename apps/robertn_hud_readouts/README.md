@@ -6,6 +6,8 @@ here from Maps on cluster (`robertn_waze_cluster`), which now draws only
 the route on the HUD. The two apps share the HUD without overlapping. Needs
 cluster-render.
 
+[Interactive HUD preview](preview.html) — download and open locally to see sample junctions, gap colours and blind-spot warnings.
+
 ## What it shows
 
 In a row under BMW's speed line:
@@ -14,11 +16,12 @@ In a row under BMW's speed line:
   only in manual.
 - **Car ahead**, whenever the radar sees one, with or without cruise
   control:
-  - The time gap is large (`1.8 s`): green when safe, amber under 1.5 s,
-    red under 1.0 s.
+  - The time gap, distance in metres and three bars beneath the car are
+    green from 1.5 s, yellow from 1.0 s to under 1.5 s and red below 1.0 s.
+    Without a current time gap the distance and bars are neutral.
   - Beside it, small: how fast the gap closes or opens in km/h (a triangle
     up is closing, down is pulling away), and the distance in metres.
-  - The colour is the worse of the time gap and the closing speed.
+  - Closing speed has its own warning colour, amber from 5 km/h and red from 15 km/h.
   - Under 10 km/h, or with no fresh speed, only the distance shows.
 - **Blind spot:** an amber car with radar waves on the affected side, shown
   at once. Both icons stay level and move together below the junction map.

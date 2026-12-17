@@ -112,15 +112,15 @@ test('model: a gear in with nothing saying S or M reads D; S and M as reported; 
     assert.strictEqual(modelWith({ gear: null }, 1000).gear(), '');
 });
 
-test('model: the time gap without D on the selector; amber under 1.5 s, red under 1 s; none slow or stale', () => {
+test('model: the time gap without D on the selector; yellow under 1.5 s, red under 1 s; none slow or stale', () => {
     const at = 10000;
     const base = { gear: 4, speedKmh: 90, speedAt: at, aheadId: 3, gapAt: at };
     let a = modelWith(Object.assign({ gapM: 50 }, base), at).ahead();
     assert.strictEqual(a.headway, '2.0 s');
-    assert.strictEqual(a.tone, TONE.white);
+    assert.strictEqual(a.tone, TONE.green);
     a = modelWith(Object.assign({ gapM: 30 }, base), at).ahead();
     assert.strictEqual(a.headway, '1.2 s');
-    assert.strictEqual(a.tone, TONE.amber);
+    assert.strictEqual(a.tone, TONE.yellow);
     a = modelWith(Object.assign({ gapM: 20 }, base), at).ahead();
     assert.strictEqual(a.tone, TONE.red);
     a = modelWith(Object.assign({}, base, { gapM: 20, speedKmh: 8 }), at).ahead();
@@ -135,7 +135,56 @@ test('model: the time gap without D on the selector; amber under 1.5 s, red unde
     assert.strictEqual(a.headway, '', 'reversing: the distance only');
 });
 
+function trend(gap, kmh) {
+    const m = new HudModel();
+    for (const t of [0, 250, 500]) {
+        m.update({ gapM: gap + (500 - t) * kmh / 3600, gapAt: t, speedAt: t, speedKmh: 36, aheadId: 1 }, t);
+    }
+    return m.view(false, 500);
+}
+
+test('gap bands include 1.0 and 1.5 and ignore even rapid closing', () => {
+    for (const [gap, label, tone] of [[9.9, '0.9 s', TONE.red], [10, '1.0 s', TONE.yellow],
+        [14.9, '1.4 s', TONE.yellow], [15, '1.5 s', TONE.green], [18, '1.8 s', TONE.green]]) {
+        const a = trend(gap, 18).ahead;
+        assert.strictEqual(a.tone, tone);
+        assert.strictEqual(a.headway, label);
+        assert.strictEqual(a.relTone, TONE.red);
+    }
+    assert.strictEqual(modelWith({ gapM: 15 }, 1000).ahead().tone, TONE.white);
+});
+
 /* ---- drawing ---- */
+test('triangle points up while closing, down while opening, absent when steady', () => {
+    for (const speed of [7, -7, 0]) {
+        const img = picture('ahead', trend(18, speed));
+        const width = (y) => {
+            let count = 0;
+            for (let x = 178; x < 188; x++) if (img.data[4 * (y * img.w + x) + 3] > 100) count++;
+            return count;
+        };
+        if (speed === 0) assert.strictEqual(width(18) + width(23), 0);
+        else assert.strictEqual(Math.sign(width(23) - width(18)), Math.sign(speed));
+    }
+});
+
+test('three separate bars match the time and metres in every gap band', () => {
+    for (const [gap, rgb] of [[18, [128, 255, 184]], [13, [255, 230, 31]], [8, [255, 102, 77]]]) {
+        const img = picture('ahead', trend(gap, 7));
+        const pixel = (x, y) => Array.from(img.data.subarray(4 * (y * img.w + x), 4 * (y * img.w + x) + 4));
+        for (const y of [36, 41, 46]) assert.deepStrictEqual(pixel(16, y), rgb.concat(255));
+        for (const y of [33, 39, 44, 49]) assert.strictEqual(pixel(16, y)[3], 0);
+        for (const [start, end] of [[40, 165], [178, 256]]) {
+            let lit = 0;
+            for (let y = 31; y < 49; y++) for (let x = start; x < end; x++) {
+                const px = pixel(x, y);
+                if (px[3] > 200) { assert.deepStrictEqual(px.slice(0, 3), rgb); lit++; }
+            }
+            assert(lit > 20);
+        }
+    }
+});
+
 test('draw: the car ahead\'s big number is the time gap, the distance smaller; without it, the distance', () => {
     assert.deepStrictEqual(aheadParts({ m: 42.3, headway: '1.8 s' }), { big: '1.8', unit: 's', small: '42 m' });
     assert.deepStrictEqual(aheadParts({ m: 8.46, headway: '' }), { big: '8.5', unit: 'm', small: '' });
@@ -149,7 +198,7 @@ test('draw: every glyph the readouts use is in their fonts', () => {
 });
 
 test('draw: each element draws within its rect, and nothing out of its view', () => {
-    const ahead = { m: 42, text: '42 m', headway: '1.4 s', seconds: 1.4, rel: '6 km/h', dir: 1, tone: TONE.amber, relTone: TONE.amber };
+    const ahead = { m: 42, text: '42 m', headway: '1.4 s', seconds: 1.4, rel: '6 km/h', dir: 1, tone: TONE.yellow, relTone: TONE.amber };
     const comfort = { mode: 'comfort', gear: 'D3', ahead: ahead, blind: { left: true, right: true } };
     const sport = Object.assign(testView('sport', 1000), { blind: { left: true, right: true } });
     const lit = (img) => { let n = 0; for (let i = 3; i < img.data.length; i += 4) if (img.data[i]) n++; return n; };

@@ -16,9 +16,8 @@
  *   ahead  the car ahead: an icon, the time gap big (1.8 s), and beside it,
  *          small, the speed difference (closing or pulling away, km/h) over
  *          the distance (42 m). Under HEADWAY_MIN_KMH, or with the speed not
- *          known, the distance is the big number. Its tone: amber or red as
- *          the time gap shrinks (src/model.js AMBER_S, RED_S) or the gap
- *          closes fast.
+ *          known, the distance is the big number. The gap, distance and
+ *          three bars share a colour independent of the closing speed.
  * Sport (while no route guides: its rev band and gear take the place the
  * turn arrow and HUD map use): rev, sportGear, g, sportAhead, temps.
  * Both: a steady amber car with radar arcs on the affected side.
@@ -35,11 +34,11 @@ COLORS[TONE.white] = [1, 1, 1, 1];
 COLORS[TONE.amber] = [1, 0.78, 0.2, 1];
 COLORS[TONE.red] = [1, 0.4, 0.3, 1];
 COLORS[TONE.dim] = [0.85, 0.88, 0.91, 0.75];
+COLORS[TONE.green] = [0.5, 1, 0.72, 1];
+COLORS[TONE.yellow] = [1, 0.9, 0.12, 1];
 const WHITE = COLORS[TONE.white], DIM = COLORS[TONE.dim], FAINT = [1, 1, 1, 0.28], RED = COLORS[TONE.red];
-const STEEL = [0.93, 0.97, 1, 1], SAFE = [0.5, 1, 0.72, 1], SUB = [0.93, 0.96, 1, 0.85], MARKER = [1, 0.77, 0.02, 1];
+const STEEL = [0.93, 0.97, 1, 1], SUB = [0.93, 0.96, 1, 0.85], MARKER = [1, 0.77, 0.02, 1];
 const colorOf = (tone) => COLORS[tone] || WHITE;
-/* the car ahead's colour: green at a safe gap */
-const gapColor = (tone) => (tone === TONE.white ? SAFE : colorOf(tone));
 
 const f = (name) => font(FONTS, name);
 
@@ -59,13 +58,13 @@ function carIcon(img, x, y, color) {
     }, color);
 }
 
-/* a small triangle: down (dir 1, the gap closing), up (dir -1, opening); centred on x, y */
+/* a small triangle: up (dir 1, the gap closing), down (dir -1, opening); centred on x, y */
 function triangle(img, x, y, dir, color) {
     const s = 5;
     img.shape(x - s - 1, y - s - 1, 2 * s + 2, 2 * s + 2, (px, py) => {
-        const a = dir > 0 ? [x - s, y - s * 0.7] : [x - s, y + s * 0.7];
-        const b = dir > 0 ? [x + s, y - s * 0.7] : [x + s, y + s * 0.7];
-        const c = dir > 0 ? [x, y + s * 0.8] : [x, y - s * 0.8];
+        const a = [x - s, y + dir * s * 0.7];
+        const b = [x + s, y + dir * s * 0.7];
+        const c = [x, y - dir * s * 0.8];
         const inside = (p, q) => (q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0]);
         const s1 = inside(a, b), s2 = inside(b, c), s3 = inside(c, a);
         const ins = (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
@@ -122,9 +121,11 @@ const ELEMENTS = {
         draw(img, v) {
             const a = v.ahead, p = aheadParts(a);
             if (!p) return;
-            const tone = gapColor(a.tone);
+            const tone = colorOf(a.tone);
             const faded = a.held ? [tone[0], tone[1], tone[2], 0.55] : tone;
-            carIcon(img, 0, 22, a.tone === TONE.white ? WHITE : faded);
+            carIcon(img, 0, 8, a.tone === TONE.green ? WHITE : faded);
+            // Three centred bars, widening towards the driver.
+            for (let i = 0; i < 3; i++) img.fillRect(7 - 2 * i, 35 + 5 * i, 18 + 4 * i, 3, faded);
             const dist = f('dist'), unit = f('unit'), tiny = f('tiny');
             const base = 47;
             const big = img.text(dist, p.big, 40, base, faded, 'left');
@@ -136,9 +137,9 @@ const ELEMENTS = {
             if (r.text) {
                 const rc = r.dir === 1 && a.relTone !== TONE.white ? colorOf(a.relTone) : SUB;
                 if (r.dir === 1 || r.dir === -1) triangle(img, col + 5, 21, r.dir, rc);
-                img.text(tiny, r.text, col + (r.dir ? 14 : 0), 26, rc, 'left');
+                img.text(tiny, r.text, col + 14, 26, rc, 'left');
             }
-            if (p.small) img.text(tiny, p.small, col, 47, DIM, 'left');
+            if (p.small) img.text(tiny, p.small, col, 47, faded, 'left');
         },
     },
     rev: {
@@ -186,13 +187,16 @@ const ELEMENTS = {
     sportAhead: {
         rect: { x: 372, y: 294, w: 308, h: 24 },
         shows: ['sport'],
-        key: (v) => (v.ahead ? [v.ahead.headway, v.ahead.text, v.ahead.rel, v.ahead.dir, v.ahead.tone].join('|') : ''),
+        key: (v) => (v.ahead ? [v.ahead.headway, v.ahead.text, v.ahead.rel, v.ahead.dir, v.ahead.tone, v.ahead.relTone].join('|') : ''),
         draw(img, v) {
             const a = v.ahead;
             if (!a) return;
             const rel = a.rel ? (a.dir === 1 ? '−' : a.dir === -1 ? '+' : '') + a.rel : '';
-            const line = [a.headway, a.text, rel].filter(Boolean).join('   ');
-            img.text(f('small'), line, img.w, 18, colorOf(a.tone), 'right');
+            const small = f('small');
+            const gap = [a.headway, a.text].filter(Boolean).join('   ');
+            let right = img.w;
+            if (rel) right = img.text(small, rel, right, 18, colorOf(a.relTone), 'right').x - small.measure('   ');
+            img.text(small, gap, right, 18, colorOf(a.tone), 'right');
         },
     },
     temps: {

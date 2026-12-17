@@ -36,7 +36,7 @@
  */
 const EventEmitter = require('events');
 const fs = require('fs');
-const { HudModel, TONE } = require('./model.js');
+const { HudModel, TONE, gapDisplay, closingTone } = require('./model.js');
 const { ELEMENTS, HUD_W, HUD_H, picture } = require('./draw.js');
 const { changedRows, rowsOf } = require('./raster.js');
 const layout = require('./layout.js');
@@ -94,9 +94,8 @@ function testView(mode, now) {
     const closing = Math.sin(phase * 2 * Math.PI) * 12;
     const n = Math.round(Math.abs(closing));
     const dir = closing >= 2 ? 1 : closing <= -2 ? -1 : 0;
-    const tone = s < 1 || closing >= 15 ? TONE.red : s < 1.5 || closing >= 5 ? TONE.amber : TONE.white;
-    const ahead = { m: m, text: Math.round(m) + ' m', headway: s.toFixed(1) + ' s', seconds: s,
-        rel: n + ' km/h', dir: dir, tone: tone, relTone: dir === 1 ? tone : TONE.dim, held: false };
+    const ahead = Object.assign(gapDisplay(s), { m, text: Math.round(m) + ' m',
+        rel: n + ' km/h', dir, relTone: dir === 1 ? closingTone(closing) : TONE.dim, held: false });
     const v = { mode: mode, gear: mode === 'sport' ? 'S4' : 'D4', ahead: ahead,
         blind: { left: phase < 0.5, right: phase >= 0.5 } };
     if (mode === 'sport') {

@@ -5,11 +5,8 @@
  * the HUD), from the car's signals (src/signals.js). No I/O: the tests drive
  * it with times of their own.
  *
- * Moved here from robertn_waze_cluster's src/hud_model.js, with these
- * changes: the time gap no longer needs the selector to say D, S or M (in D
- * it often says nothing, and the gap fell back to metres); a gear in with no
- * S or M programme reads D (D3, not 3); and the gap's tone also follows the
- * time gap: amber under AMBER_S, red under RED_S.
+ * Time gap and closing speed use independent colours. The time gap does
+ * not require the selector to report D, S or M.
  *
  * Around BMW's own speed, speed limit and cruise control, which BMW draws:
  *  - comfort (every drive mode but Sport): the gear beside BMW's speed, and
@@ -18,9 +15,8 @@
  *    from CLOSE_RED_KMH;
  *  - Sport: a rev band, the gear big, rpm, g-forces, oil and coolant, and the
  *    car ahead in one line;
- *  - the blind spot: a red glow on the side with a car there, in either.
- * While the HUD map shows (a junction) or a route guides (BMW's arrows have
- * the HUD), only the blind spot's glow stays.
+ *  - amber blind-spot icons in either mode.
+ * During guidance the comfort row leaves room for the map.
  *
  *   const m = new HudModel();
  *   m.update(car, now);   // after each change of the car's signals
@@ -52,7 +48,7 @@ const HEADWAY_MAX_AGE_MS = 2000;
 const SPEED_MAX_AGE_MS = 5000;
 const HEADWAY_MIN_KMH = 10;
 const HEADWAY_MAX_S = 9.9;
-/* the time gap's tone: amber under AMBER_S, red under RED_S (as idrive7-cluster-info warns) */
+/* the time gap's tone: yellow under AMBER_S, red under RED_S (as idrive7-cluster-info warns) */
 const AMBER_S = 1.5;
 const RED_S = 1.0;
 /* the rev band: full at REV_MAX rpm, red from REV_RED of it */
@@ -65,8 +61,23 @@ const COOLANT_HOT_C = 115;
 /* the g-force circle's edge, in g */
 const G_EDGE = 1.2;
 
-const TONE = { white: 0, amber: 1, red: 2, dim: 3 };
+const TONE = { white: 0, amber: 1, red: 2, dim: 3, green: 4, yellow: 5 };
 const isNum = (v) => typeof v === 'number' && isFinite(v);
+
+/* Decide the band before rounding. Keep 0.99 and 1.49 from displaying
+ * the next band's threshold with the previous band's colour. */
+function gapDisplay(seconds) {
+    if (!isNum(seconds)) return { headway: '', seconds: null, tone: TONE.white };
+    const tone = seconds < RED_S ? TONE.red : seconds < AMBER_S ? TONE.yellow : TONE.green;
+    if (Math.round(seconds * 10) / 10 > HEADWAY_MAX_S) return { headway: '', seconds: null, tone };
+    const ceiling = tone === TONE.red ? RED_S - 0.1 : tone === TONE.yellow ? AMBER_S - 0.1 : HEADWAY_MAX_S;
+    const value = Math.max(0.1, Math.min(ceiling, seconds));
+    return { headway: value.toFixed(1) + ' s', seconds, tone };
+}
+
+function closingTone(close) {
+    return close >= CLOSE_RED_KMH ? TONE.red : close >= CLOSE_AMBER_KMH ? TONE.amber : TONE.white;
+}
 
 class HudModel {
     constructor() {
@@ -158,15 +169,13 @@ class HudModel {
         /* tone: the gap and the car's; relTone: the closing speed's, dim while the gap grows */
         let rel = '';
         let dir = null;
-        let tone = TONE.white;
         let relTone = TONE.dim;
         if (close !== null) {
             const n = Math.round(Math.abs(close));
             if (close >= STEADY_KMH) {
                 dir = 1;
                 rel = n + ' km/h';
-                tone = close >= CLOSE_RED_KMH ? TONE.red : close >= CLOSE_AMBER_KMH ? TONE.amber : TONE.white;
-                relTone = tone === TONE.white ? TONE.white : tone;
+                relTone = closingTone(close);
             } else if (close <= -STEADY_KMH) {
                 dir = -1;
                 rel = n + ' km/h';
@@ -176,14 +185,7 @@ class HudModel {
             }
         }
         const text = m < 10 ? m.toFixed(1).replace(/\.0$/, '') + ' m' : Math.round(m) + ' m';
-        const shown = seconds !== null && Math.round(seconds * 10) / 10 <= HEADWAY_MAX_S;
-        const headway = shown ? Math.max(0.1, seconds).toFixed(1) + ' s' : '';
-        if (shown) {
-            const byTime = seconds < RED_S ? TONE.red : seconds < AMBER_S ? TONE.amber : TONE.white;
-            if (byTime === TONE.red || (byTime === TONE.amber && tone === TONE.white)) tone = byTime;
-        }
-        return { m: m, text: text, headway: headway, seconds: shown ? seconds : null, rel: rel, dir: dir, tone: tone,
-            relTone: relTone, held: held };
+        return Object.assign(gapDisplay(seconds), { m, text, rel, dir, relTone, held });
     }
 
     /* P/R/N, or the explicitly reported D/S/M transmission stage with engaged gear. */
@@ -229,5 +231,5 @@ class HudModel {
     }
 }
 
-module.exports = { HudModel, TONE, CLOSE_AMBER_KMH, CLOSE_RED_KMH, STEADY_KMH, REV_MAX, REV_RED, RATE_MIN_MS, AHEAD_HOLD_MS,
+module.exports = { HudModel, TONE, gapDisplay, closingTone, CLOSE_AMBER_KMH, CLOSE_RED_KMH, STEADY_KMH, REV_MAX, REV_RED, RATE_MIN_MS, AHEAD_HOLD_MS,
     HEADWAY_MIN_KMH, HEADWAY_MAX_S, AMBER_S, RED_S };
