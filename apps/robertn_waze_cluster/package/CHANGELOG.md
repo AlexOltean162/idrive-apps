@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.19
+
 Lower the turn arrow, distance and street name above the horizontal divider
 between junctions. With the map showing, keep the compact instructions on
 the left and centre the street name below the actual map; ease the layout

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "robertn_hud_readouts",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "tree": "package",
   "modules": [
     "src/robertn_hud_readouts.js",

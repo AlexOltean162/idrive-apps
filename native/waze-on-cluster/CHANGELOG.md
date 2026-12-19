@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.22
+
 Decode observed CarPlay lane groups for diagnostics and capture only candidate
 current-lane index/count/visibility scalars for validation against the phone.
 Do not display or select a lane until the current index and visibility layout

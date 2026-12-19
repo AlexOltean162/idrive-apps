@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.3
+
 Ignore the range-limit 252 m reading after a radar target disappears,
 and do not revive a lost object from an older fallback sample. Keep the
 short existing hold, then show neutral dashes.
